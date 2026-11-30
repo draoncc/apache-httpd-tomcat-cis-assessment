@@ -1,0 +1,16 @@
+---
+dependency:
+  name: galaxy
+  enabled: false  # make deps installs collections/requirements.yml
+driver:
+  name: podman
+platforms:
+  - name: rocky9
+    image: docker.io/geerlingguy/docker-rockylinux9-ansible@sha256:70123df1f8de8ed3c6801b8f3ed1c4935dfd55ffde380ee68dafd4a1d441f874
+    command: /usr/sbin/init
+    systemd: always
+    pre_build_image: true
+provisioner:
+  name: ansible
+verifier:
+  name: ansible

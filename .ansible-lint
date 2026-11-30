@@ -1,0 +1,10 @@
+---
+profile: production
+offline: true
+exclude_paths:
+  - .ansible/
+  - .github/
+skip_list:
+  # DESIGN.md namespaces are httpd_cis_* / tomcat_cis_*, not <role>_*;
+  # tests/unit/test_scaffold.py enforces them instead.
+  - var-naming[no-role-prefix]

@@ -1,0 +1,19 @@
+---
+namespace: local
+name: cis_audit
+version: 0.1.0
+readme: README.md
+authors:
+  - Cino <draoncc@gmail.com>
+description: Read-only CIS Benchmark audit of Apache HTTPD and Tomcat.
+license:
+  - MIT
+tags:
+  - security
+  - cis
+  - audit
+  - httpd
+  - tomcat
+dependencies: {}
+repository: https://github.com/draoncc/apache-httpd-tomcat-cis-assessment
+build_ignore: []

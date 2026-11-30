@@ -1,0 +1,7 @@
+---
+- name: CIS audit of httpd
+  hosts: all
+  become: true
+  gather_facts: true
+  roles:
+    - role: local.cis_audit.httpd_cis_audit

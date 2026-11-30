@@ -1,0 +1,3 @@
+---
+# Waiver files (InSpec waivers.yml format), merged in order.
+httpd_cis_waiver_files: []
