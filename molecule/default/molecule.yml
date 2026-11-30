@@ -12,5 +12,11 @@ platforms:
     pre_build_image: true
 provisioner:
   name: ansible
+  inventory:
+    group_vars:
+      all:
+        # podman exec already runs as root; sudo inside the container fails
+        # PAM account checks on GitHub runners.
+        ansible_become: false
 verifier:
   name: ansible
