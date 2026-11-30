@@ -1,0 +1,53 @@
+# CIS audit for Apache HTTPD and Tomcat — agreed design
+
+Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made there.
+
+## Scope
+- **Audit only, strictly read-only.** `check_mode`-safe tasks, no changes, no restarts on targets. (Q1)
+- Benchmarks: latest **CIS Apache HTTP Server 2.4** and **CIS Apache Tomcat 9 / 10.1**. Version detected per instance selects the control set. (Q2)
+- CIS PDFs supplied by the user under `benchmarks/` are the source of truth; each result records the exact benchmark version. (Q23)
+- Tomcat 7, 8.x, 10.0 → reported as EOL finding, not audited. Tomcat 11 → audited against 10.1 controls with `benchmark_mismatch: true`. (Q2, Q28)
+- Level 1 + Level 2, each check tagged `l1` / `l2`. (Q5)
+- Target OSes: RHEL, CentOS, Oracle Linux, SLES, Debian — all with systemd.
+
+## Execution
+- Push mode over SSH from a desktop control node, run manually, `become: true`. (Q4, Q9, Q10)
+- Control node: NixOS WSL with a pinned `flake.nix` dev shell (ansible-core, Python, lxml); `requirements.txt` as fallback. (Q19)
+- Target baseline: Python ≥ 3.6, **ansible-core 2.16** pinned. RHEL/CentOS 7 (Python 2.7) is a known gap. (Q11)
+- One-off runs, but every result carries run timestamp and benchmark version. (Q13)
+- Playbook succeeds whenever the audit completes; task failures mean only "could not audit". Console prints per-host PASS/FAIL/MANUAL/WAIVED counts. (Q29)
+- Checks needing root that can't run → `ERROR (insufficient privilege)`, never `FAIL`. (Q10)
+
+## Architecture
+- **Two separate playbooks**: `playbooks/httpd.yml`, `playbooks/tomcat.yml`. (Q18)
+- One repo, a local collection with roles `httpd_cis_audit`, `tomcat_cis_audit` and shared plugins (waivers, result schema, redaction, JSON/HTML rendering). Variable namespaces `httpd_cis_*` / `tomcat_cis_*`. (Q24)
+- **Engine: native Ansible evidence collection + control-node evaluation.** Targets only run read-only `stat` / `slurp` / `command` (e.g. `httpd -M`, `httpd -S`, `httpd -t -D DUMP_INCLUDES`, `server.xml`, `web.xml`, file modes). Python filter plugins on the control node judge each control. No binaries left on targets. (Q17)
+- Build on **ansible-lockdown** conventions: section toggles (`*_cis_section<N>`), per-control enable variables. Borrow check logic from `ansible-lockdown/APACHE-2.4-CIS` (MIT, stale since 2020, remediation-only) where it still matches the current benchmark, with MIT attribution. Tomcat written fresh (lockdown has only a Tomcat 9 STIG role). (Q8, Q16)
+- **Discovery** from running systemd units and processes (`ExecStart`, `-Dcatalina.base`, `httpd -V` / `-f`), not package names; covers distro packages, tarballs under `/opt`, multiple instances per host. Each instance audited separately. (Q3)
+- Instance identity: systemd unit name, falling back to config path; both recorded. (Q20)
+- Host with nothing discovered → one `NA` record. Installed-but-stopped instances audited from config with `running: false`. (Q21)
+
+## Policy, waivers, secrets
+- Policy choices are variables with CIS-default values, overridable per group/host. Non-automatable controls → `MANUAL` with evidence. (Q6)
+- Waivers in **InSpec `waivers.yml` format**, one set per playbook (`httpd_cis_waiver_files`, `tomcat_cis_waiver_files`), attached per host/group, merged in order. Control IDs are plain CIS numbers (no prefix). Only extension: optional `@<instance>` suffix. `run: false` → `WAIVED` without running; expired waiver → real result. (Q14, Q18)
+- **Redaction** on the control node before anything is written: values of `password`, `keystorePass`, `truststorePass`, `certificateKeystorePassword` etc. masked as `***`; key/keystore files reported as metadata only; raw slurped data never written to disk. (Q25)
+
+## Output
+- `reports/<run-ts>/{httpd,tomcat}/<host>.{json,html}` on the control node, plus one index page per playbook. Nothing stored on targets. (Q15, Q24)
+- Per-check JSON record (Q33):
+  `run_id`, `timestamp`, `playbook`, `benchmark_title`, `benchmark_version`, `host`, `os_family`, `os_version`, `instance`, `instance_path`, `running`, `product_version`, `benchmark_mismatch`, `control_id`, `title`, `level`, `automated`, `status` (`PASS`/`FAIL`/`MANUAL`/`NA`/`ERROR`/`WAIVED`), `evidence` (redacted), `waiver`, `message`.
+  Each host file wraps records with a summary block of counts per status and level.
+- HTML: self-contained (inline CSS/JS, no CDN), client-side filter by status, level, instance. (Q22)
+
+## Testing
+- **Unit**: pytest on evaluator plugins with a compliant and a non-compliant fixture config per control. (Q26)
+- **Container integration**: Molecule + Podman, systemd-enabled images: Rocky 9, Oracle Linux 8, CentOS Stream 9, openSUSE Leap 15.6 (SLES stand-in), Debian 12. Scenarios: distro-package install, and tarball Tomcat under `/opt` with two instances. RHEL 9 ships no `tomcat` package, so RHEL family uses tarballs. Controls not testable in containers are flagged in test docs. (Q26, Q27)
+- **VM suite (opt-in, `molecule test -s vm`)**: Vagrant + libvirt on KVM inside WSL (fallback: Hyper-V via delegated driver). Covers the flagged controls plus one full end-to-end run per distro family. (Q30, Q31)
+- **CI**: `ansible-lint`, `ruff`, pytest, container scenarios. `make check` runs the same locally. VM suite stays local. (Q32)
+
+## Next steps
+1. User supplies CIS PDFs into `benchmarks/`.
+2. Scaffold collection, flake dev shell, Makefile, CI.
+3. Implement shared plugins (schema, waivers, redaction, rendering) with tests.
+4. Discovery for HTTPD, then Tomcat.
+5. Controls section by section, test-first against fixtures.
