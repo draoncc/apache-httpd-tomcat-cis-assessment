@@ -25,7 +25,7 @@ make check       # ansible-lint, ruff, pytest, Molecule container scenarios
 Individual gates: `make lint`, `make ruff`, `make test`, `make molecule`.
 `make deps` installs test-only collections (`collections/requirements.yml`) into `.ansible/`.
 
-Without Nix: Python 3.12 venv, `pip install -r requirements.txt`, then `make check`.
+Without Nix: venv on the Python in `.python-version`, `pip install -r requirements.txt`, then `make check`.
 `requirements.txt` mirrors the flake pins; `make test` fails if they drift.
 
 CI runs `nix develop --command make check` on every PR.

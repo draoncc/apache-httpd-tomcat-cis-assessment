@@ -1,4 +1,5 @@
 import subprocess
+import sys
 from importlib import metadata
 from pathlib import Path
 
@@ -38,3 +39,9 @@ def test_requirements_match_dev_shell(name, version):
         installed = metadata.version(name)
 
     assert installed == version
+
+
+def test_python_matches_pin():
+    pinned = (ROOT / ".python-version").read_text().strip()
+
+    assert f"{sys.version_info.major}.{sys.version_info.minor}" == pinned

@@ -14,7 +14,9 @@
         pkgs:
         let
           # ansible-core 2.16 supports controller Python 3.10-3.12.
-          python = pkgs.python312.override {
+          # .python-version is the single source; tests/unit/test_scaffold.py checks it.
+          pythonAttr = "python" + builtins.replaceStrings [ "." ] [ "" ] (pkgs.lib.fileContents ./.python-version);
+          python = pkgs.${pythonAttr}.override {
             self = python;
             packageOverrides = pyself: pysuper: {
               ansible-core = pysuper.ansible-core.overridePythonAttrs (old: rec {
