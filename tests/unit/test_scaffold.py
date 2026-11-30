@@ -3,21 +3,8 @@ from importlib import metadata
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-ROLES = ROOT / "collections/ansible_collections/local/cis_audit/roles"
-
-
-@pytest.mark.parametrize(
-    ("role", "prefix"),
-    [("httpd_cis_audit", "httpd_cis_"), ("tomcat_cis_audit", "tomcat_cis_")],
-)
-def test_role_defaults_stay_in_namespace(role, prefix):
-    defaults = yaml.safe_load((ROLES / role / "defaults/main.yml").read_text())
-
-    assert defaults, f"{role} reserves no variables"
-    assert [k for k in defaults if not k.startswith(prefix)] == []
 
 
 def _requirement_pins():

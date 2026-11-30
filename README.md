@@ -7,7 +7,7 @@ See [DESIGN.md](DESIGN.md).
 ## Layout
 
 - `collections/ansible_collections/local/cis_audit/`: collection `local.cis_audit`
-  - `roles/httpd_cis_audit` (vars `httpd_cis_*`), `roles/tomcat_cis_audit` (vars `tomcat_cis_*`)
+  - `roles/httpd_cis_audit` (vars `httpd_cis_audit_*`), `roles/tomcat_cis_audit` (vars `tomcat_cis_audit_*`)
   - `plugins/`: shared control-node plugins
 - `playbooks/httpd.yml`, `playbooks/tomcat.yml`
 - `molecule/`: container integration scenarios

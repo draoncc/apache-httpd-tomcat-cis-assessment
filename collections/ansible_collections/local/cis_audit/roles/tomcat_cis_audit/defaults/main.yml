@@ -1,3 +1,3 @@
 ---
 # Waiver files (InSpec waivers.yml format), merged in order.
-tomcat_cis_waiver_files: []
+tomcat_cis_audit_waiver_files: []

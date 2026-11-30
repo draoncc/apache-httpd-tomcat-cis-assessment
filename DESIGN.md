@@ -20,16 +20,16 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 
 ## Architecture
 - **Two separate playbooks**: `playbooks/httpd.yml`, `playbooks/tomcat.yml`. (Q18)
-- One repo, a local collection with roles `httpd_cis_audit`, `tomcat_cis_audit` and shared plugins (waivers, result schema, redaction, JSON/HTML rendering). Variable namespaces `httpd_cis_*` / `tomcat_cis_*`. (Q24)
+- One repo, a local collection with roles `httpd_cis_audit`, `tomcat_cis_audit` and shared plugins (waivers, result schema, redaction, JSON/HTML rendering). Variable namespaces `httpd_cis_audit_*` / `tomcat_cis_audit_*` (role-name prefix, enforced by ansible-lint `var-naming[no-role-prefix]`). (Q24)
 - **Engine: native Ansible evidence collection + control-node evaluation.** Targets only run read-only `stat` / `slurp` / `command` (e.g. `httpd -M`, `httpd -S`, `httpd -t -D DUMP_INCLUDES`, `server.xml`, `web.xml`, file modes). Python filter plugins on the control node judge each control. No binaries left on targets. (Q17)
-- Build on **ansible-lockdown** conventions: section toggles (`*_cis_section<N>`), per-control enable variables. Borrow check logic from `ansible-lockdown/APACHE-2.4-CIS` (MIT, stale since 2020, remediation-only) where it still matches the current benchmark, with MIT attribution. Tomcat written fresh (lockdown has only a Tomcat 9 STIG role). (Q8, Q16)
+- Build on **ansible-lockdown** conventions: section toggles (`*_cis_audit_section<N>`), per-control enable variables. Borrow check logic from `ansible-lockdown/APACHE-2.4-CIS` (MIT, stale since 2020, remediation-only) where it still matches the current benchmark, with MIT attribution. Tomcat written fresh (lockdown has only a Tomcat 9 STIG role). (Q8, Q16)
 - **Discovery** from running systemd units and processes (`ExecStart`, `-Dcatalina.base`, `httpd -V` / `-f`), not package names; covers distro packages, tarballs under `/opt`, multiple instances per host. Each instance audited separately. (Q3)
 - Instance identity: systemd unit name, falling back to config path; both recorded. (Q20)
 - Host with nothing discovered → one `NA` record. Installed-but-stopped instances audited from config with `running: false`. (Q21)
 
 ## Policy, waivers, secrets
 - Policy choices are variables with CIS-default values, overridable per group/host. Non-automatable controls → `MANUAL` with evidence. (Q6)
-- Waivers in **InSpec `waivers.yml` format**, one set per playbook (`httpd_cis_waiver_files`, `tomcat_cis_waiver_files`), attached per host/group, merged in order. Control IDs are plain CIS numbers (no prefix). Only extension: optional `@<instance>` suffix. `run: false` → `WAIVED` without running; expired waiver → real result. (Q14, Q18)
+- Waivers in **InSpec `waivers.yml` format**, one set per playbook (`httpd_cis_audit_waiver_files`, `tomcat_cis_audit_waiver_files`), attached per host/group, merged in order. Control IDs are plain CIS numbers (no prefix). Only extension: optional `@<instance>` suffix. `run: false` → `WAIVED` without running; expired waiver → real result. (Q14, Q18)
 - **Redaction** on the control node before anything is written: values of `password`, `keystorePass`, `truststorePass`, `certificateKeystorePassword` etc. masked as `***`; key/keystore files reported as metadata only; raw slurped data never written to disk. (Q25)
 
 ## Output
