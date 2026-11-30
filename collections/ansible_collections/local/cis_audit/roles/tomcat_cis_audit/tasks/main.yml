@@ -1,0 +1,4 @@
+---
+- name: Placeholder until discovery and controls land
+  ansible.builtin.debug:
+    msg: "tomcat_cis_audit: no controls implemented yet"

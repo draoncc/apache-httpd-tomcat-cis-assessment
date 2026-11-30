@@ -1,0 +1,9 @@
+# Fallback for hosts without Nix. Mirrors flake.nix; keep in sync
+# (tests/unit/test_scaffold.py enforces it). Python 3.12.
+ansible-core==2.16.20
+ansible-lint==25.8.2
+lxml==6.0.2
+molecule==26.4.0
+molecule-plugins[podman]==25.8.12
+pytest==9.0.3
+ruff==0.15.14
