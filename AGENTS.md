@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Contributing
+
+Follow `CONTRIBUTING.md`: linear history (rebase, never merge), Conventional Commits.
+
 ## Agent skills
 
 ### Issue tracker
