@@ -4,11 +4,11 @@
 
 `main` has linear history. No merge commits.
 
-- Branch from latest `main`.
-- Rebase onto `main` before opening/updating a PR: `git fetch && git rebase origin/main`.
-- Update branches with rebase, never `git merge main`.
-- Merge PRs via **Rebase and merge** or **Squash and merge** only.
-- Force-push own feature branches with `git push --force-with-lease`. Never force-push `main`.
+Until #1 is closed, commit directly to `main`:
+
+- Run `make check` before pushing.
+- Rebase on pull, never merge: `git pull --rebase`.
+- Never force-push `main`.
 
 Recommended local config:
 
