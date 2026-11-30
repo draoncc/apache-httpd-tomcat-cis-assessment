@@ -1,0 +1,6 @@
+reports/
+.venv/
+__pycache__/
+*.pyc
+.vagrant/
+result
