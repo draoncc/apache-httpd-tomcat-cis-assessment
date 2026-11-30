@@ -1,5 +1,5 @@
 # Fallback for hosts without Nix. Mirrors flake.nix; keep in sync
-# (tests/unit/test_scaffold.py enforces it). Python 3.12.
+# (tests/unit/test_scaffold.py enforces it). Python version: .python-version.
 ansible-core==2.16.20
 ansible-lint==25.8.2
 lxml==6.0.2
