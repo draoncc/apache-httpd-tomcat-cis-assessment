@@ -1,0 +1,434 @@
+# Generated from CIS_Apache_HTTP_Server_2.4_Benchmark_v2.4.0 PDF.pdf by scripts/benchmark_index.py.
+- id: '1.1'
+  title: Ensure the Pre-Installation Planning Checklist Has Been Implemented
+  section: 1
+  level: 1
+  automated: false
+- id: '1.2'
+  title: Ensure the Server Is Not a Multi-Use System
+  section: 1
+  level: 1
+  automated: false
+- id: '1.3'
+  title: Ensure Apache Is Installed From the Appropriate Binaries
+  section: 1
+  level: 1
+  automated: false
+- id: '2.1'
+  title: Ensure Only Necessary Authentication and Authorization Modules Are Enabled
+  section: 2
+  level: 1
+  automated: false
+- id: '2.2'
+  title: Ensure the Log Config Module Is Enabled
+  section: 2
+  level: 1
+  automated: true
+- id: '2.3'
+  title: Ensure the WebDAV Modules Are Disabled
+  section: 2
+  level: 1
+  automated: true
+- id: '2.4'
+  title: Ensure the Status Module Is Disabled
+  section: 2
+  level: 1
+  automated: true
+- id: '2.5'
+  title: Ensure the Autoindex Module Is Disabled
+  section: 2
+  level: 1
+  automated: true
+- id: '2.6'
+  title: Ensure the Proxy Modules Are Disabled if not in use
+  section: 2
+  level: 1
+  automated: true
+- id: '2.7'
+  title: Ensure the User Directories Module Is Disabled
+  section: 2
+  level: 1
+  automated: true
+- id: '2.8'
+  title: Ensure the Info Module Is Disabled
+  section: 2
+  level: 1
+  automated: true
+- id: '2.9'
+  title: Ensure the Basic and Digest Authentication Modules are Disabled
+  section: 2
+  level: 1
+  automated: true
+- id: '3.1'
+  title: Ensure the Apache Web Server Runs As a Non-Root User
+  section: 3
+  level: 1
+  automated: true
+- id: '3.2'
+  title: Ensure the Apache User Account Has an Invalid Shell
+  section: 3
+  level: 1
+  automated: true
+- id: '3.3'
+  title: Ensure the Apache User Account Is Locked
+  section: 3
+  level: 1
+  automated: true
+- id: '3.4'
+  title: Ensure Apache Directories and Files Are Owned By Root
+  section: 3
+  level: 1
+  automated: true
+- id: '3.5'
+  title: Ensure the Group Is Set Correctly on Apache Directories and Files
+  section: 3
+  level: 1
+  automated: true
+- id: '3.6'
+  title: Ensure Other Write Access on Apache Directories and Files Is Restricted
+  section: 3
+  level: 1
+  automated: false
+- id: '3.7'
+  title: Ensure the Core Dump Directory Is Secured
+  section: 3
+  level: 1
+  automated: false
+- id: '3.8'
+  title: Ensure the Lock File Is Secured
+  section: 3
+  level: 1
+  automated: false
+- id: '3.9'
+  title: Ensure the Pid File Is Secured
+  section: 3
+  level: 1
+  automated: false
+- id: '3.10'
+  title: Ensure the ScoreBoard File Is Secured
+  section: 3
+  level: 1
+  automated: false
+- id: '3.11'
+  title: Ensure Group Write Access for the Apache Directories and Files Is Properly
+    Restricted
+  section: 3
+  level: 1
+  automated: false
+- id: '3.12'
+  title: Ensure Group Write Access for the Document Root Directories and Files Is
+    Properly Restricted
+  section: 3
+  level: 1
+  automated: false
+- id: '3.13'
+  title: Ensure Access to Special Purpose Application Writable Directories is Properly
+    Restricted
+  section: 3
+  level: 1
+  automated: false
+- id: '4.1'
+  title: Ensure Access to OS Root Directory Is Denied By Default
+  section: 4
+  level: 1
+  automated: true
+- id: '4.2'
+  title: Ensure Appropriate Access to Web Content Is Allowed
+  section: 4
+  level: 1
+  automated: false
+- id: '4.3'
+  title: Ensure OverRide Is Disabled for the OS Root Directory
+  section: 4
+  level: 1
+  automated: true
+- id: '4.4'
+  title: Ensure OverRide Is Disabled for All Directories
+  section: 4
+  level: 1
+  automated: true
+- id: '5.1'
+  title: Ensure Options for the OS Root Directory Are Restricted
+  section: 5
+  level: 1
+  automated: true
+- id: '5.2'
+  title: Ensure Options for the Web Root Directory Are Restricted
+  section: 5
+  level: 2
+  automated: true
+- id: '5.3'
+  title: Ensure Options for Other Directories Are Minimized
+  section: 5
+  level: 2
+  automated: true
+- id: '5.4'
+  title: Ensure Default HTML Content Is Removed
+  section: 5
+  level: 1
+  automated: false
+- id: '5.5'
+  title: Ensure the Default CGI Content printenv Script Is Removed
+  section: 5
+  level: 2
+  automated: false
+- id: '5.6'
+  title: Ensure the Default CGI Content test-cgi Script Is Removed
+  section: 5
+  level: 2
+  automated: false
+- id: '5.7'
+  title: Ensure HTTP Request Methods Are Restricted
+  section: 5
+  level: 2
+  automated: false
+- id: '5.8'
+  title: Ensure the HTTP TRACE Method Is Disabled
+  section: 5
+  level: 1
+  automated: true
+- id: '5.9'
+  title: Ensure Old HTTP Protocol Versions Are Disallowed
+  section: 5
+  level: 1
+  automated: true
+- id: '5.10'
+  title: Ensure Access to .ht* Files Is Restricted
+  section: 5
+  level: 1
+  automated: true
+- id: '5.11'
+  title: Ensure Access to .git Files Is Restricted
+  section: 5
+  level: 1
+  automated: false
+- id: '5.12'
+  title: Ensure Access to .svn Files Is Restricted
+  section: 5
+  level: 1
+  automated: false
+- id: '5.13'
+  title: Ensure Access to Inappropriate File Extensions Is Restricted
+  section: 5
+  level: 2
+  automated: false
+- id: '5.14'
+  title: Ensure IP Address Based Requests Are Disallowed
+  section: 5
+  level: 2
+  automated: true
+- id: '5.15'
+  title: Ensure the IP Addresses for Listening for Requests Are Specified
+  section: 5
+  level: 2
+  automated: true
+- id: '5.16'
+  title: Ensure Browser Framing Is Restricted
+  section: 5
+  level: 2
+  automated: true
+- id: '5.17'
+  title: Ensure HTTP Header Referrer-Policy is set appropriately
+  section: 5
+  level: 2
+  automated: false
+- id: '5.18'
+  title: Ensure HTTP Header Permissions-Policy is set appropriately
+  section: 5
+  level: 2
+  automated: false
+- id: '6.1'
+  title: Ensure the Error Log Filename and Severity Level Are Configured Correctly
+  section: 6
+  level: 1
+  automated: true
+- id: '6.2'
+  title: Ensure a Syslog Facility Is Configured for Error Logging
+  section: 6
+  level: 2
+  automated: false
+- id: '6.3'
+  title: Ensure the Server Access Log Is Configured Correctly
+  section: 6
+  level: 1
+  automated: false
+- id: '6.4'
+  title: Ensure Log Storage and Rotation Is Configured Correctly
+  section: 6
+  level: 1
+  automated: false
+- id: '6.5'
+  title: Ensure Applicable Patches Are Applied
+  section: 6
+  level: 1
+  automated: false
+- id: '6.6'
+  title: Ensure ModSecurity Is Installed and Enabled
+  section: 6
+  level: 2
+  automated: true
+- id: '7.1'
+  title: Ensure mod_ssl and/or mod_nss Is Installed
+  section: 7
+  level: 1
+  automated: true
+- id: '7.2'
+  title: Ensure a Valid Trusted Certificate Is Installed
+  section: 7
+  level: 1
+  automated: false
+- id: '7.3'
+  title: Ensure the Server's Private Key Is Protected
+  section: 7
+  level: 1
+  automated: false
+- id: '7.4'
+  title: Ensure the TLSv1.0 and TLSv1.1 Protocols are Disabled
+  section: 7
+  level: 1
+  automated: false
+- id: '7.5'
+  title: Ensure Weak SSL/TLS Ciphers Are Disabled
+  section: 7
+  level: 1
+  automated: false
+- id: '7.6'
+  title: Ensure Insecure SSL Renegotiation Is Not Enabled
+  section: 7
+  level: 1
+  automated: false
+- id: '7.7'
+  title: Ensure SSL Compression is not Enabled
+  section: 7
+  level: 1
+  automated: false
+- id: '7.8'
+  title: Ensure Medium Strength SSL/TLS Ciphers Are Disabled
+  section: 7
+  level: 1
+  automated: false
+- id: '7.9'
+  title: Ensure All Web Content is Accessed via HTTPS
+  section: 7
+  level: 1
+  automated: false
+- id: '7.10'
+  title: Ensure OCSP Stapling Is Enabled
+  section: 7
+  level: 2
+  automated: false
+- id: '7.11'
+  title: Ensure HTTP Strict Transport Security Is Enabled
+  section: 7
+  level: 2
+  automated: false
+- id: '7.12'
+  title: Ensure Only Cipher Suites That Provide Forward Secrecy Are Enabled
+  section: 7
+  level: 2
+  automated: false
+- id: '8.1'
+  title: Ensure ServerTokens is Set to 'Prod' or 'ProductOnly'
+  section: 8
+  level: 1
+  automated: true
+- id: '8.2'
+  title: Ensure ServerSignature Is Not Enabled
+  section: 8
+  level: 1
+  automated: true
+- id: '8.3'
+  title: Ensure All Default Apache Content Is Removed
+  section: 8
+  level: 2
+  automated: false
+- id: '8.4'
+  title: Ensure ETag Response Header Fields Do Not Include Inodes
+  section: 8
+  level: 2
+  automated: true
+- id: '9.1'
+  title: Ensure the TimeOut Is Set to 10 or Less
+  section: 9
+  level: 1
+  automated: true
+- id: '9.2'
+  title: Ensure KeepAlive Is Enabled
+  section: 9
+  level: 1
+  automated: true
+- id: '9.3'
+  title: Ensure MaxKeepAliveRequests is Set to a Value of 100 or Greater
+  section: 9
+  level: 1
+  automated: true
+- id: '9.4'
+  title: Ensure KeepAliveTimeout is Set to a Value of 15 or Less
+  section: 9
+  level: 1
+  automated: true
+- id: '9.5'
+  title: Ensure the Timeout Limits for Request Headers is Set to 40 or Less
+  section: 9
+  level: 1
+  automated: false
+- id: '9.6'
+  title: Ensure Timeout Limits for the Request Body is Set to 20 or Less
+  section: 9
+  level: 1
+  automated: false
+- id: '10.1'
+  title: Ensure the LimitRequestLine directive is Set to 8190 or less but not 0
+  section: 10
+  level: 2
+  automated: true
+- id: '10.2'
+  title: Ensure the LimitRequestFields Directive is Set to 100 or Less but not 0
+  section: 10
+  level: 2
+  automated: true
+- id: '10.3'
+  title: Ensure the LimitRequestFieldsize Directive is Set to 8190 or Less
+  section: 10
+  level: 2
+  automated: true
+- id: '10.4'
+  title: Ensure the LimitRequestBody Directive is Set to 102400 or Less but not 0
+  section: 10
+  level: 2
+  automated: true
+- id: '11.1'
+  title: Ensure SELinux Is Enabled in Enforcing Mode
+  section: 11
+  level: 2
+  automated: true
+- id: '11.2'
+  title: Ensure Apache Processes Run in the httpd_t Confined Context
+  section: 11
+  level: 2
+  automated: false
+- id: '11.3'
+  title: Ensure the httpd_t Type is Not in Permissive Mode
+  section: 11
+  level: 2
+  automated: true
+- id: '11.4'
+  title: Ensure Only the Necessary SELinux Booleans are Enabled
+  section: 11
+  level: 2
+  automated: false
+- id: '12.1'
+  title: Ensure the AppArmor Framework Is Enabled
+  section: 12
+  level: 2
+  automated: true
+- id: '12.2'
+  title: Ensure the Apache AppArmor Profile Is Configured Properly
+  section: 12
+  level: 2
+  automated: false
+- id: '12.3'
+  title: Ensure Apache AppArmor Profile is in Enforce Mode
+  section: 12
+  level: 2
+  automated: true

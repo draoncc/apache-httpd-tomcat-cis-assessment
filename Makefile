@@ -1,4 +1,4 @@
-.PHONY: check deps lint ruff test molecule
+.PHONY: check deps lint ruff test molecule benchmark-index
 
 COLLECTIONS_DIR := .ansible/collections
 
@@ -28,3 +28,8 @@ test:
 molecule: deps
 	mkdir -p $(HOME)/.cache
 	flock $(HOME)/.cache/cis-audit-molecule.lock molecule test --all
+
+# Regenerate benchmarks/*.yml (id, title, section, level, automated per
+# control) from the CIS PDFs.
+benchmark-index:
+	python scripts/benchmark_index.py
