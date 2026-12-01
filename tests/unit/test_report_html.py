@@ -142,6 +142,20 @@ def test_host_without_instances_renders_its_na_record():
     assert "v2.4.0" in page.outside
 
 
+def test_records_without_a_benchmark_add_none_to_the_header():
+    # Tomcat NA / end-of-life records name no benchmark.
+    report = _report()
+    report["records"].append(
+        report["records"][0] | {"benchmark_title": None, "benchmark_version": None}
+    )
+
+    page = _parse(host_html(report))
+
+    assert "None" not in page.outside
+    assert "CIS Apache HTTP Server 2.4 Benchmark v2.4.0" in page.outside
+    assert ", " not in page.outside
+
+
 # Report fixtures hold no URLs, so any is an external reference; links are
 # checked separately via page.links.
 EXTERNAL = re.compile(r"https?:|//[\w.-]+/|\bsrc\s*=", re.IGNORECASE)

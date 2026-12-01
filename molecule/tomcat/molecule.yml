@@ -1,0 +1,43 @@
+---
+dependency:
+  name: galaxy
+  enabled: false  # make deps installs collections/requirements.yml
+driver:
+  name: podman
+platforms:
+  # Suffix set by make (per checkout); hostname stays bare.
+  - name: debian12${CIS_AUDIT_MOLECULE_SUFFIX}
+    hostname: debian12
+    image: docker.io/geerlingguy/docker-debian12-ansible@sha256:3c6f29de33ebcb75659cd29c037eaa5840a70a6a93c60ec701c1e8db822076a9
+    command: /lib/systemd/systemd
+    systemd: always
+    pre_build_image: true
+provisioner:
+  name: ansible
+  inventory:
+    group_vars:
+      all:
+        # podman exec already runs as root; sudo inside the container fails
+        # PAM account checks on GitHub runners.
+        ansible_become: false
+        tomcat_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports"
+        # Set to save collected bundles as pytest fixtures, e.g.
+        # CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/tomcat make molecule
+        tomcat_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
+        # Fixtures are named after the bare platform (debian12.json). The regex
+        # end anchor is doubled: Molecule interpolates this file.
+        tomcat_cis_audit_bundle_dump_name: "{{ inventory_hostname | regex_replace(lookup('ansible.builtin.env', 'CIS_AUDIT_MOLECULE_SUFFIX') ~ '$$', '') }}"
+verifier:
+  name: ansible
+scenario:
+  # No idempotence step: every run writes a new report on the control node.
+  # verify.yml's before/after snapshot checks the target instead.
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - verify
+    - destroy

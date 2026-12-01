@@ -1,0 +1,16 @@
+---
+# Thin discovery: systemd unit files named tomcat*, templates skipped.
+# Tarball instances under /opt and template units follow later.
+- name: List Tomcat systemd units
+  ansible.builtin.command:
+    argv: [systemctl, list-unit-files, --type=service, --no-legend, --plain, "tomcat*"]
+  register: tomcat_cis_audit_unit_files
+  changed_when: false
+  check_mode: false
+
+- name: Record discovered units
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_units: >-
+      {{ tomcat_cis_audit_unit_files.stdout_lines
+         | map('split') | map('first') | reject('search', '@') | list }}
+    tomcat_cis_audit_instances: []

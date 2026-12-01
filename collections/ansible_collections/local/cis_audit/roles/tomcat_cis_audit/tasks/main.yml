@@ -1,4 +1,21 @@
 ---
-- name: Placeholder until discovery and controls land
-  ansible.builtin.debug:
-    msg: "tomcat_cis_audit: no controls implemented yet"
+# Targets run only read-only modules (command, slurp); commands set
+# check_mode: false because they change nothing and must run under --check.
+- name: Fix run metadata once per play
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_run:
+      run_id: "{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}"
+      timestamp: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
+  run_once: true
+
+- name: Discover Tomcat instances
+  ansible.builtin.import_tasks: discover.yml
+
+- name: Collect evidence per instance
+  ansible.builtin.include_tasks: collect.yml
+  loop: "{{ tomcat_cis_audit_units }}"
+  loop_control:
+    loop_var: tomcat_cis_audit_unit
+
+- name: Evaluate and report
+  ansible.builtin.import_tasks: report.yml

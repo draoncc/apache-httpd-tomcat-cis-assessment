@@ -1,0 +1,156 @@
+"""Tomcat evaluator: evidence bundle in, host report out."""
+
+import datetime
+import re
+from dataclasses import dataclass
+from functools import cached_property
+
+from lxml import etree
+
+from .redaction import Redactor, is_secret_name
+from .report import (
+    LEVELS,
+    Benchmark,
+    EvidenceError,
+    Outcome,
+    host_report,
+    instance_records,
+    record,
+    select_controls,
+)
+from .tomcat_controls import DEFAULT_SHUTDOWN, TOMCAT_9, TOMCAT_10_1
+from .waivers import Waivers
+
+BUNDLE_SCHEMA_VERSION = 1
+PLAYBOOK = "tomcat"
+TOMCAT_9_BENCHMARK = Benchmark("CIS Apache Tomcat 9 Benchmark", "v1.2.0")
+TOMCAT_10_1_BENCHMARK = Benchmark("CIS Apache Tomcat 10.1 Benchmark", "v1.0.0")
+# Records about an instance no benchmark applies to.
+NO_BENCHMARK = Benchmark(None, None)
+
+_VERSION = re.compile(r"^(?P<major>\d+)\.(?P<minor>\d+)(?:\.\d+)*$")
+
+# Entities and DTDs stay unresolved: server.xml comes from the target.
+_PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+
+
+class Instance:
+    """What controls see of one discovered Tomcat instance."""
+
+    def __init__(self, evidence):
+        self.evidence = evidence
+
+    @cached_property
+    def server_xml(self):
+        path = self.evidence["path"]
+        collected = self.evidence["files"].get(path)
+        if not collected or "content" not in collected:
+            raise EvidenceError(
+                f"{path}: {(collected or {}).get('error', 'not collected')}"
+            )
+        try:
+            return etree.ElementTree(
+                etree.fromstring(collected["content"].encode(), _PARSER)
+            )
+        except etree.XMLSyntaxError as exc:
+            raise EvidenceError(f"{path}: not well-formed XML: {exc}") from exc
+
+    @cached_property
+    def redactor(self):
+        """Redactor for secret attribute values anywhere in server.xml."""
+        try:
+            root = self.server_xml.getroot()
+        except EvidenceError:
+            return Redactor(public=[DEFAULT_SHUTDOWN])
+        secrets = [
+            value
+            for element in root.iter(etree.Element)
+            for name, value in element.attrib.items()
+            if is_secret_name(name)
+        ]
+        return Redactor(secrets, public=[DEFAULT_SHUTDOWN])
+
+
+@dataclass(frozen=True)
+class Selection:
+    """Benchmark and controls for an instance, or why it is not audited."""
+
+    benchmark: Benchmark
+    controls: tuple = ()
+    mismatch: bool = False
+    status: str | None = None
+    message: str | None = None
+
+
+def select_benchmark(version):
+    """Selection by Tomcat version: 9 and 10.1 have a benchmark, 11 borrows
+    10.1's, 7 / 8.x / 10.0 are end of life, anything else is not audited."""
+    match = _VERSION.match(version or "")
+    if not match:
+        return Selection(
+            NO_BENCHMARK, status="ERROR", message=f"Tomcat version unknown: {version}"
+        )
+    major_minor = (int(match["major"]), int(match["minor"]))
+    if major_minor[0] == 9:
+        return Selection(TOMCAT_9_BENCHMARK, TOMCAT_9)
+    if major_minor == (10, 1):
+        return Selection(TOMCAT_10_1_BENCHMARK, TOMCAT_10_1)
+    if major_minor[0] == 11:
+        return Selection(TOMCAT_10_1_BENCHMARK, TOMCAT_10_1, mismatch=True)
+    if major_minor[0] in (7, 8) or major_minor == (10, 0):
+        return Selection(
+            NO_BENCHMARK,
+            status="FAIL",
+            message=f"Tomcat {version} is end of life; not audited",
+        )
+    return Selection(
+        NO_BENCHMARK, status="ERROR", message=f"Tomcat {version} has no CIS benchmark"
+    )
+
+
+def evaluate(bundle, policy, waivers, run):
+    """Host report for one evidence bundle.
+
+    `policy` holds the role's policy variables without the role prefix,
+    e.g. `levels`, `section3`, `rule_3_1` (see `select_controls`).
+    `waivers` is a list of parsed waiver files, merged in order.
+    """
+    if bundle.get("schema_version") != BUNDLE_SCHEMA_VERSION:
+        raise ValueError(
+            f"Unsupported evidence bundle schema_version {bundle.get('schema_version')}"
+            f", expected {BUNDLE_SCHEMA_VERSION}"
+        )
+    host = bundle["host"]
+    levels = sorted(policy.get("levels", LEVELS))
+    run_date = datetime.date.fromisoformat(run["timestamp"][:10])
+    merged = Waivers(waivers, run_date)
+    records = []
+    for evidence in bundle["instances"]:
+        selection = select_benchmark(evidence.get("product_version"))
+        if selection.status:
+            outcome = Outcome(selection.status, None, selection.message)
+            records.append(
+                record(
+                    run, PLAYBOOK, selection.benchmark, host, evidence, None, outcome
+                )
+            )
+            continue
+        instance = Instance(evidence)
+        records += map(
+            instance.redactor.redact_record,
+            instance_records(
+                run,
+                PLAYBOOK,
+                selection.benchmark,
+                host,
+                evidence,
+                instance,
+                select_controls(selection.controls, levels, policy),
+                merged,
+                mismatch=selection.mismatch,
+            ),
+        )
+    if not bundle["instances"]:
+        outcome = Outcome("NA", None, "No Tomcat instance discovered")
+        records.append(record(run, PLAYBOOK, NO_BENCHMARK, host, None, None, outcome))
+    return host_report(run, PLAYBOOK, host, levels, records)
