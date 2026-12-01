@@ -1,0 +1,7 @@
+---
+- name: Snapshot file tree and service states
+  ansible.builtin.script:
+    cmd: snapshot.py
+    executable: python3
+  register: molecule_snapshot
+  changed_when: false

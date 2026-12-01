@@ -18,5 +18,21 @@ provisioner:
         # podman exec already runs as root; sudo inside the container fails
         # PAM account checks on GitHub runners.
         ansible_become: false
+        httpd_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports"
+        # Set to save collected bundles as pytest fixtures, e.g.
+        # CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule
+        httpd_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
 verifier:
   name: ansible
+scenario:
+  # No idempotence step: every run writes a new report on the control node.
+  # verify.yml's before/after snapshot checks the target instead.
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - verify
+    - destroy

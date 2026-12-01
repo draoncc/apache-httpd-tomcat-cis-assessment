@@ -1,0 +1,23 @@
+---
+- name: Prepare
+  hosts: all
+  tasks:
+    - name: Install distro httpd
+      ansible.builtin.dnf:
+        name: httpd
+        state: present
+
+    - name: Start httpd
+      ansible.builtin.systemd_service:
+        name: httpd
+        state: started
+
+    - name: Take pre-audit snapshot
+      ansible.builtin.include_tasks: tasks/snapshot.yml
+
+    - name: Store pre-audit snapshot on the control node
+      ansible.builtin.copy:
+        content: "{{ molecule_snapshot.stdout }}"
+        dest: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/snapshot-{{ inventory_hostname }}.json"
+        mode: "0600"
+      delegate_to: localhost

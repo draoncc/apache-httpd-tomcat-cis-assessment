@@ -1,0 +1,68 @@
+---
+- name: Verify
+  hosts: all
+  vars:
+    molecule_ephemeral: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
+    molecule_reports: "{{ molecule_ephemeral }}/reports"
+  tasks:
+    - name: Audit again in check mode
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - --check
+          - --inventory={{ molecule_ephemeral }}/inventory
+          - --limit={{ inventory_hostname }}
+          - "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}/playbooks/httpd.yml"
+      delegate_to: localhost
+      changed_when: false
+
+    - name: Take post-audit snapshot
+      ansible.builtin.include_tasks: tasks/snapshot.yml
+
+    - name: Assert target unchanged (files, checksums, services; nothing left behind)
+      vars:
+        before: "{{ lookup('ansible.builtin.file', molecule_ephemeral ~ '/snapshot-' ~ inventory_hostname ~ '.json') | from_json }}"
+        after: "{{ molecule_snapshot.stdout | from_json }}"
+      ansible.builtin.assert:
+        that: before == after
+        fail_msg: >-
+          Audit changed the target.
+          Added: {{ after.files.keys() | difference(before.files.keys()) }}.
+          Removed: {{ before.files.keys() | difference(after.files.keys()) }}.
+          Modified: {% for k, v in before.files.items() if after.files[k] | default(v) != v %}{{ k }} {% endfor %}.
+          Services: {% for k, v in before.services.items() if after.services[k] | default(v) != v %}{{ k }} {% endfor %}.
+
+    - name: Find host reports
+      ansible.builtin.find:
+        paths: "{{ molecule_reports }}"
+        patterns: "{{ inventory_hostname }}.json"
+        recurse: true
+      register: molecule_report_files
+      delegate_to: localhost
+
+    - name: Assert one report per run (converge and check mode)
+      ansible.builtin.assert:
+        that: molecule_report_files.files | length == 2
+
+    - name: Assert reports on 8.1 for the distro httpd
+      vars:
+        report: "{{ lookup('ansible.builtin.file', item.path) | from_json }}"
+        record: "{{ report.records | selectattr('control_id', 'eq', '8.1') | first }}"
+      ansible.builtin.assert:
+        that:
+          - item.path is search('/\d{8}T\d{6}Z/httpd/')
+          - report.records | length == 1
+          - record.benchmark_title == 'CIS Apache HTTP Server 2.4 Benchmark'
+          - record.benchmark_version == 'v2.4.0'
+          - record.instance == 'httpd.service'
+          - record.instance_path == '/etc/httpd/conf/httpd.conf'
+          - record.running
+          - record.status == 'FAIL'  # Rocky ships no ServerTokens: default Full
+          - record.evidence.ServerTokens is none
+          - record.evidence.default == 'Full'
+          - report.summary.status.FAIL == 1
+          # Raw config never reaches the control node's disk.
+          - "'ServerRoot' not in report | to_json"
+      loop: "{{ molecule_report_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
