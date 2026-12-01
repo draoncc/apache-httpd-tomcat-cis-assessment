@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
+    httpd_policy_var_names,
     httpd_report,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
@@ -820,6 +821,25 @@ def test_report_filter_coerces_extra_var_strings():
 
     assert _record(report, "9.1")["status"] == "PASS"
     assert "8" not in _sections(report)
+
+
+def test_policy_var_names_keep_profile_toggles_and_thresholds():
+    names = [
+        "httpd_cis_audit_levels",
+        "httpd_cis_audit_section8",
+        "httpd_cis_audit_rule_9_1",
+        "httpd_cis_audit_timeout_max",
+        "httpd_cis_audit_report",
+        "httpd_cis_audit_bundle",
+        "httpd_cis_audit_site_max",
+    ]
+
+    assert httpd_policy_var_names(names) == [
+        "httpd_cis_audit_levels",
+        "httpd_cis_audit_section8",
+        "httpd_cis_audit_rule_9_1",
+        "httpd_cis_audit_timeout_max",
+    ]
 
 
 def test_report_filter_ignores_unknown_threshold_like_vars():
