@@ -1,0 +1,5 @@
+---
+# Applied to verify.yml's check-mode run only.
+"8.1":
+  justification: Molecule check-mode waiver
+  expiration_date: 2099-12-31
