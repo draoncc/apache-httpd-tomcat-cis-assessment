@@ -24,7 +24,9 @@ PLAYBOOK = "httpd"
 class Instance:
     """What controls see of one discovered HTTPD instance."""
 
-    def __init__(self, evidence, policy, host):
+    # Keyword-only: section issues extend this in parallel; names keep
+    # rebased call sites from silently swapping arguments.
+    def __init__(self, evidence, *, policy, host):
         self.evidence = evidence
         self.policy = POLICY_DEFAULTS | {
             k: v for k, v in policy.items() if k in POLICY_DEFAULTS
@@ -85,7 +87,7 @@ def evaluate(bundle, policy, waivers, run):
     merged = Waivers(waivers, run_date)
     records = []
     for evidence in bundle["instances"]:
-        instance = Instance(evidence, policy, host)
+        instance = Instance(evidence, policy=policy, host=host)
         for control in controls:
             waiver = merged.find(control.id, evidence["name"])
             if waiver and not waiver.run:

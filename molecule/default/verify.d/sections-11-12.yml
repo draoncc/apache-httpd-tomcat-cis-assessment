@@ -1,0 +1,10 @@
+---
+# Sections 11-12 are proven at seam 1 and in the VM suite (docs/testing.md):
+# a container shares the host kernel's MAC state. Only the wiring is checked.
+- name: Assert MAC controls are reported; AppArmor is NA on Rocky
+  vars:
+    mac_records: "{{ molecule_converge_report.records | selectattr('control_id', 'match', '1[12]\\.') | list }}"
+  ansible.builtin.assert:
+    that:
+      - mac_records | map(attribute='control_id') | sort == ['11.1', '11.2', '11.3', '11.4', '12.1', '12.2', '12.3']
+      - mac_records | selectattr('control_id', 'match', '12\.') | map(attribute='status') | unique | list == ['NA']
