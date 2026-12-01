@@ -27,7 +27,9 @@ def _entry(path):
     entry = {"mode": oct(st.st_mode), "uid": st.st_uid, "gid": st.st_gid}
     if stat.S_ISLNK(st.st_mode):
         entry["target"] = os.readlink(path)
-    elif stat.S_ISREG(st.st_mode):
+    elif stat.S_ISREG(st.st_mode) and not path.endswith(".sqlite-shm"):
+        # SQLite readers rewrite the WAL index (-shm), e.g. `rpm -qf` on
+        # rpmdb.sqlite-shm; the database itself is still hashed.
         with open(path, "rb") as f:
             entry["sha256"] = hashlib.sha256(f.read()).hexdigest()
     return entry

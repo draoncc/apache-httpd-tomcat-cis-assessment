@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from .report import EvidenceError
 
+_MODULE = re.compile(r"^\s*(\w+) \((?:static|shared)\)\s*$")
 _INCLUDE = re.compile(r"^(?P<indent>\s*)\((?P<line>\*|\d+)\) (?P<path>.+)$")
 # Like ap_getword_conf: quotes count only at the start of a word.
 _WORD = re.compile(r'"((?:\\.|[^"\\])*)"|\'((?:\\.|[^\'\\])*)\'|(\S+)')
@@ -27,6 +28,32 @@ def directives(instance):
     """Directives in effective order, includes spliced in at their line."""
     root = _include_tree(instance["commands"].get("dump_includes"))
     return list(_walk(root, instance["files"]))
+
+
+def command(commands, key, ok_rcs=(0,)):
+    """Collected command `key`; EvidenceError if absent, unrun or rc not in ok_rcs."""
+    result = commands.get(key)
+    if not result or "stdout" not in result:
+        raise EvidenceError(f"Command '{key}' was not collected")
+    if result.get("rc") not in ok_rcs:
+        argv = " ".join(result.get("argv") or [key])
+        raise EvidenceError(
+            f"{argv} exited {result.get('rc')}: {result.get('stderr', '').strip()}"
+        )
+    return result
+
+
+def enabled_services(output):
+    """Unit names in `systemctl list-unit-files --plain --no-legend` output."""
+    return [line.split()[0] for line in output.splitlines() if line.strip()]
+
+
+def loaded_modules(output):
+    """Module names in `httpd -M` output, e.g. `log_config_module`."""
+    lines = output.splitlines()
+    if not lines or lines[0].strip() != "Loaded Modules:":
+        raise EvidenceError("httpd -M output has no 'Loaded Modules:' header")
+    return [m[1] for line in lines[1:] if (m := _MODULE.match(line))]
 
 
 def _include_tree(dump):

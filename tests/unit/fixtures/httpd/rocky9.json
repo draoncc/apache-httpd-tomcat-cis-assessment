@@ -1,5 +1,20 @@
 {
     "host": {
+        "commands": {
+            "enabled_services": {
+                "argv": [
+                    "systemctl",
+                    "list-unit-files",
+                    "--type=service",
+                    "--state=enabled",
+                    "--no-legend",
+                    "--plain"
+                ],
+                "rc": 0,
+                "stderr": "",
+                "stdout": "dbus-broker.service               enabled enabled\ngetty@.service                    enabled enabled\nimport-state.service              enabled enabled\nloadmodules.service               enabled enabled\nnis-domainname.service            enabled enabled\nsystemd-network-generator.service enabled enabled"
+            }
+        },
         "name": "rocky9",
         "os_family": "RedHat",
         "os_version": "9.9"
@@ -16,8 +31,27 @@
                         "DUMP_INCLUDES"
                     ],
                     "rc": 0,
-                    "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 192.0.2.10. Set the 'ServerName' directive globally to suppress this message",
+                    "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
                     "stdout": "Included configuration files:\n  (*) /etc/httpd/conf/httpd.conf\n    (61) /etc/httpd/conf.modules.d/00-base.conf\n    (61) /etc/httpd/conf.modules.d/00-brotli.conf\n    (61) /etc/httpd/conf.modules.d/00-dav.conf\n    (61) /etc/httpd/conf.modules.d/00-lua.conf\n    (61) /etc/httpd/conf.modules.d/00-mpm.conf\n    (61) /etc/httpd/conf.modules.d/00-optional.conf\n    (61) /etc/httpd/conf.modules.d/00-proxy.conf\n    (61) /etc/httpd/conf.modules.d/00-systemd.conf\n    (61) /etc/httpd/conf.modules.d/01-cgi.conf\n    (61) /etc/httpd/conf.modules.d/10-h2.conf\n    (61) /etc/httpd/conf.modules.d/10-proxy_h2.conf\n    (358) /etc/httpd/conf.d/autoindex.conf\n    (358) /etc/httpd/conf.d/userdir.conf\n    (358) /etc/httpd/conf.d/welcome.conf"
+                },
+                "modules": {
+                    "argv": [
+                        "/usr/sbin/httpd",
+                        "-M"
+                    ],
+                    "rc": 0,
+                    "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
+                    "stdout": "Loaded Modules:\n core_module (static)\n so_module (static)\n http_module (static)\n access_compat_module (shared)\n actions_module (shared)\n alias_module (shared)\n allowmethods_module (shared)\n auth_basic_module (shared)\n auth_digest_module (shared)\n authn_anon_module (shared)\n authn_core_module (shared)\n authn_dbd_module (shared)\n authn_dbm_module (shared)\n authn_file_module (shared)\n authn_socache_module (shared)\n authz_core_module (shared)\n authz_dbd_module (shared)\n authz_dbm_module (shared)\n authz_groupfile_module (shared)\n authz_host_module (shared)\n authz_owner_module (shared)\n authz_user_module (shared)\n autoindex_module (shared)\n cache_module (shared)\n cache_disk_module (shared)\n cache_socache_module (shared)\n data_module (shared)\n dbd_module (shared)\n deflate_module (shared)\n dir_module (shared)\n dumpio_module (shared)\n echo_module (shared)\n env_module (shared)\n expires_module (shared)\n ext_filter_module (shared)\n filter_module (shared)\n headers_module (shared)\n include_module (shared)\n info_module (shared)\n log_config_module (shared)\n logio_module (shared)\n macro_module (shared)\n mime_magic_module (shared)\n mime_module (shared)\n negotiation_module (shared)\n remoteip_module (shared)\n reqtimeout_module (shared)\n request_module (shared)\n rewrite_module (shared)\n setenvif_module (shared)\n slotmem_plain_module (shared)\n slotmem_shm_module (shared)\n socache_dbm_module (shared)\n socache_memcache_module (shared)\n socache_redis_module (shared)\n socache_shmcb_module (shared)\n status_module (shared)\n substitute_module (shared)\n suexec_module (shared)\n unique_id_module (shared)\n unixd_module (shared)\n userdir_module (shared)\n version_module (shared)\n vhost_alias_module (shared)\n watchdog_module (shared)\n brotli_module (shared)\n dav_module (shared)\n dav_fs_module (shared)\n dav_lock_module (shared)\n lua_module (shared)\n mpm_event_module (shared)\n proxy_module (shared)\n lbmethod_bybusyness_module (shared)\n lbmethod_byrequests_module (shared)\n lbmethod_bytraffic_module (shared)\n lbmethod_heartbeat_module (shared)\n proxy_ajp_module (shared)\n proxy_balancer_module (shared)\n proxy_connect_module (shared)\n proxy_express_module (shared)\n proxy_fcgi_module (shared)\n proxy_fdpass_module (shared)\n proxy_ftp_module (shared)\n proxy_http_module (shared)\n proxy_hcheck_module (shared)\n proxy_scgi_module (shared)\n proxy_uwsgi_module (shared)\n proxy_wstunnel_module (shared)\n systemd_module (shared)\n cgid_module (shared)\n http2_module (shared)\n proxy_http2_module (shared)"
+                },
+                "package": {
+                    "argv": [
+                        "rpm",
+                        "-qf",
+                        "/usr/sbin/httpd"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "httpd-core-2.4.62-13.el9_8.9.x86_64"
                 },
                 "version": {
                     "argv": [
