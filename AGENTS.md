@@ -4,6 +4,8 @@
 
 Follow `CONTRIBUTING.md`: linear history (rebase, never merge), Conventional Commits.
 
+Run tools via the dev shell: `nix develop --command <cmd>` (e.g. `nix develop --command make test`).
+
 ## Agent skills
 
 ### Issue tracker
