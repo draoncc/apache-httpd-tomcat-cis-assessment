@@ -16,7 +16,7 @@
 # Policy: profile, toggle and threshold variables, keyed without the role prefix.
 - name: Evaluate evidence bundle
   vars:
-    httpd_cis_audit_policy_names: "{{ query('ansible.builtin.varnames', '^httpd_cis_audit_(levels|section\\d+|rule_\\w+|\\w+_(max|min))$') }}"
+    httpd_cis_audit_policy_names: "{{ query('ansible.builtin.varnames', '^httpd_cis_audit_') | local.cis_audit.httpd_policy_var_names }}"
     httpd_cis_audit_policy: >-
       {{ dict(httpd_cis_audit_policy_names | map('regex_replace', '^httpd_cis_audit_', '')
               | zip(query('ansible.builtin.vars', *httpd_cis_audit_policy_names))) }}

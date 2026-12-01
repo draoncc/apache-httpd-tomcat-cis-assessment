@@ -86,6 +86,27 @@ def httpd_host_commands(looped):
     return wrap_var({r["item"]["key"]: _command(r) for r in looped["results"]})
 
 
+_PREFIX = "httpd_cis_audit_"
+
+
+def httpd_policy_var_names(names):
+    """Role vars that make up the evaluator policy: profile, toggles, thresholds.
+
+    Thresholds are the keys of POLICY_DEFAULTS, so adding one needs no
+    change to the role's tasks.
+    """
+    return [
+        name
+        for name in names
+        if name.startswith(_PREFIX)
+        and (
+            (key := name.removeprefix(_PREFIX)) == "levels"
+            or key in POLICY_DEFAULTS
+            or _TOGGLE.fullmatch(key)
+        )
+    ]
+
+
 def _coerce_policy(policy):
     # Extra vars arrive as strings: `-e httpd_cis_audit_section8=false`.
     return {key: _coerce(key, value) for key, value in policy.items()}
@@ -101,5 +122,6 @@ class FilterModule:
         return {
             "httpd_host_commands": httpd_host_commands,
             "httpd_instance_evidence": httpd_instance_evidence,
+            "httpd_policy_var_names": httpd_policy_var_names,
             "httpd_report": httpd_report,
         }

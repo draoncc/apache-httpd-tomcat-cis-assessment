@@ -6,13 +6,15 @@
     molecule_reports: "{{ molecule_ephemeral }}/reports"
     molecule_scenario: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
   tasks:
-    - name: Audit again in check mode, Level 1 profile, with a waiver for 8.1
+    # The string threshold proves policy vars reach the evaluator as ints.
+    - name: Audit again in check mode, Level 1 profile, 8.1 waived, Timeout limit 60
       ansible.builtin.command:
         argv:
           - ansible-playbook
           - --check
           - --tags=l1
           - "--extra-vars={{ {'httpd_cis_audit_waiver_files': [molecule_scenario ~ '/files/waivers.yml']} | to_json }}"
+          - --extra-vars=httpd_cis_audit_timeout_max=60
           - --inventory={{ molecule_ephemeral }}/inventory
           - --limit={{ inventory_hostname }}
           - "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}/playbooks/httpd.yml"
@@ -99,6 +101,9 @@
           - molecule_reports_by_run[0].levels == [1, 2]
           - molecule_reports_by_run[0].records | map(attribute='level') | unique | sort == [1, 2]
           - molecule_reports_by_run[1].levels == [1]
+          # Rocky's default Timeout 60: FAIL at the CIS limit, PASS at -e limit 60.
+          - (molecule_reports_by_run[0].records | selectattr('control_id', 'eq', '9.1') | first).status == 'FAIL'
+          - (molecule_reports_by_run[1].records | selectattr('control_id', 'eq', '9.1') | first).status == 'PASS'
           - molecule_reports_by_run[1].records | map(attribute='level') | unique | list == [1]
 
     # Sections 11-12 are proven at seam 1 and in the VM suite (docs/testing.md):
