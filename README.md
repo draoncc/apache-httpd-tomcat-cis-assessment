@@ -30,6 +30,9 @@ nix develop      # dev shell: ansible-core 2.16, Python 3.12, lxml, pytest, Mole
 make check       # ansible-lint, ruff, pytest, Molecule container scenarios
 ```
 
+With direnv, `direnv allow` loads the dev shell automatically (`.envrc`).
+`make molecule` takes a machine-wide lock: scenarios share container names.
+
 Individual gates: `make lint`, `make ruff`, `make test`, `make molecule`.
 `make deps` installs test-only collections (`collections/requirements.yml`) into `.ansible/`.
 

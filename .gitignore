@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 .vagrant/
 result
+.claude/worktrees/
 .ansible/
 .pytest_cache/
 .ruff_cache/

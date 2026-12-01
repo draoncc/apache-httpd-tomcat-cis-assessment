@@ -3,7 +3,7 @@ testpaths = ["tests/unit"]
 
 [tool.ruff]
 target-version = "py312"
-extend-exclude = [".ansible"]
+extend-exclude = [".ansible", ".claude"]
 
 [tool.ruff.lint]
 extend-select = ["I", "UP", "B"]
