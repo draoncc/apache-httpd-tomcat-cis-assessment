@@ -2,7 +2,8 @@
 # Waiver files (InSpec waivers.yml format), merged in order.
 httpd_cis_audit_waiver_files: []
 
-# Host reports go to <dir>/<run_id>/httpd/<host>.json on the control node.
+# Host reports go to <dir>/<run_id>/httpd/<host>.{json,html}, plus index.html,
+# on the control node.
 httpd_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'PWD') }}/reports"
 
 # Test-only: when set, write each host's raw evidence bundle to

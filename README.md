@@ -15,7 +15,8 @@ See [DESIGN.md](DESIGN.md).
 - `docs/evidence-bundle.md`: collection → evaluation contract
 
 Run: `ansible-playbook -i <inventory> playbooks/httpd.yml` writes
-`reports/<run-id>/httpd/<host>.json` under the current directory.
+`reports/<run-id>/httpd/<host>.{json,html}` and `reports/<run-id>/httpd/index.html`
+under the current directory. HTML pages are self-contained (open offline, email as-is).
 
 Save collected bundles as fixtures:
 `CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule`.
