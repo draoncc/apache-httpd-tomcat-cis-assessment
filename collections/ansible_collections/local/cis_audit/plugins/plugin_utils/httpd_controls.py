@@ -2,6 +2,7 @@
 
 import math
 
+from . import httpd_mac
 from .report import Control, EvidenceError, Outcome
 
 # Policy thresholds (role vars `httpd_cis_audit_<key>`), CIS values by default.
@@ -334,5 +335,61 @@ CONTROLS = (
         automated=True,
         section=10,
         check=_request_limit("LimitRequestBody", 0, 1, "limit_request_body_max"),
+    ),
+    Control(
+        id="11.1",
+        title="Ensure SELinux Is Enabled in Enforcing Mode",
+        level=2,
+        automated=True,
+        section=11,
+        check=httpd_mac.selinux_enforcing,
+    ),
+    Control(
+        id="11.2",
+        title="Ensure Apache Processes Run in the httpd_t Confined Context",
+        level=2,
+        automated=False,
+        section=11,
+        check=httpd_mac.httpd_process_contexts,
+    ),
+    Control(
+        id="11.3",
+        title="Ensure the httpd_t Type is Not in Permissive Mode",
+        level=2,
+        automated=True,
+        section=11,
+        check=httpd_mac.httpd_t_not_permissive,
+    ),
+    Control(
+        id="11.4",
+        title="Ensure Only the Necessary SELinux Booleans are Enabled",
+        level=2,
+        automated=False,
+        section=11,
+        check=httpd_mac.httpd_booleans,
+    ),
+    Control(
+        id="12.1",
+        title="Ensure the AppArmor Framework Is Enabled",
+        level=2,
+        automated=True,
+        section=12,
+        check=httpd_mac.apparmor_enabled,
+    ),
+    Control(
+        id="12.2",
+        title="Ensure the Apache AppArmor Profile Is Configured Properly",
+        level=2,
+        automated=False,
+        section=12,
+        check=httpd_mac.apache_profiles,
+    ),
+    Control(
+        id="12.3",
+        title="Ensure Apache AppArmor Profile is in Enforce Mode",
+        level=2,
+        automated=True,
+        section=12,
+        check=httpd_mac.apache_enforce_mode,
     ),
 )

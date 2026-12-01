@@ -13,6 +13,7 @@ See [DESIGN.md](DESIGN.md).
 - `molecule/`: container integration scenarios
 - `tests/unit/`: pytest; `fixtures/` holds evidence bundles saved by Molecule
 - `docs/evidence-bundle.md`: collection → evaluation contract
+- `docs/testing.md`: test seams; controls not testable in containers
 
 Run: `ansible-playbook -i <inventory> playbooks/httpd.yml` writes
 `reports/<run-id>/httpd/<host>.{json,html}` and `reports/<run-id>/httpd/index.html`

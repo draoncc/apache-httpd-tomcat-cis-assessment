@@ -11,6 +11,9 @@
 - name: Discover HTTPD instances
   ansible.builtin.import_tasks: discover.yml
 
+- name: Collect host-wide evidence
+  ansible.builtin.import_tasks: collect_host.yml
+
 - name: Collect evidence per instance
   ansible.builtin.include_tasks: collect.yml
   loop: "{{ httpd_cis_audit_units }}"

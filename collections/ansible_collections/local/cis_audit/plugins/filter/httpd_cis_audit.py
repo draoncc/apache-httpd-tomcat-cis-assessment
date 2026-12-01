@@ -81,6 +81,11 @@ def _coerce(key, value):
     return value  # levels, and vars the evaluator ignores
 
 
+def httpd_host_commands(looped):
+    """Bundle `host.commands` from a command task looped over `{key, argv}`."""
+    return wrap_var({r["item"]["key"]: _command(r) for r in looped["results"]})
+
+
 def _coerce_policy(policy):
     # Extra vars arrive as strings: `-e httpd_cis_audit_section8=false`.
     return {key: _coerce(key, value) for key, value in policy.items()}
@@ -94,6 +99,7 @@ def httpd_report(bundle, policy, waivers, run):
 class FilterModule:
     def filters(self):
         return {
+            "httpd_host_commands": httpd_host_commands,
             "httpd_instance_evidence": httpd_instance_evidence,
             "httpd_report": httpd_report,
         }

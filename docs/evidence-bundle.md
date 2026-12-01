@@ -15,7 +15,15 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 ```json
 {
   "schema_version": 1,
-  "host": {"name": "web1", "os_family": "RedHat", "os_version": "9.6"},
+  "host": {
+    "name": "web1",
+    "os_family": "RedHat",
+    "os_version": "9.6",
+    "commands": {
+      "sestatus": {"argv": ["sestatus"], "rc": 0, "stdout": "SELinux status: enabled\n...", "stderr": ""},
+      "aa_enabled": {"argv": ["aa-status", "--enabled"], "rc": null, "stdout": "", "stderr": "[Errno 2] No such file or directory: b'aa-status'"}
+    }
+  },
   "instances": [
     {
       "name": "httpd.service",
@@ -41,6 +49,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | --- | --- |
 | `host.name` | Inventory hostname. |
 | `host.os_family`, `host.os_version` | Ansible facts `os_family`, `distribution_version`. |
+| `host.commands.<key>` | Host-wide read-only command output, same shape as `commands.<key>`: `sestatus`, `semodule_list` (`semodule -l`), `getsebool` (`getsebool -a`), `aa_enabled` (`aa-status --enabled`), `aa_status` (`aa-status`), `ps` (`ps -e -o pid=,comm=,label=`). Optional: bundles without it make sections 11-12 `ERROR`. |
 | `instances` | One entry per discovered instance; empty when none found (report: one `NA` record). |
 | `name` | Instance identity: systemd unit, else config path. |
 | `unit` | systemd unit name, or `null`. |
@@ -48,7 +57,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `binary` | Server binary, from the unit's `ExecStart`. |
 | `running` | Unit `ActiveState` is `active`. |
 | `product_version` | From `Server version: Apache/<v>` in `httpd -V`. |
-| `commands.<key>` | Read-only command output: `argv`, `rc`, `stdout`, `stderr`. A non-zero `rc` is evidence, not a collection failure. |
+| `commands.<key>` | Read-only command output: `argv`, `rc`, `stdout`, `stderr`. A non-zero `rc` is evidence, not a collection failure. `rc` is `null` when the command could not start (e.g. not installed); `stderr` then holds the reason. |
 | `files.<path>` | Every file listed by `DUMP_INCLUDES`: UTF-8 `content`, or `error` when it could not be read. |
 
 Controls that need missing or failed evidence report `ERROR`, never `FAIL`.

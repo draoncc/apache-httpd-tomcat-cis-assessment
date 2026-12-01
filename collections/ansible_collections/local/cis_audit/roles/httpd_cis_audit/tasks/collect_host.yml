@@ -1,0 +1,20 @@
+---
+# Host-wide evidence for the SELinux (section 11) and AppArmor (section 12)
+# controls. All run on every host; the evaluator decides which MAC system
+# applies. Missing tools and non-zero exits are evidence, not failures.
+- name: Read SELinux, AppArmor and process label status
+  ansible.builtin.command:
+    argv: "{{ item.argv }}"
+  loop:
+    - {key: sestatus, argv: [sestatus]}
+    - {key: semodule_list, argv: [semodule, -l]}
+    - {key: getsebool, argv: [getsebool, -a]}
+    - {key: aa_enabled, argv: [aa-status, --enabled]}
+    - {key: aa_status, argv: [aa-status]}
+    - {key: ps, argv: [ps, -e, -o, "pid=,comm=,label="]}
+  loop_control:
+    label: "{{ item.key }}"
+  register: httpd_cis_audit_host_results
+  changed_when: false
+  failed_when: false
+  check_mode: false
