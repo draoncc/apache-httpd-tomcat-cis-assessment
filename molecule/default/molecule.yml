@@ -22,8 +22,11 @@ provisioner:
         ansible_become: false
         httpd_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports"
         # Set to save collected bundles as pytest fixtures, e.g.
-        # CIS_AUDIT_MOLECULE_SUFFIX= CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule
+        # CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule
         httpd_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
+        # Fixtures are named after the bare platform (rocky9.json). The regex
+        # end anchor is doubled: Molecule interpolates this file.
+        httpd_cis_audit_bundle_dump_name: "{{ inventory_hostname | regex_replace(lookup('ansible.builtin.env', 'CIS_AUDIT_MOLECULE_SUFFIX') ~ '$$', '') }}"
 verifier:
   name: ansible
 scenario:

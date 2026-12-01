@@ -87,6 +87,7 @@ httpd_cis_audit_waiver_files: []
 httpd_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'PWD') }}/reports"
 
 # Test-only: when set, write each host's raw evidence bundle to
-# <dir>/<host>.json on the control node (reusable as a pytest fixture).
+# <dir>/<name>.json on the control node (reusable as a pytest fixture).
 # Bundles hold unredacted config content; leave empty for real audits.
 httpd_cis_audit_bundle_dump_dir: ""
+httpd_cis_audit_bundle_dump_name: "{{ inventory_hostname }}"
