@@ -1,0 +1,12 @@
+---
+# Rocky's default Timeout 60: FAIL at the CIS limit, PASS at the check run's
+# -e httpd_cis_audit_timeout_max=60 (proves string extra vars reach the
+# evaluator as ints).
+- name: Assert Timeout threshold policy reaches the evaluator
+  vars:
+    converge: "{{ molecule_converge_report.records | selectattr('control_id', 'eq', '9.1') | first }}"
+    check: "{{ molecule_check_report.records | selectattr('control_id', 'eq', '9.1') | first }}"
+  ansible.builtin.assert:
+    that:
+      - converge.status == 'FAIL'
+      - check.status == 'PASS'
