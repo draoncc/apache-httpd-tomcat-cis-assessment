@@ -66,3 +66,15 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `files.<path>` | Every file listed by `DUMP_INCLUDES`: UTF-8 `content`, or `error` when it could not be read. |
 
 Controls that need missing or failed evidence report `ERROR`, never `FAIL`.
+
+### Effective config
+
+The evaluator splices each included file in at its `DUMP_INCLUDES` line,
+inside the sections (`<Directory>`, `<VirtualHost>`, `<Location>`,
+`<Files>`, `<Limit>`, `<If>`, ...) enclosing the `Include`. Controls judge a
+directive by that scope, so a directive in the wrong section never passes.
+An unbalanced section is `ERROR`.
+
+Known limitation: conditional containers (`<IfModule>`, `<IfDefine>`,
+`<IfVersion>`, `<IfFile>`, `<IfDirective>`, `<IfSection>`) are read as if
+their condition holds; the bundle has no loaded-module or define list.

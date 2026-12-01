@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from functools import cached_property
 
 from .report import EvidenceError
 
@@ -9,6 +10,25 @@ _MODULE = re.compile(r"^\s*(\w+) \((?:static|shared)\)\s*$")
 _INCLUDE = re.compile(r"^(?P<indent>\s*)\((?P<line>\*|\d+)\) (?P<path>.+)$")
 # Like ap_getword_conf: quotes count only at the start of a word.
 _WORD = re.compile(r'"((?:\\.|[^"\\])*)"|\'((?:\\.|[^\'\\])*)\'|(\S+)')
+# Containers whose condition is ignored: their content counts as if unwrapped.
+_CONDITIONAL = frozenset(
+    ("ifdefine", "ifdirective", "iffile", "ifmodule", "ifsection", "ifversion")
+)
+
+
+@dataclass(frozen=True)
+class Section:
+    """A scoping container, e.g. `<Directory />` or `<VirtualHost *:80>`."""
+
+    name: str
+    args: tuple[str, ...]
+    file: str
+    line: int
+    scope: tuple["Section", ...] = ()
+
+    def is_(self, name, *args):
+        """Case-insensitive name match; `args` also match when given."""
+        return self.name.lower() == name.lower() and (not args or self.args == args)
 
 
 @dataclass(frozen=True)
@@ -17,6 +37,14 @@ class Directive:
     args: tuple[str, ...]
     file: str
     line: int
+    scope: tuple[Section, ...] = ()
+
+    def is_(self, name):
+        return self.name.lower() == name.lower()
+
+    @property
+    def text(self):
+        return " ".join((self.name, *self.args))
 
     @property
     def value(self):
@@ -24,10 +52,24 @@ class Directive:
         return " ".join(self.args)
 
 
-def directives(instance):
-    """Directives in effective order, includes spliced in at their line."""
+@dataclass(frozen=True)
+class Config:
+    items: tuple[Directive | Section, ...]
+
+    @cached_property
+    def directives(self):
+        return tuple(i for i in self.items if isinstance(i, Directive))
+
+    @cached_property
+    def sections(self):
+        return tuple(i for i in self.items if isinstance(i, Section))
+
+
+def config(instance):
+    """Directives and sections in effective order, includes spliced in at their
+    line with the scope enclosing the Include."""
     root = _include_tree(command(instance["commands"], "dump_includes"))
-    return list(_walk(root, instance["files"]))
+    return Config(tuple(_walk(root, instance["files"], ())))
 
 
 def command(commands, key, ok_rcs=(0,)):
@@ -78,22 +120,42 @@ def _include_tree(dump):
     return root
 
 
-def _walk(node, files):
-    collected = files.get(node["path"])
+def _walk(node, files, scope):
+    path = node["path"]
+    collected = files.get(path)
     if not collected or "content" not in collected:
         reason = (collected or {}).get("error", "not collected")
-        raise EvidenceError(f"{node['path']}: {reason}")
+        raise EvidenceError(f"{path}: {reason}")
     children = list(node["children"])
-    for directive in _parse(collected["content"], node["path"]):
-        while children and children[0]["line"] < directive.line:
-            yield from _walk(children.pop(0), files)
-        yield directive
+    open_ = []  # (name, line, Section or None when conditional)
+
+    def current():
+        return scope + tuple(s for _, _, s in open_ if s)
+
+    for kind, name, args, line in _parse(collected["content"]):
+        while children and children[0]["line"] < line:
+            yield from _walk(children.pop(0), files, current())
+        if kind == "open":
+            section = None
+            if name.lower() not in _CONDITIONAL:
+                section = Section(name, args, path, line, current())
+                yield section
+            open_.append((name, line, section))
+        elif kind == "close":
+            if not open_ or open_[-1][0].lower() != name.lower():
+                raise EvidenceError(f"{path}:{line}: </{name}> closes no <{name}>")
+            open_.pop()
+        else:
+            yield Directive(name, args, path, line, current())
+    if open_:
+        name, line, _ = open_[-1]
+        raise EvidenceError(f"{path}:{line}: <{name}> is never closed")
     for child in children:
-        yield from _walk(child, files)
+        yield from _walk(child, files, scope)
 
 
-def _parse(content, path):
-    # Container blocks (<IfModule> etc.) are flattened, conditions ignored.
+def _parse(content):
+    """(kind, name, args, line) per directive, section open or section close."""
     pending, start = "", 0
     for number, raw in enumerate(content.splitlines(), 1):
         if not pending:
@@ -104,5 +166,11 @@ def _parse(content, path):
         text, pending = (pending + raw).strip(), ""
         if not text or text.startswith("#"):
             continue
+        if text.startswith("</"):
+            yield "close", text[2:].rstrip(">").strip(), (), start
+            continue
+        kind = "directive"
+        if text.startswith("<"):
+            kind, text = "open", text[1:].removesuffix(">")
         words = ["".join(groups) for groups in _WORD.findall(text)]
-        yield Directive(words[0], tuple(words[1:]), path, start)
+        yield kind, words[0], tuple(words[1:]), start
