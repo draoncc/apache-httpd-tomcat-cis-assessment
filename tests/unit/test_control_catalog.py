@@ -29,7 +29,11 @@ def test_httpd_controls_match_the_benchmark_index():
     index = _index()
 
     for control in CONTROLS:
-        assert index.get(control.id) == {
+        entry = index.get(control.id, {})
+        identity = {
+            k: entry.get(k) for k in ("id", "title", "section", "level", "automated")
+        }
+        assert identity == {
             "id": control.id,
             "title": control.title,
             "section": control.section,

@@ -4,310 +4,775 @@
   section: 1
   level: 2
   automated: false
+  audit: |-
+    Perform the following to determine the existence of extraneous resources:
+    $ ls -l $CATALINA_HOME/webapps/examples \
+       $CATALINA_HOME/webapps/docs \
+       $CATALINA_HOME/webapps/ROOT \
+       $CATALINA_HOME/webapps/host-manager \
+       $CATALINA_HOME/webapps/manager
+    No output implies no sample resources are present.
+  default: |-
+    docs, examples, ROOT, manager and host-manager are default web applications shipped
+    with Tomcat.
 - id: '1.2'
   title: Disable Unused Connectors
   section: 1
   level: 2
   automated: false
+  audit: |-
+    Execute the following command to find configured Connectors. Ensure only those
+    required are present and not commented out:
+    $ grep “Connector” $CATALINA_HOME/conf/server.xml
+  default: |-
+    $CATALINA_HOME/conf/server.xml, has the following connectors defined by default:
+
+       •     A non-SSL HTTP Connector bound to port 8080
+       •     An AJP Connector bound to port 8009
 - id: '2.1'
   title: Alter the Advertised server.info String
   section: 2
   level: 2
   automated: false
+  audit: |-
+    Perform the following to determine if the server.info value has been changed:
+    Extract the ServerInfo.properties file and examine the server.info attribute.
+    $ cd $CATALINA_HOME/lib
+    $ jar xf catalina.jar org/apache/catalina/util/ServerInfo.properties
+    $ grep server.info org/apache/catalina/util/ServerInfo.properties
+  default: |-
+    The default value for the server.info attribute is Apache Tomcat/<version>. For
+    example, Apache Tomcat/9.0.0.M9.
 - id: '2.2'
   title: Alter the Advertised server.number String
   section: 2
   level: 2
   automated: false
+  audit: |-
+    Perform the following to determine if the server.number value has been changed:
+    Extract the ServerInfo.properties file and examine the server.number attribute.
+    $ cd $CATALINA_HOME/lib
+    $ jar xf catalina.jar org/apache/catalina/util/ServerInfo.properties
+    $ grep server.number org/apache/catalina/util/ServerInfo.properties
+  default: |-
+    The default value for the server.number attribute is a four part version number, such as
+    9.0.0.0.
 - id: '2.3'
   title: Alter the Advertised server.built Date
   section: 2
   level: 2
   automated: false
+  audit: |-
+    Perform the following to determine if the server.built value has been changed:
+    Extract the ServerInfo.properties file and examine the server.built attribute.
+    $ cd $CATALINA_HOME/lib
+    $ jar xf catalina.jar org/apache/catalina/util/ServerInfo.properties
+    $ grep server.built org/apache/catalina/util/ServerInfo.properties
+  default: |-
+    The default value for the server.built attribute is build date and time. For example, Jul
+    8 2008 11:40:35.
 - id: '2.4'
   title: Disable X-Powered-By HTTP Header and Rename the Server Value for all Connectors
   section: 2
   level: 2
   automated: true
+  audit: |-
+    Perform the following to determine if the server platform, as advertised in the HTTP
+    Server header, has been changed:
+
+       1. Locate all Connector elements in $CATALINA_HOME/conf/server.xml.
+       2. Ensure each Connector that has the xpoweredBy attribute does NOT have it set to
+          true.
+  default: The default value is false.
 - id: '2.5'
   title: Disable client facing Stack Traces
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if Tomcat is configured to prevent sending debug
+    information to the requestor
+
+       1. Ensure an <error-page> element is defined in $CATALINA_HOME/conf/web.xml.
+       2. Ensure the <error-page> element has an <exception-type> child element with a
+          value of java.lang.Throwable.
+       3. Ensure the <error-page> element has a <location> child element.
+
+    Note: Perform the above for each application hosted within Tomcat. Per application
+    instances of web.xml can be found at $CATALINA_HOME/webapps/<app_name>/WEB-
+    INF/web.xml.
+  default: |-
+    Tomcat’s default configuration does not include an <error-page> element in
+    $CATALINA_HOME/conf/web.xml. Therefore, Tomcat will provide debug information to the
+    requestor by default.
 - id: '2.6'
   title: Turn off TRACE
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the server platform, as advertised in the HTTP
+    Server header, has been changed:
+
+       1. Locate all Connector elements in $CATALINA_HOME/conf/server.xml.
+       2. Ensure each Connector does not have an allowTrace attribute or, if present, the
+          allowTrace attribute is NOT set true.
+
+    Perform the following for each application hosted within Tomcat with a web-app root
+    element in the web.xml:
+
+       1. Locate each application instance of web.xml in
+          $CATALINA_HOME/webapps/<app_name>/WEB-INF/web.xml.
+       2. Ensure a security-constraint/web-resource-collection exists the child value
+          pairings:
+             1.
+                 web-resource-name with a value of restricted methods.
+             2.
+                 url-pattern with a value of /*.
+             3.
+                 http-method with a value of TRACE.
+  default: |-
+    Tomcat does not allow the TRACE HTTP verb by default. Tomcat will only allow TRACE if
+    the allowTrace attribute is present and set to true.
 - id: '2.7'
   title: Ensure Sever Header is Modified To Prevent Information Disclosure
   section: 2
   level: 2
   automated: true
+  audit: |-
+    In $CATALINA_HOME/conf/server.xml, check for the server directive as shown below. If
+    the directive is not present or the directive specifies something revealing on the
+    underlying infrastructure then the server header should be changed.
+    <Connector port="8443" server=”Apache" redirectPort="8080" />
+  default: The default value is Apache-Coyote/1.1.
 - id: '3.1'
   title: Set a nondeterministic Shutdown command value
   section: 3
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the shutdown port is configured to use the default
+    shutdown command:
+    Ensure the shutdown attribute in $CATALINA_HOME/conf/server.xml is not set to
+    SHUTDOWN.
+
+    $ cd $CATALINA_HOME/conf
+    $ grep 'shutdown[[:space:]]*=[[:space:]]*"SHUTDOWN"' server.xml
+  default: The default value for the shutdown attribute is SHUTDOWN.
 - id: '3.2'
   title: Disable the Shutdown port
   section: 3
   level: 2
   automated: true
+  audit: |-
+    Perform the following to determine if the shutdown port has been disabled:
+    Ensure the port attribute in $CATALINA_HOME/conf/server.xml is set to -1.
+    $ cd $CATALINA_HOME/conf/
+    $ grep '<Server[[:space:]]\+[^>]*port[[:space:]]*=[[:space:]]*"-1"'
+    server.xml
+  default: The shutdown port is enabled on TCP port 8005, bound to the loopback address.
 - id: '4.1'
   title: Restrict access to $CATALINA_HOME
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to ensure the permission on the $CATALINA_HOME directory prevent
+    unauthorized modification.
+    $ cd $CATALINA_HOME
+    $ find . -follow -maxdepth 0 \( -perm /o+rwx,g=w -o ! -user tomcat_admin -o !
+    -group tomcat \) -ls
+    The above command should not produce any output.
 - id: '4.2'
   title: Restrict access to $CATALINA_BASE
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to ensure the permission on the $CATALINA_BASE directory prevent
+    unauthorized modification.
+    $ cd $CATALINA_BASE
+    $ find . -follow -maxdepth 0 \( -perm /o+rwx,g=w -o ! -user tomcat_admin -o !
+    -group tomcat \) -ls
+    The above command should not produce any output.
 - id: '4.3'
   title: Restrict access to Tomcat configuration directory
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf are securely configured.
+
+    # cd $CATALINA_HOME/conf
+    # find . -maxdepth 0 \( -perm /o+rwx,g=w -o ! -user tomcat_admin -o ! -group
+    tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of the top-level directories are 770.
 - id: '4.4'
   title: Restrict access to Tomcat logs directory
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/logs are securely configured.
+
+    # cd $CATALINA_HOME
+    # find logs -follow -maxdepth 0 \( -perm /o+rwx -o ! -user tomcat_admin -o !
+    -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of the top-level directories are 770.
 - id: '4.5'
   title: Restrict access to Tomcat temp directory
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/temp are securely configured.
+
+    # cd $CATALINA_HOME
+    # find temp -follow -maxdepth 0 \( -perm /o+rwx -o ! -user tomcat_admin -o !
+    -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of the top-level directories are 770.
 - id: '4.6'
   title: Restrict access to Tomcat binaries directory
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/bin are securely configured.
+
+    # cd $CATALINA_HOME
+    # find bin -follow -maxdepth 0 \( -perm /o+rwx,g=w -o ! -user tomcat_admin -o
+    ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of the top-level directories are 770.
 - id: '4.7'
   title: Restrict access to Tomcat web application directory
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/webapps are securely configured.
+
+    # cd $CATALINA_HOME
+    # find webapps -follow -maxdepth 0 \( -perm /o+rwx,g=w -o ! -user
+    tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of the top-level directories are 770.
 - id: '4.8'
   title: Restrict access to Tomcat catalina.properties
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf/catalina.properties are securely configured.
+
+    # cd $CATALINA_HOME/conf/
+    # find catalina.properties -follow -maxdepth 0 \( -perm /o+rwx,g+rwx,u+x -o !
+    -user tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of the top-level directories are 600.
 - id: '4.9'
   title: Restrict access to Tomcat catalina.policy
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf/catalina.policy are securely configured.
+
+    # cd $CATALINA_HOME/conf/
+    # find catalina.policy -follow -maxdepth 0 \( -perm /o+rwx,g+rwx,u+x -o ! -
+    user tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of catalina.policy are 600.
 - id: '4.10'
   title: Restrict access to Tomcat context.xml
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf/context.xml care securely configured.
+
+    # cd $CATALINA_HOME/conf
+    # find context.xml -follow -maxdepth 0 \( -perm /o+rwx,g+rwx,u+x -o ! -user
+    tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of context.xml are 600.
 - id: '4.11'
   title: Restrict access to Tomcat logging.properties
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf/logging.properties care securely configured.
+
+    # cd $CATALINA_HOME/conf/
+    # find logging.properties -follow -maxdepth 0 \( -perm /o+rwx,g+rwx,u+x -o !
+    -user tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions are 600.
 - id: '4.12'
   title: Restrict access to Tomcat server.xml
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf/server.xml care securely configured.
+
+    # cd $CATALINA_HOME/conf/
+    # find server.xml -follow -maxdepth 0 \( -perm /o+rwx,g+rwx,u+x -o ! -user
+    tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of the top-level directories are 600.
 - id: '4.13'
   title: Restrict access to Tomcat tomcat-users.xml
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf/tomcat-users.xml care securely configured.
+
+    # cd $CATALINA_HOME/conf/
+    # find tomcat-users.xml -follow -maxdepth 0 \( -perm /o+rwx,g+rwx,u+x -o ! -
+    user tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of the top-level directories are 600.
 - id: '4.14'
   title: Restrict access to Tomcat web.xml
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf/web.xml care securely configured.
+
+    # cd $CATALINA_HOME/conf/
+    # find web.xml -follow -maxdepth 0 \( -perm /o+rwx,g+rwx,u+wx -o ! -user
+    tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of web.xml are 400.
 - id: '4.15'
   title: Restrict access to jaspic-providers.xml
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the ownership and permissions on
+    $CATALINA_HOME/conf/jaspic-providers.xml are securely configured.
+
+    # cd $CATALINA_HOME/conf/
+    # find jaspic-providers.xml -follow -maxdepth 0 \( -perm /o+rwx,g+rwx,u+x -o
+    ! -user tomcat_admin -o ! -group tomcat \) -ls
+    The above command should not produce any output.
+  default: The default permissions of jaspic-providers.xml are 600.
 - id: '5.1'
   title: Use secure Realms
   section: 5
   level: 2
   automated: true
+  audit: |-
+    Perform the following to ensure an improper realm is not in use:
+    # grep "Realm className" $CATALINA_HOME/conf/server.xml | grep MemoryRealm
+    # grep "Realm className" $CATALINA_HOME/conf/server.xml | grep JDBCRealm
+    # grep "Realm className" $CATALINA_HOME/conf/server.xml | grep
+    UserDatabaseRealm
+    # grep "Realm className" $CATALINA_HOME/conf/server.xml | grep JAASRealm
+    The above commands should not emit any output.
 - id: '5.2'
   title: Use LockOut Realms
   section: 5
   level: 2
   automated: true
+  audit: |-
+    Perform the following to check to see if a LockOut realm is being used:
+    # grep "LockOutRealm" $CATALINA_HOME/conf/server.xml
 - id: '6.1'
   title: Setup Client-cert Authentication
   section: 6
   level: 2
   automated: true
+  audit: |-
+    Review the Connector configuration in server.xml and ensure the clientAuth is set to
+    true and certificateVerification is set to required.
+  default: Not configured
 - id: '6.2'
   title: Ensure SSLEnabled is set to True for Sensitive Connectors
   section: 6
   level: 1
   automated: true
+  audit: |-
+    Review the server.xml and ensure all Connectors sending or receiving sensitive
+    information have the SSLEnabled attribute set to true.
+  default: SSLEnabled is set to false.
 - id: '6.3'
   title: Ensure scheme is set accurately
   section: 6
   level: 1
   automated: true
+  audit: |-
+    Review the server.xml to ensure the Connector’s scheme attribute is set to http for
+    Connectors operating over HTTP. Also ensure the Connector’s scheme attribute is set to
+    https for Connectors operating over HTTPS.
+  default: The scheme attribute is set to http.
 - id: '6.4'
   title: Ensure secure is set to true only for SSL-enabled Connectors
   section: 6
   level: 1
   automated: true
+  audit: |-
+    Review the server.xml and ensure the secure attribute is set to true for those
+    Connectors having SSLEnabled set to true. Also, ensure the secure attribute is set to
+    false for those Connectors having SSLEnabled set to false.
+  default: The secure attribute is set to false.
 - id: '6.5'
   title: Ensure 'sslProtocol' is Configured Correctly for Secure Connectors
   section: 6
   level: 1
   automated: true
+  audit: |-
+    Review server.xml to ensure the sslProtocol attribute is set to TLSv1.2, TLSv1.3, or
+    TLSv1.2+TLSv1.3 for all Connectors having SSLEnabled set to true.
+  default: If not specified, the default value of TLS will be used.
 - id: '7.1'
   title: Application specific logging
   section: 7
   level: 2
   automated: true
+  audit: |-
+    Ensure a logging.properties file is located at
+    $CATALINA_BASE/webapps/<app_name>/WEB-INF/classes.
+  default: By default, per application logging is not configured.
 - id: '7.2'
   title: Specify file handler in logging.properties files
   section: 7
   level: 1
   automated: true
+  audit: |-
+    Review each application’s logging.properties file located in the applications
+    $CATALINA_BASE/webapps/<app_name>/WEB-INF/classes directory and determine if the
+    file handler properties are set.
+    $ grep handlers \
+    $ CATALINA_BASE/webapps/<app_name>/WEB-INF/classes/logging.properties
+    In the instance where an application specific logging has not been created, the
+    logging.properties file will be located in $CATALINA_BASE/conf
+
+    $ grep handlers $CATALINA_BASE/conf/logging.properties
+  default: No value for new applications by default.
 - id: '7.3'
   title: Ensure className is set correctly in context.xml
   section: 7
   level: 2
   automated: true
+  audit: |-
+    Execute the following to ensure className is set properly:
+    # grep org.apache.catalina.valves.AccessLogValve
+    $CATALINA_BASE/webapps/<app_name>/META-INF/context.xml
+  default: Does not exist by default.
 - id: '7.4'
   title: Ensure directory in context.xml is a secure location
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Review the permissions of the directory specified by the directory attribute to ensure
+    the permissions are o-rwx and owned by tomcat_admin:tomcat:
+    # grep directory context.xml
+    # ls –ld <log_location>
+  default: Does not exist by default
 - id: '7.5'
   title: Ensure pattern in context.xml is correct
   section: 7
   level: 1
   automated: true
+  audit: |-
+    Review the pattern settings to ensure it contains all of the variables required by the
+    installation.
+    # grep pattern $CATALINA_BASE/webapps/<app_name>/META-INF/context.xml
+  default: Does not exist by default.
 - id: '7.6'
   title: Ensure directory in logging.properties is a secure location
   section: 7
   level: 1
   automated: true
+  audit: |-
+    Review the permissions of the directory specified by the directory setting to ensure the
+    permissions are o-rwx and owned by tomcat_admin:tomcat:
+    Default:
+    # grep directory $CATALINA_BASE/conf/logging.properties
+    # ls –ld <log_location>
+    Application specific:
+    # grep directory $CATALINA_BASE/webapps/<app_name>/WEB-
+    INF/classes/logging.properties
+    # ls –ld <log_location>
+  default: The directory location is configured to store logs in $CATALINA_BASE/logs.
 - id: '8.1'
   title: Restrict runtime access to sensitive packages
   section: 8
   level: 1
   automated: true
+  audit: |-
+    Review package.access list in $CATALINA_BASE/conf/catalina.properties to ensure
+    only allowed packages are defined.
+  default: |-
+    The default package.access value within $CATALINA_BASE/conf/catalina.properties
+    is:
+    package.access =
+    sun.,org.apache.catalina.,org.apache.coyote.,org.apache.tomcat.,
+    org.apache.jasper.
 - id: '9.1'
   title: Starting Tomcat with Security Manager
   section: 9
   level: 1
   automated: false
+  audit: |-
+    Review the startup configuration in /etc/init.d for Tomcat to ascertain if Tomcat is
+    started with the -security option.
+  default: By default the -security option is not utilized.
 - id: '9.2'
   title: Disabling auto deployment of applications
   section: 9
   level: 2
   automated: true
+  audit: |-
+    Perform the following to ensure autoDeploy is set to false.
+    # grep "autoDeploy" $CATALINA_HOME/conf/server.xml
+  default: autoDeploy is set to true.
 - id: '9.3'
   title: Disable deploy on startup of applications
   section: 9
   level: 2
   automated: true
+  audit: |-
+    Perform the following to ensure deployOnStartup is set to false.
+    # grep "deployOnStartup" $CATALINA_HOME/conf/server.xml
+  default: deployOnStartup is set to true.
 - id: '10.1'
-  title: Ensure Web content directory is on a separate partition from the Tomcat system
-    files
+  title: Ensure Web content directory is on a separate partition from the Tomcat system files
   section: 10
   level: 1
   automated: false
+  audit: |-
+    Locate the Tomcat system files and web content directory. Review the system partitions
+    and ensure the system files and web content directory are on separate partitions.
+    # df $CATALINA_HOME/webapps
+    # df $CATALINA_HOME
+    Note: Use the default value webapps which is defined by appBase attribute here.
+  default: Not Applicable
 - id: '10.2'
   title: Restrict access to the web administration application
   section: 10
   level: 1
   automated: true
+  audit: |-
+    Review $CATALINA_HOME/conf/server.xml to determine whether the RemoteAddrValve
+    option is uncommented and configured to only allow access to systems required to
+    connect.
+  default: By default, this configuration is not present.
 - id: '10.3'
   title: Restrict manager application
   section: 10
   level: 2
   automated: false
+  audit: |-
+    Review $CATALINA_BASE/conf/<enginename>/<hostname>/manager.xml to determine if
+    the RemoteAddrValve option is uncommented and configured to only allow access to
+    systems required to connect.
+  default: By default this setting is not present
 - id: '10.4'
   title: Force SSL when accessing the manager application via HTTP
   section: 10
   level: 1
   automated: false
+  audit: |-
+    Ensure $CATALINA_HOME/webapps/manager/WEB-INF/web.xml has the <transport-
+    guarantee> set to CONFIDENTIAL.
+
+    # grep transport-guarantee $CATALINA_HOME/webapps/manager/WEB-INF/web.xml
+  default: By default this configuration is not present.
 - id: '10.5'
   title: Rename the manager application
   section: 10
   level: 2
   automated: false
+  audit: |-
+    Ensure $CATALINA_HOME/conf/Catalina/localhost/manager.xml,
+    $CATALINA_HOME/webapps/host-manager/manager.xml,
+    $CATALINA_HOME/webapps/manager and $CATALINA_HOME/webapps/manager do not exist.
+  default: |-
+    The default name of the manager application is manager and is located at:
+    $CATALINA_HOME/webapps/manager
 - id: '10.6'
   title: Enable strict servlet Compliance
   section: 10
   level: 2
   automated: false
+  audit: |-
+    Ensure the -Dorg.apache.catalina.STRICT_SERVLET_COMPLIANCE=true parameter is
+    added to the startup script which by default is located at
+    $CATALINA_HOME/bin/catalina.sh.
+  default: The default value is false.
 - id: '10.7'
   title: Turn off session facade recycling
   section: 10
   level: 1
   automated: false
+  audit: |-
+    Ensure -Dorg.apache.catalina.connector.RECYCLE_FACADES=true is added to the
+    startup script which, by default, is located at $CATALINA_HOME/bin/catalina.sh.
+  default: The default value is false.
 - id: '10.8'
   title: Do not allow additional path delimiters
   section: 10
   level: 2
   automated: false
+  audit: |-
+    Ensure the -Dorg.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH=false
+    and -Dorg.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH=false parameters
+    are added to the startup script which, by default, is located at
+    $CATALINA_HOME/bin/catalina.sh.
+  default: By default both parameters are set to false.
 - id: '10.9'
   title: Configure connectionTimeout
   section: 10
   level: 2
   automated: true
+  audit: |-
+    Locate each connectionTimeout setting in $CATALINA_HOME/conf/server.xml and verify
+    the setting is correct.
+    # grep connectionTimeout $CATALINA_HOME/conf/server.xml
+  default: By default this is set to 60000 (i.e. 60 seconds).
 - id: '10.10'
   title: Configure maxHttpHeaderSize
   section: 10
   level: 2
   automated: true
+  audit: |-
+    Locate each maxHttpHeaderSize setting in $CATALINA_HOME/conf/server.xml and verify
+    that they are set to 8192.
+    # grep maxHttpHeaderSize $CATALINA_HOME/conf/server.xml
+  default: The default is 8192 bytes.
 - id: '10.11'
   title: Force SSL for all applications
   section: 10
   level: 2
   automated: true
+  audit: |-
+    Ensure $CATALINA_HOME/conf/web.xml has the transport-guarantee attribute set to
+    CONFIDENTIAL.
+
+    # grep transport-guarantee $CATALINA_HOME/conf/web.xml
+  default: By default this configuration is not present.
 - id: '10.12'
   title: Do not allow symbolic linking
   section: 10
   level: 1
   automated: true
+  audit: |-
+    Ensure the allowLinking attribute in all context.xml does not exist or is set to false.
+    # find . -name context.xml | xargs grep "allowLinking"
+  default: By default allowLinking has a value of false.
 - id: '10.13'
   title: Do not run applications as privileged
   section: 10
   level: 1
   automated: true
+  audit: |-
+    Ensure the privileged attribute in each context.xml file does not exist or is set to
+    false.
+
+    # find . -name context.xml | xargs grep "privileged"
+  default: By default, privileged has a value of false.
 - id: '10.14'
   title: Do not allow cross context requests
   section: 10
   level: 1
   automated: true
+  audit: |-
+    Ensure the crossContext attribute in all context.xml does not exist or is set to false.
+    # find . -name context.xml | xargs grep "crossContext"
+  default: By default crossContext has a value of false.
 - id: '10.15'
   title: Do not resolve hosts on logging valves
   section: 10
   level: 2
   automated: true
+  audit: |-
+    Ensure Connector elements have the enableLookups attribute does not exist or is set to
+    false.
+
+    # grep enableLookups $CATALINA_HOME/conf/server.xml
+  default: By default, DNS lookups are disabled.
 - id: '10.16'
   title: Enable memory leak listener
   section: 10
   level: 1
   automated: true
+  audit: |-
+    Ensure this line is present and not commented out in the
+    $CATALINA_HOME/conf/server.xml:
+
+    <Listener
+    className="org.apache.catalina.core.JreMemoryLeakPreventionListener" />
 - id: '10.17'
   title: Setting Security Lifecycle Listener
   section: 10
   level: 1
   automated: true
+  audit: |-
+    Review server.xml to ensure the Security Lifecycle Listener element is uncommented
+    with the checkedOsUsers and minimumUmask attributes set with expected values.
+  default: |-
+    The Security Lifecycle Listener is not enabled by default. For checkedOsUsers, the
+    default value is root. For minimumUmask, the default value is 0007.
 - id: '10.18'
-  title: Use the logEffectiveWebXml and metadata-complete settings for deploying applications
-    in production
+  title: Use the logEffectiveWebXml and metadata-complete settings for deploying applications in production
   section: 10
   level: 1
   automated: true
+  audit: |-
+    1. Review each application’s web.xml file located in the applications
+          $CATALINA_HOME/webapps/<app_name>/WEB-INF/web.xml and determine if the
+          logEffectiveWebXml is property is set.
+
+             <web-app
+             ...
+             metadata-complete="true"
+             ...
+             >
+
+       2. Review each application’s context.xml file located in the applications
+          $CATALINA_HOME/webapps/<app_name>/META-INF/context.xml and determine if
+          the metadata-complete property is set.
+
+            <Context
+            ...
+            logEffectiveWebXml="true"
+            ...
+            >
+  default: |-
+    If logEffectiveWebXml and/or metadata-complete is/are not specified, the default value
+    is false.
 - id: '10.19'
   title: Ensure Manager Application Passwords are Encrypted
   section: 10
   level: 1
   automated: false
+  audit: |-
+    Perform the following to determine if password digests are in use:
+    $ grep -i <login-config>[.\n]*<auth-method>DIGEST</auth-method>[.\n]*<realm-
+    name>UserDatabase</realm-name>[.\n]*</login-config>
+    $CATALINA_HOME/webapps/manager/WEB-INF/web.xml
+    If a Realm exists without a digest attribute or without a value for the digest attribute, this
+    is a fail.
