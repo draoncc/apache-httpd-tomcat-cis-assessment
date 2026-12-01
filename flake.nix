@@ -65,6 +65,7 @@
               pkgs.ruff
               pkgs.gnumake
               pkgs.util-linux # flock serialises make molecule
+              pkgs.poppler-utils # pdftotext for make benchmark-index
             ];
           };
         }
