@@ -21,7 +21,35 @@ httpd_cis_audit_section12: true
 # Control toggles: httpd_cis_audit_rule_<CIS number, dots as underscores>.
 # false skips that control; it gets no record.
 httpd_cis_audit_rule_8_1: true
+httpd_cis_audit_rule_8_2: true
+httpd_cis_audit_rule_8_3: true
 httpd_cis_audit_rule_8_4: true
+httpd_cis_audit_rule_9_1: true
+httpd_cis_audit_rule_9_2: true
+httpd_cis_audit_rule_9_3: true
+httpd_cis_audit_rule_9_4: true
+httpd_cis_audit_rule_9_5: true
+httpd_cis_audit_rule_9_6: true
+httpd_cis_audit_rule_10_1: true
+httpd_cis_audit_rule_10_2: true
+httpd_cis_audit_rule_10_3: true
+httpd_cis_audit_rule_10_4: true
+
+# Policy thresholds, CIS values by default; override per group or host.
+# 9.1 Timeout, seconds (1 to max).
+httpd_cis_audit_timeout_max: 10
+# 9.3 MaxKeepAliveRequests (min or more; 0 means unlimited).
+httpd_cis_audit_max_keepalive_requests_min: 100
+# 9.4 KeepAliveTimeout, seconds.
+httpd_cis_audit_keepalive_timeout_max: 15
+# 9.5 / 9.6 RequestReadTimeout header / body, seconds (manual review aid).
+httpd_cis_audit_request_header_timeout_max: 40
+httpd_cis_audit_request_body_timeout_max: 20
+# 10.1 - 10.4 request limits.
+httpd_cis_audit_limit_request_line_max: 8190
+httpd_cis_audit_limit_request_fields_max: 100
+httpd_cis_audit_limit_request_field_size_max: 8190
+httpd_cis_audit_limit_request_body_max: 102400
 
 # Waiver files (InSpec waivers.yml format), merged in order.
 httpd_cis_audit_waiver_files: []

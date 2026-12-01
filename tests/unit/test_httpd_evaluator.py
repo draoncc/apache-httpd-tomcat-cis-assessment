@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 
 import pytest
+from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
+    httpd_report,
+)
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
@@ -251,6 +254,46 @@ def test_collected_rocky9_with_server_tokens_prod_passes():
 
     assert record["status"] == "PASS"
     assert record["evidence"]["file"] == "/etc/httpd/conf.d/welcome.conf"
+
+
+SECTIONS_8_TO_10 = (
+    "8.1",
+    "8.2",
+    "8.3",
+    "8.4",
+    "9.1",
+    "9.2",
+    "9.3",
+    "9.4",
+    "9.5",
+    "9.6",
+    "10.1",
+    "10.2",
+    "10.3",
+    "10.4",
+)
+
+
+def test_collected_rocky9_default_config_sections_8_to_10():
+    report = evaluate(_collected("rocky9"), only(*SECTIONS_8_TO_10), [], RUN)
+
+    statuses = {r["control_id"]: r["status"] for r in report["records"]}
+    assert statuses == {
+        "8.1": "FAIL",  # ServerTokens default Full
+        "8.2": "PASS",
+        "8.3": "MANUAL",
+        "8.4": "PASS",
+        "9.1": "FAIL",  # Timeout default 60
+        "9.2": "PASS",
+        "9.3": "PASS",
+        "9.4": "PASS",
+        "9.5": "MANUAL",
+        "9.6": "MANUAL",
+        "10.1": "FAIL",  # request limits not set
+        "10.2": "FAIL",
+        "10.3": "FAIL",
+        "10.4": "FAIL",
+    }
 
 
 def test_report_carries_no_raw_config_content():
@@ -514,3 +557,309 @@ def test_control_toggled_off_has_no_record():
 
     assert "8.1" not in _control_ids(report)
     assert "8.4" in _control_ids(report)
+
+
+@pytest.mark.parametrize(
+    "config", ["", "ServerSignature Off\n", "serversignature off\n"]
+)
+def test_server_signature_off_passes(config):
+    report = evaluate(_bundle(config), {}, [], RUN)
+
+    assert _record(report, "8.2")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        "ServerSignature On\n",
+        "ServerSignature EMail\n",
+        # Scopes are flattened: a vhost turning it on fails.
+        "ServerSignature Off\n<VirtualHost *:80>\nServerSignature On\n",
+    ],
+)
+def test_server_signature_enabled_fails(config):
+    record = _record(evaluate(_bundle(config), {}, [], RUN), "8.2")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["ServerSignature"][-1]["value"].lower() != "off"
+
+
+def test_default_content_is_manual_with_icons_access_as_evidence():
+    record = _record(evaluate(_collected("rocky9"), {}, [], RUN), "8.3")
+
+    assert record["status"] == "MANUAL"
+    autoindex = "/etc/httpd/conf.d/autoindex.conf"
+    assert record["evidence"]["icons_access"][:2] == [
+        {
+            "directive": "Alias",
+            "value": "/icons/ /usr/share/httpd/icons/",
+            "file": autoindex,
+            "line": 21,
+        },
+        {
+            "directive": "<Directory",
+            "value": "/usr/share/httpd/icons",
+            "file": autoindex,
+            "line": 23,
+        },
+    ]
+
+
+def test_default_content_without_icons_access_is_still_manual():
+    report = evaluate(_bundle("Alias /app /srv/app\n"), {}, [], RUN)
+
+    record = _record(report, "8.3")
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["icons_access"] == []
+
+
+@pytest.mark.parametrize(
+    "config", ["Timeout 10\n", "Timeout 1\n", "TimeOut 5\n", "Timeout 10000ms\n"]
+)
+def test_timeout_within_limit_passes(config):
+    report = evaluate(_bundle(config), {}, [], RUN)
+
+    assert _record(report, "9.1")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        "",  # default 60
+        "Timeout 11\n",
+        "Timeout 0\n",
+        "Timeout 10\n<VirtualHost *:80>\nTimeout 300\n",
+    ],
+)
+def test_timeout_over_limit_fails(config):
+    report = evaluate(_bundle(config), {}, [], RUN)
+
+    assert _record(report, "9.1")["status"] == "FAIL"
+
+
+def test_timeout_evidence_names_default_and_limit():
+    record = _record(evaluate(_bundle(""), {}, [], RUN), "9.1")
+
+    assert record["evidence"] == {"Timeout": [], "default": 60, "max": 10}
+
+
+def test_timeout_limit_is_policy():
+    report = evaluate(_bundle("Timeout 30\n"), {"timeout_max": 30}, [], RUN)
+
+    assert _record(report, "9.1")["status"] == "PASS"
+
+
+def test_unparseable_timeout_errors():
+    record = _record(evaluate(_bundle("Timeout soon\n"), {}, [], RUN), "9.1")
+
+    assert record["status"] == "ERROR"
+    assert "soon" in record["message"]
+
+
+@pytest.mark.parametrize("config", ["", "KeepAlive On\n", "keepalive on\n"])
+def test_keepalive_enabled_passes(config):
+    report = evaluate(_bundle(config), {}, [], RUN)
+
+    assert _record(report, "9.2")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "config", ["KeepAlive Off\n", "KeepAlive On\n<VirtualHost *:80>\nKeepAlive Off\n"]
+)
+def test_keepalive_disabled_fails(config):
+    record = _record(evaluate(_bundle(config), {}, [], RUN), "9.2")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["KeepAlive"][0]["value"] == "Off"
+
+
+@pytest.mark.parametrize(
+    "config",
+    ["", "MaxKeepAliveRequests 100\n", "MaxKeepAliveRequests 500\n"],
+)
+def test_max_keepalive_requests_at_least_minimum_passes(config):
+    report = evaluate(_bundle(config), {}, [], RUN)
+
+    assert _record(report, "9.3")["status"] == "PASS"
+
+
+def test_max_keepalive_requests_unlimited_passes():
+    record = _record(evaluate(_bundle("MaxKeepAliveRequests 0\n"), {}, [], RUN), "9.3")
+
+    assert record["status"] == "PASS"
+    assert "unlimited" in record["message"]
+
+
+@pytest.mark.parametrize(
+    ("config", "policy"),
+    [
+        ("MaxKeepAliveRequests 99\n", {}),
+        ("MaxKeepAliveRequests 100\n", {"max_keepalive_requests_min": 200}),
+    ],
+)
+def test_max_keepalive_requests_below_minimum_fails(config, policy):
+    report = evaluate(_bundle(config), policy, [], RUN)
+
+    assert _record(report, "9.3")["status"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "config",
+    ["", "KeepAliveTimeout 15\n", "KeepAliveTimeout 15000ms\n"],
+)
+def test_keepalive_timeout_within_limit_passes(config):
+    report = evaluate(_bundle(config), {}, [], RUN)
+
+    assert _record(report, "9.4")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("config", "policy"),
+    [
+        ("KeepAliveTimeout 16\n", {}),
+        ("KeepAliveTimeout 15001ms\n", {}),
+        ("", {"keepalive_timeout_max": 4}),  # default 5
+    ],
+)
+def test_keepalive_timeout_over_limit_fails(config, policy):
+    report = evaluate(_bundle(config), policy, [], RUN)
+
+    assert _record(report, "9.4")["status"] == "FAIL"
+
+
+@pytest.mark.parametrize(("control_id", "limit"), [("9.5", 40), ("9.6", 20)])
+def test_request_read_timeout_is_manual_with_module_and_directives(control_id, limit):
+    bundle = copy.deepcopy(_collected("rocky9"))
+    conf = bundle["instances"][0]["files"][CONF]
+    conf["content"] += "RequestReadTimeout header=20-40,MinRate=500 body=20\n"
+    line = conf["content"].count("\n")
+
+    record = _record(evaluate(bundle, {}, [], RUN), control_id)
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"] == {
+        "RequestReadTimeout": [
+            {"value": "header=20-40,MinRate=500 body=20", "file": CONF, "line": line}
+        ],
+        "reqtimeout_module": {
+            "file": "/etc/httpd/conf.modules.d/00-base.conf",
+            "line": 49,
+        },
+        "max": limit,
+    }
+
+
+def test_request_read_timeout_evidence_shows_module_not_loaded():
+    record = _record(evaluate(_bundle(""), {}, [], RUN), "9.5")
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["reqtimeout_module"] is None
+    assert "not loaded" in record["message"]
+
+
+def test_request_read_timeout_limits_are_policy():
+    policy = {"request_header_timeout_max": 30, "request_body_timeout_max": 10}
+
+    report = evaluate(_bundle(""), policy, [], RUN)
+
+    assert _record(report, "9.5")["evidence"]["max"] == 30
+    assert _record(report, "9.6")["evidence"]["max"] == 10
+
+
+REQUEST_LIMITS = [
+    ("10.1", "LimitRequestLine", 8190),
+    ("10.2", "LimitRequestFields", 100),
+    ("10.3", "LimitRequestFieldSize", 8190),
+    ("10.4", "LimitRequestBody", 102400),
+]
+
+
+@pytest.mark.parametrize(("control_id", "name", "limit"), REQUEST_LIMITS)
+@pytest.mark.parametrize("offset", [0, -1])
+def test_request_limit_within_limit_passes(control_id, name, limit, offset):
+    report = evaluate(_bundle(f"{name} {limit + offset}\n"), {}, [], RUN)
+
+    assert _record(report, control_id)["status"] == "PASS"
+
+
+@pytest.mark.parametrize(("control_id", "name", "limit"), REQUEST_LIMITS)
+def test_request_limit_over_limit_fails(control_id, name, limit):
+    config = f"{name} {limit}\n<VirtualHost *:80>\n{name} {limit + 1}\n"
+
+    record = _record(evaluate(_bundle(config), {}, [], RUN), control_id)
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"][name] == [
+        {"value": str(limit + 1), "file": CONF, "line": 3}
+    ]
+
+
+@pytest.mark.parametrize(("control_id", "name", "limit"), REQUEST_LIMITS)
+def test_request_limit_not_set_fails(control_id, name, limit):
+    # CIS audit requires the directive in the configuration, whatever the default.
+    record = _record(evaluate(_bundle(""), {}, [], RUN), control_id)
+
+    assert record["status"] == "FAIL"
+    assert "not set" in record["message"]
+
+
+@pytest.mark.parametrize("control_id", ["10.1", "10.2", "10.4"])
+def test_request_limit_zero_fails(control_id):
+    name = {c: n for c, n, _ in REQUEST_LIMITS}[control_id]
+
+    report = evaluate(_bundle(f"{name} 0\n"), {}, [], RUN)
+
+    assert _record(report, control_id)["status"] == "FAIL"
+
+
+def test_report_filter_coerces_extra_var_strings():
+    # `-e httpd_cis_audit_timeout_max=30` arrives as a string.
+    policy = {"timeout_max": "30", "rule_9_1": "true", "section8": "false"}
+
+    report = httpd_report(_bundle("Timeout 30\n"), policy, [], RUN)
+
+    assert _record(report, "9.1")["status"] == "PASS"
+    assert "8" not in _sections(report)
+
+
+def test_report_filter_ignores_unknown_threshold_like_vars():
+    policy = {"site_max": "not a number"}
+
+    report = httpd_report(_bundle(""), policy, [], RUN)
+
+    assert _record(report, "9.1")["status"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("control_id", "config"),
+    [
+        ("9.3", "MaxKeepAliveRequests many\n"),
+        ("9.4", "KeepAliveTimeout 5s\n"),
+        ("10.1", "LimitRequestLine big\n"),
+        ("10.2", "LimitRequestFields 1e2\n"),
+        ("10.3", "LimitRequestFieldSize x\n"),
+        ("10.4", "LimitRequestBody 100K\n"),
+    ],
+)
+def test_unparseable_numeric_value_errors(control_id, config):
+    record = _record(evaluate(_bundle(config), {}, [], RUN), control_id)
+
+    assert record["status"] == "ERROR"
+    assert config.split()[1] in record["message"]
+
+
+@pytest.mark.parametrize(
+    ("control_id", "policy_key"),
+    [
+        ("10.1", "limit_request_line_max"),
+        ("10.2", "limit_request_fields_max"),
+        ("10.3", "limit_request_field_size_max"),
+        ("10.4", "limit_request_body_max"),
+    ],
+)
+def test_request_limits_are_policy(control_id, policy_key):
+    name = {c: n for c, n, _ in REQUEST_LIMITS}[control_id]
+
+    report = evaluate(_bundle(f"{name} 50\n"), {policy_key: 49}, [], RUN)
+
+    assert _record(report, control_id)["status"] == "FAIL"

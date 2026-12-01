@@ -3,6 +3,7 @@ from pathlib import Path
 import yaml
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_controls import (
     CONTROLS,
+    POLICY_DEFAULTS,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +40,14 @@ def test_httpd_controls_match_the_benchmark_index():
 
 def test_every_httpd_control_has_a_rule_toggle_default():
     assert _toggles("rule_") == {c.id.replace(".", "_"): True for c in CONTROLS}
+
+
+def test_every_httpd_policy_threshold_has_a_role_default():
+    defaults = yaml.safe_load(HTTPD_DEFAULTS.read_text())
+
+    assert {k: defaults.get(f"httpd_cis_audit_{k}") for k in POLICY_DEFAULTS} == (
+        POLICY_DEFAULTS
+    )
 
 
 def test_every_httpd_benchmark_section_has_a_toggle_default():

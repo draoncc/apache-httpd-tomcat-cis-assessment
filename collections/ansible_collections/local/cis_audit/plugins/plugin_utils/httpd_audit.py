@@ -4,7 +4,7 @@ import datetime
 from functools import cached_property
 
 from . import httpd_config
-from .httpd_controls import CONTROLS
+from .httpd_controls import CONTROLS, POLICY_DEFAULTS
 from .report import (
     LEVELS,
     Benchmark,
@@ -23,8 +23,11 @@ PLAYBOOK = "httpd"
 class Instance:
     """What controls see of one discovered HTTPD instance."""
 
-    def __init__(self, evidence):
+    def __init__(self, evidence, policy):
         self.evidence = evidence
+        self.policy = POLICY_DEFAULTS | {
+            k: v for k, v in policy.items() if k in POLICY_DEFAULTS
+        }
 
     @cached_property
     def directives(self):
@@ -44,7 +47,8 @@ def evaluate(bundle, policy, waivers, run):
     """Host report for one evidence bundle.
 
     `policy` holds the role's policy variables without the role prefix,
-    e.g. `levels`, `section8`, `rule_8_1` (see `select_controls`).
+    e.g. `levels`, `section8`, `rule_8_1` (see `select_controls`), and
+    control thresholds such as `timeout_max` (see `POLICY_DEFAULTS`).
     `waivers` is a list of parsed waiver files, merged in order.
     """
     if bundle.get("schema_version") != BUNDLE_SCHEMA_VERSION:
@@ -59,7 +63,7 @@ def evaluate(bundle, policy, waivers, run):
     merged = Waivers(waivers, run_date)
     records = []
     for evidence in bundle["instances"]:
-        instance = Instance(evidence)
+        instance = Instance(evidence, policy)
         for control in controls:
             waiver = merged.find(control.id, evidence["name"])
             if waiver and not waiver.run:
