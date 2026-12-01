@@ -1,0 +1,53 @@
+"""HTTPD evaluator: evidence bundle in, host report out."""
+
+from functools import cached_property
+
+from . import httpd_config
+from .httpd_controls import CONTROLS
+from .report import Benchmark, Outcome, host_report, record
+
+BUNDLE_SCHEMA_VERSION = 1
+BENCHMARK = Benchmark("CIS Apache HTTP Server 2.4 Benchmark", "v2.4.0")
+PLAYBOOK = "httpd"
+
+
+class Instance:
+    """What controls see of one discovered HTTPD instance."""
+
+    def __init__(self, evidence):
+        self.evidence = evidence
+
+    @cached_property
+    def directives(self):
+        return httpd_config.directives(self.evidence)
+
+    def last_directive(self, name):
+        """Effective (last) occurrence of a directive, or None."""
+        matches = [d for d in self.directives if d.name.lower() == name.lower()]
+        return matches[-1] if matches else None
+
+
+def evaluate(bundle, policy, waivers, run):
+    """Host report for one evidence bundle.
+
+    `policy` and `waivers` are accepted for the stable entry point; no
+    control reads policy yet and waivers are not applied yet.
+    """
+    if bundle.get("schema_version") != BUNDLE_SCHEMA_VERSION:
+        raise ValueError(
+            f"Unsupported evidence bundle schema_version {bundle.get('schema_version')}"
+            f", expected {BUNDLE_SCHEMA_VERSION}"
+        )
+    host = bundle["host"]
+    records = []
+    for evidence in bundle["instances"]:
+        instance = Instance(evidence)
+        for control in CONTROLS:
+            outcome = control.run(instance)
+            records.append(
+                record(run, PLAYBOOK, BENCHMARK, host, evidence, control, outcome)
+            )
+    if not bundle["instances"]:
+        outcome = Outcome("NA", None, "No HTTPD instance discovered")
+        records.append(record(run, PLAYBOOK, BENCHMARK, host, None, None, outcome))
+    return host_report(run, PLAYBOOK, host, records)

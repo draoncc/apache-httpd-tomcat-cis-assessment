@@ -1,0 +1,47 @@
+---
+- name: Show unit {{ httpd_cis_audit_unit }}
+  ansible.builtin.command:
+    argv: [systemctl, show, "{{ httpd_cis_audit_unit }}", "--property=ActiveState,ExecStart"]
+  register: httpd_cis_audit_show
+  changed_when: false
+  check_mode: false
+
+- name: Locate binary of {{ httpd_cis_audit_unit }}
+  ansible.builtin.set_fact:
+    httpd_cis_audit_binary: "{{ httpd_cis_audit_show.stdout | regex_search('ExecStart=[{] path=[^ ;]+') | regex_replace('^.*path=', '') }}"
+
+- name: Read compile settings of {{ httpd_cis_audit_unit }}
+  ansible.builtin.command:
+    argv: ["{{ httpd_cis_audit_binary }}", -V]
+  register: httpd_cis_audit_version
+  changed_when: false
+  check_mode: false
+
+# A config error is evidence (controls become ERROR), not a collection failure.
+- name: List included config files of {{ httpd_cis_audit_unit }}
+  ansible.builtin.command:
+    argv: ["{{ httpd_cis_audit_binary }}", -t, -D, DUMP_INCLUDES]
+  register: httpd_cis_audit_dump
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Unreadable files are evidence too (ERROR, never FAIL).
+- name: Read config files of {{ httpd_cis_audit_unit }}
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: >-
+    {{ httpd_cis_audit_dump.stdout_lines
+       | select('match', '\s*\((\*|\d+)\) ')
+       | map('regex_replace', '^\s*\((\*|\d+)\) ', '') | list }}
+  register: httpd_cis_audit_slurped
+  failed_when: false
+  no_log: true
+
+- name: Add to the evidence bundle {{ httpd_cis_audit_unit }}
+  ansible.builtin.set_fact:
+    httpd_cis_audit_instances: >-
+      {{ httpd_cis_audit_instances + [httpd_cis_audit_unit | local.cis_audit.httpd_instance_evidence(
+           httpd_cis_audit_show, httpd_cis_audit_binary, httpd_cis_audit_version,
+           httpd_cis_audit_dump, httpd_cis_audit_slurped)] }}
+  no_log: true  # raw config must not reach logs

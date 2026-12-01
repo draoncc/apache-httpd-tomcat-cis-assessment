@@ -11,7 +11,14 @@ See [DESIGN.md](DESIGN.md).
   - `plugins/`: shared control-node plugins
 - `playbooks/httpd.yml`, `playbooks/tomcat.yml`
 - `molecule/`: container integration scenarios
-- `tests/unit/`: pytest
+- `tests/unit/`: pytest; `fixtures/` holds evidence bundles saved by Molecule
+- `docs/evidence-bundle.md`: collection → evaluation contract
+
+Run: `ansible-playbook -i <inventory> playbooks/httpd.yml` writes
+`reports/<run-id>/httpd/<host>.json` under the current directory.
+
+Save collected bundles as fixtures:
+`CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule`.
 
 ## Development
 

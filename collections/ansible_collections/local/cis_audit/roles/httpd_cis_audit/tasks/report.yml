@@ -1,0 +1,49 @@
+---
+# Evaluation and writing happen on the control node. Only the host report
+# is written; the raw bundle stays in memory unless dumped for tests.
+- name: Assemble evidence bundle
+  ansible.builtin.set_fact:
+    httpd_cis_audit_bundle:
+      schema_version: 1
+      host:
+        name: "{{ inventory_hostname }}"
+        os_family: "{{ ansible_facts['os_family'] }}"
+        os_version: "{{ ansible_facts['distribution_version'] }}"
+      instances: "{{ httpd_cis_audit_instances }}"
+  no_log: true  # raw config must not reach logs
+
+# Waivers (#5) and policy variables (#6) are not wired in yet.
+- name: Evaluate evidence bundle
+  ansible.builtin.set_fact:
+    httpd_cis_audit_report: "{{ httpd_cis_audit_bundle | local.cis_audit.httpd_report({}, {}, httpd_cis_audit_run) }}"
+
+- name: Write host report and optional bundle dump
+  delegate_to: localhost
+  become: false
+  check_mode: false  # control-node output, not a target change
+  block:
+    - name: Create report directory
+      ansible.builtin.file:
+        path: "{{ httpd_cis_audit_report_dir }}/{{ httpd_cis_audit_run.run_id }}/httpd"
+        state: directory
+        mode: "0755"
+
+    - name: Write host report
+      ansible.builtin.copy:
+        content: "{{ httpd_cis_audit_report | to_nice_json }}\n"
+        dest: "{{ httpd_cis_audit_report_dir }}/{{ httpd_cis_audit_run.run_id }}/httpd/{{ inventory_hostname }}.json"
+        mode: "0644"
+
+    - name: Dump evidence bundle (test-only)
+      when: httpd_cis_audit_bundle_dump_dir | length > 0
+      ansible.builtin.copy:
+        content: "{{ httpd_cis_audit_bundle | to_nice_json }}\n"
+        dest: "{{ httpd_cis_audit_bundle_dump_dir }}/{{ inventory_hostname }}.json"
+        mode: "0644"
+      no_log: true
+
+- name: Print summary
+  ansible.builtin.debug:
+    msg: >-
+      {%- set s = httpd_cis_audit_report.summary.status -%}
+      PASS={{ s.PASS }} FAIL={{ s.FAIL }} MANUAL={{ s.MANUAL }} WAIVED={{ s.WAIVED }}
