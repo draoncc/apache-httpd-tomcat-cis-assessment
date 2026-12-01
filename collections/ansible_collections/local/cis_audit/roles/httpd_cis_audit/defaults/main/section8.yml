@@ -1,0 +1,6 @@
+---
+# CIS section 8: Information Leakage.
+httpd_cis_audit_rule_8_1: true
+httpd_cis_audit_rule_8_2: true
+httpd_cis_audit_rule_8_3: true
+httpd_cis_audit_rule_8_4: true

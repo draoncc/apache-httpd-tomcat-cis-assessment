@@ -1,0 +1,20 @@
+---
+# CIS section 2: Minimize Apache Modules.
+httpd_cis_audit_rule_2_1: true
+httpd_cis_audit_rule_2_2: true
+httpd_cis_audit_rule_2_3: true
+httpd_cis_audit_rule_2_4: true
+httpd_cis_audit_rule_2_5: true
+httpd_cis_audit_rule_2_6: true
+httpd_cis_audit_rule_2_7: true
+httpd_cis_audit_rule_2_8: true
+httpd_cis_audit_rule_2_9: true
+
+# Module policy (CIS defaults), judged against loaded modules (`httpd -M`).
+# 2.2: modules that must be loaded.
+httpd_cis_audit_required_modules:
+  - log_config_module
+# 2.3-2.9: modules CIS says to disable that your business needs anyway,
+# e.g. [proxy_module, proxy_http_module] for a reverse proxy (2.6). An
+# allowed module passes and is listed in the evidence.
+httpd_cis_audit_allowed_modules: []

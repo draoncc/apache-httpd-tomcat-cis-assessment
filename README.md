@@ -9,6 +9,8 @@ See [DESIGN.md](DESIGN.md).
 - `collections/ansible_collections/local/cis_audit/`: collection `local.cis_audit`
   - `roles/httpd_cis_audit` (vars `httpd_cis_audit_*`), `roles/tomcat_cis_audit` (vars `tomcat_cis_audit_*`)
   - `plugins/`: shared control-node plugins
+  - HTTPD controls: one CIS section per file, `plugins/plugin_utils/httpd_controls/section<N>.py`
+    with its defaults in `roles/httpd_cis_audit/defaults/main/section<N>.yml`
 - `playbooks/httpd.yml`, `playbooks/tomcat.yml`
 - `molecule/`: container integration scenarios
 - `tests/unit/`: pytest; `fixtures/` holds evidence bundles saved by Molecule
@@ -44,7 +46,7 @@ Waived records get status `WAIVED` and the waiver in their `waiver` field.
 - Sections and controls follow ansible-lockdown toggle naming
   (`httpd_cis_audit_section<N>`,
   `httpd_cis_audit_rule_<CIS number with dots as underscores>`),
-  all `true` by default and listed in the role's `defaults/main.yml`:
+  all `true` by default and listed under the role's `defaults/main/`:
   `-e httpd_cis_audit_section9=false` drops section 9,
   `-e httpd_cis_audit_rule_8_4=false` drops control 8.4. Toggled-off controls
   get no record.
@@ -55,7 +57,7 @@ Every record carries its CIS `level` and `automated` flag.
 
 Numeric limits (timeouts, request limits) are role variables with CIS
 values by default, e.g. `httpd_cis_audit_timeout_max: 10`; override per
-group or host. All are listed in the role's `defaults/main.yml`.
+group or host. Each is listed in its section's `defaults/main/section<N>.yml`.
 
 Config is scope-aware: each directive knows its enclosing sections
 (`<Directory>`, `<VirtualHost>`, `<Location>`, ...), includes included. A

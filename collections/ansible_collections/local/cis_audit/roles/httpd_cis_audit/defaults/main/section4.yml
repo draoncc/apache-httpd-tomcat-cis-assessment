@@ -1,0 +1,6 @@
+---
+# CIS section 4: Apache Access Control.
+httpd_cis_audit_rule_4_1: true
+httpd_cis_audit_rule_4_2: true
+httpd_cis_audit_rule_4_3: true
+httpd_cis_audit_rule_4_4: true

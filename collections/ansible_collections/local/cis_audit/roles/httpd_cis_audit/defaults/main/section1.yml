@@ -1,0 +1,5 @@
+---
+# CIS section 1: Planning and Installation.
+httpd_cis_audit_rule_1_1: true
+httpd_cis_audit_rule_1_2: true
+httpd_cis_audit_rule_1_3: true

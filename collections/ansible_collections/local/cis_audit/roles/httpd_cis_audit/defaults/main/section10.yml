@@ -1,0 +1,12 @@
+---
+# CIS section 10: Request Limits.
+httpd_cis_audit_rule_10_1: true
+httpd_cis_audit_rule_10_2: true
+httpd_cis_audit_rule_10_3: true
+httpd_cis_audit_rule_10_4: true
+
+# Policy thresholds, CIS values by default; override per group or host.
+httpd_cis_audit_limit_request_line_max: 8190
+httpd_cis_audit_limit_request_fields_max: 100
+httpd_cis_audit_limit_request_field_size_max: 8190
+httpd_cis_audit_limit_request_body_max: 102400
