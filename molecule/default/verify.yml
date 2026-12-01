@@ -55,7 +55,7 @@
       ansible.builtin.assert:
         that:
           - item.path is search('/\d{8}T\d{6}Z/httpd/')
-          - report.records | length == 1
+          - report.records | map(attribute='control_id') | list == ['8.1', '8.4']
           - record.benchmark_title == 'CIS Apache HTTP Server 2.4 Benchmark'
           - record.benchmark_version == 'v2.4.0'
           - record.instance == 'httpd.service'

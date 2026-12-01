@@ -23,9 +23,13 @@ class Instance:
     def directives(self):
         return httpd_config.directives(self.evidence)
 
+    def all_directives(self, name):
+        """Every occurrence of a directive, in effective order."""
+        return [d for d in self.directives if d.name.lower() == name.lower()]
+
     def last_directive(self, name):
         """Effective (last) occurrence of a directive, or None."""
-        matches = [d for d in self.directives if d.name.lower() == name.lower()]
+        matches = self.all_directives(name)
         return matches[-1] if matches else None
 
 

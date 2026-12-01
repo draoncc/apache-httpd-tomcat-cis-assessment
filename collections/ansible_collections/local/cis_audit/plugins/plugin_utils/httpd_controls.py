@@ -17,6 +17,24 @@ def _server_tokens(instance):
     )
 
 
+def _file_etag(instance):
+    # Scopes are flattened: any FileETag naming inodes fails.
+    found = instance.all_directives("FileETag")
+    with_inode = [
+        d for d in found if {a.lower() for a in d.args} & {"all", "inode", "+inode"}
+    ]
+    evidence = {
+        "FileETag": [
+            {"value": " ".join(d.args), "file": d.file, "line": d.line}
+            for d in with_inode or found
+        ],
+        "default": "MTime Size",
+    }
+    if with_inode:
+        return Outcome("FAIL", evidence, "FileETag includes inodes")
+    return Outcome("PASS", evidence, "FileETag does not include inodes")
+
+
 CONTROLS = (
     Control(
         id="8.1",
@@ -25,5 +43,13 @@ CONTROLS = (
         automated=True,
         section=8,
         check=_server_tokens,
+    ),
+    Control(
+        id="8.4",
+        title="Ensure ETag Response Header Fields Do Not Include Inodes",
+        level=2,
+        automated=True,
+        section=8,
+        check=_file_etag,
     ),
 )
