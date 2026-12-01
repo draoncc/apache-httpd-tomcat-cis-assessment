@@ -100,3 +100,14 @@
           - molecule_reports_by_run[0].records | map(attribute='level') | unique | sort == [1, 2]
           - molecule_reports_by_run[1].levels == [1]
           - molecule_reports_by_run[1].records | map(attribute='level') | unique | list == [1]
+
+    # Sections 11-12 are proven at seam 1 and in the VM suite (docs/testing.md):
+    # a container shares the host kernel's MAC state. Only the wiring is checked.
+    - name: Assert MAC controls are reported; AppArmor is NA on Rocky
+      vars:
+        report: "{{ lookup('ansible.builtin.file', (molecule_report_files.files | map(attribute='path') | sort | first)) | from_json }}"
+        mac_records: "{{ report.records | selectattr('control_id', 'match', '1[12]\\.') | list }}"
+      ansible.builtin.assert:
+        that:
+          - mac_records | map(attribute='control_id') | sort == ['11.1', '11.2', '11.3', '11.4', '12.1', '12.2', '12.3']
+          - mac_records | selectattr('control_id', 'match', '12\.') | map(attribute='status') | unique | list == ['NA']

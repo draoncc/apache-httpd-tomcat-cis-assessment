@@ -8,6 +8,7 @@ from .httpd_controls import CONTROLS, POLICY_DEFAULTS
 from .report import (
     LEVELS,
     Benchmark,
+    EvidenceError,
     Outcome,
     host_report,
     record,
@@ -23,11 +24,19 @@ PLAYBOOK = "httpd"
 class Instance:
     """What controls see of one discovered HTTPD instance."""
 
-    def __init__(self, evidence, policy):
+    def __init__(self, evidence, policy, host):
         self.evidence = evidence
         self.policy = POLICY_DEFAULTS | {
             k: v for k, v in policy.items() if k in POLICY_DEFAULTS
         }
+        self.host = host
+
+    def host_command(self, key):
+        """Host-wide command output (bundle `host.commands`)."""
+        result = self.host.get("commands", {}).get(key)
+        if result is None:
+            raise EvidenceError(f"host command {key} was not collected")
+        return result
 
     @cached_property
     def directives(self):
@@ -63,7 +72,7 @@ def evaluate(bundle, policy, waivers, run):
     merged = Waivers(waivers, run_date)
     records = []
     for evidence in bundle["instances"]:
-        instance = Instance(evidence, policy)
+        instance = Instance(evidence, policy, host)
         for control in controls:
             waiver = merged.find(control.id, evidence["name"])
             if waiver and not waiver.run:

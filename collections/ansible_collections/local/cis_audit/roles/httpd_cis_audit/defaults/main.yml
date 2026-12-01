@@ -34,6 +34,13 @@ httpd_cis_audit_rule_10_1: true
 httpd_cis_audit_rule_10_2: true
 httpd_cis_audit_rule_10_3: true
 httpd_cis_audit_rule_10_4: true
+httpd_cis_audit_rule_11_1: true
+httpd_cis_audit_rule_11_2: true
+httpd_cis_audit_rule_11_3: true
+httpd_cis_audit_rule_11_4: true
+httpd_cis_audit_rule_12_1: true
+httpd_cis_audit_rule_12_2: true
+httpd_cis_audit_rule_12_3: true
 
 # Policy thresholds, CIS values by default; override per group or host.
 # 9.1 Timeout, seconds (1 to max).
