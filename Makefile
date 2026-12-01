@@ -23,5 +23,8 @@ ruff:
 test:
 	pytest
 
+# One run at a time per machine: scenarios share container names, so
+# parallel runs (e.g. agents in worktrees) destroy each other's containers.
 molecule: deps
-	molecule test --all
+	mkdir -p $(HOME)/.cache
+	flock $(HOME)/.cache/cis-audit-molecule.lock molecule test --all

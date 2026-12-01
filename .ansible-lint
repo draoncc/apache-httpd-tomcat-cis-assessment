@@ -4,3 +4,4 @@ offline: true
 exclude_paths:
   - .ansible/
   - .github/
+  - .claude/

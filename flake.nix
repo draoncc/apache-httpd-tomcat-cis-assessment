@@ -64,6 +64,7 @@
               pyEnv
               pkgs.ruff
               pkgs.gnumake
+              pkgs.util-linux # flock serialises make molecule
             ];
           };
         }
