@@ -20,6 +20,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
     "os_family": "RedHat",
     "os_version": "9.6",
     "commands": {
+      "enabled_services": {"argv": ["systemctl", "list-unit-files", "--type=service", "--state=enabled", "--no-legend", "--plain"], "rc": 0, "stdout": "httpd.service enabled disabled\n...", "stderr": ""},
       "sestatus": {"argv": ["sestatus"], "rc": 0, "stdout": "SELinux status: enabled\n...", "stderr": ""},
       "aa_enabled": {"argv": ["aa-status", "--enabled"], "rc": null, "stdout": "", "stderr": "[Errno 2] No such file or directory: b'aa-status'"}
     }
@@ -34,7 +35,9 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
       "product_version": "2.4.62",
       "commands": {
         "version": {"argv": ["/usr/sbin/httpd", "-V"], "rc": 0, "stdout": "...", "stderr": ""},
-        "dump_includes": {"argv": ["/usr/sbin/httpd", "-t", "-D", "DUMP_INCLUDES"], "rc": 0, "stdout": "...", "stderr": ""}
+        "dump_includes": {"argv": ["/usr/sbin/httpd", "-t", "-D", "DUMP_INCLUDES"], "rc": 0, "stdout": "...", "stderr": ""},
+        "modules": {"argv": ["/usr/sbin/httpd", "-M"], "rc": 0, "stdout": "Loaded Modules:\n core_module (static)\n...", "stderr": ""},
+        "package": {"argv": ["rpm", "-qf", "/usr/sbin/httpd"], "rc": 0, "stdout": "httpd-2.4.62-1.el9.x86_64\n", "stderr": ""}
       },
       "files": {
         "/etc/httpd/conf/httpd.conf": {"content": "ServerRoot \"/etc/httpd\"\n..."},
@@ -49,7 +52,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | --- | --- |
 | `host.name` | Inventory hostname. |
 | `host.os_family`, `host.os_version` | Ansible facts `os_family`, `distribution_version`. |
-| `host.commands.<key>` | Host-wide read-only command output, same shape as `commands.<key>`: `sestatus`, `semodule_list` (`semodule -l`), `getsebool` (`getsebool -a`), `aa_enabled` (`aa-status --enabled`), `aa_status` (`aa-status`), `ps` (`ps -e -o pid=,comm=,label=`). Optional: bundles without it make sections 11-12 `ERROR`. |
+| `host.commands.<key>` | Host-wide read-only command output, same shape as `commands.<key>`: `enabled_services` (`systemctl list-unit-files --type=service --state=enabled`, CIS 1.2), `sestatus`, `semodule_list` (`semodule -l`), `getsebool` (`getsebool -a`), `aa_enabled` (`aa-status --enabled`), `aa_status` (`aa-status`), `ps` (`ps -e -o pid=,comm=,label=`). Optional: bundles without it make 1.2 and sections 11-12 `ERROR`. |
 | `instances` | One entry per discovered instance; empty when none found (report: one `NA` record). |
 | `name` | Instance identity: systemd unit, else config path. |
 | `unit` | systemd unit name, or `null`. |
@@ -58,6 +61,8 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `running` | Unit `ActiveState` is `active`. |
 | `product_version` | From `Server version: Apache/<v>` in `httpd -V`. |
 | `commands.<key>` | Read-only command output: `argv`, `rc`, `stdout`, `stderr`. A non-zero `rc` is evidence, not a collection failure. `rc` is `null` when the command could not start (e.g. not installed); `stderr` then holds the reason. |
+| `commands.modules` | `httpd -M`: loaded modules (section 2). |
+| `commands.package` | `rpm -qf` / `dpkg -S` on `binary` (CIS 1.3); `rc` 1 means not owned by a package. |
 | `files.<path>` | Every file listed by `DUMP_INCLUDES`: UTF-8 `content`, or `error` when it could not be read. |
 
 Controls that need missing or failed evidence report `ERROR`, never `FAIL`.

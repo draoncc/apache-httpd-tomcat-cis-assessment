@@ -20,6 +20,18 @@ httpd_cis_audit_section12: true
 
 # Control toggles: httpd_cis_audit_rule_<CIS number, dots as underscores>.
 # false skips that control; it gets no record.
+httpd_cis_audit_rule_1_1: true
+httpd_cis_audit_rule_1_2: true
+httpd_cis_audit_rule_1_3: true
+httpd_cis_audit_rule_2_1: true
+httpd_cis_audit_rule_2_2: true
+httpd_cis_audit_rule_2_3: true
+httpd_cis_audit_rule_2_4: true
+httpd_cis_audit_rule_2_5: true
+httpd_cis_audit_rule_2_6: true
+httpd_cis_audit_rule_2_7: true
+httpd_cis_audit_rule_2_8: true
+httpd_cis_audit_rule_2_9: true
 httpd_cis_audit_rule_8_1: true
 httpd_cis_audit_rule_8_2: true
 httpd_cis_audit_rule_8_3: true
@@ -57,6 +69,15 @@ httpd_cis_audit_limit_request_line_max: 8190
 httpd_cis_audit_limit_request_fields_max: 100
 httpd_cis_audit_limit_request_field_size_max: 8190
 httpd_cis_audit_limit_request_body_max: 102400
+
+# Module policy (CIS defaults), judged against loaded modules (`httpd -M`).
+# 2.2: modules that must be loaded.
+httpd_cis_audit_required_modules:
+  - log_config_module
+# 2.3-2.9: modules CIS says to disable that your business needs anyway,
+# e.g. [proxy_module, proxy_http_module] for a reverse proxy (2.6). An
+# allowed module passes and is listed in the evidence.
+httpd_cis_audit_allowed_modules: []
 
 # Waiver files (InSpec waivers.yml format), merged in order.
 httpd_cis_audit_waiver_files: []

@@ -1,11 +1,13 @@
 ---
-# Host-wide evidence for the SELinux (section 11) and AppArmor (section 12)
-# controls. All run on every host; the evaluator decides which MAC system
-# applies. Missing tools and non-zero exits are evidence, not failures.
-- name: Read SELinux, AppArmor and process label status
+# Host-wide evidence for the multi-use review (1.2) and the SELinux
+# (section 11) and AppArmor (section 12) controls. All run on every host;
+# the evaluator decides which MAC system applies. Missing tools and non-zero
+# exits are evidence, not failures.
+- name: Read enabled services, SELinux, AppArmor and process label status
   ansible.builtin.command:
     argv: "{{ item.argv }}"
   loop:
+    - {key: enabled_services, argv: [systemctl, list-unit-files, --type=service, --state=enabled, --no-legend, --plain]}
     - {key: sestatus, argv: [sestatus]}
     - {key: semodule_list, argv: [semodule, -l]}
     - {key: getsebool, argv: [getsebool, -a]}

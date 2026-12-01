@@ -38,6 +38,19 @@ class Instance:
             raise EvidenceError(f"host command {key} was not collected")
         return result
 
+    def command(self, key, ok_rcs=(0,)):
+        """Instance command result; see `httpd_config.command`."""
+        return httpd_config.command(self.evidence.get("commands", {}), key, ok_rcs)
+
+    @cached_property
+    def enabled_services(self):
+        result = httpd_config.command(self.host.get("commands", {}), "enabled_services")
+        return httpd_config.enabled_services(result["stdout"])
+
+    @cached_property
+    def loaded_modules(self):
+        return httpd_config.loaded_modules(self.command("modules")["stdout"])
+
     @cached_property
     def directives(self):
         return httpd_config.directives(self.evidence)

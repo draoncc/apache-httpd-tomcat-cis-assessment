@@ -15,6 +15,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_controls imp
 )
 
 _DEFINE = re.compile(r'-D (?P<name>\w+)="(?P<value>[^"]*)"')
+_TOGGLE = re.compile(r"section\d+|rule_\w+")
 _VERSION = re.compile(r"Server version: Apache/(?P<version>\S+)")
 
 
@@ -45,7 +46,9 @@ def _file(result):
         return {"error": f"undecodable content: {exc}"}
 
 
-def httpd_instance_evidence(unit, show, binary, version, dump, slurped):
+def httpd_instance_evidence(
+    unit, show, binary, version, dump, modules, package, slurped
+):
     """One evidence bundle instance (schema v1) from registered task results.
 
     Wrapped unsafe: config content must never be templated.
@@ -64,16 +67,23 @@ def httpd_instance_evidence(unit, show, binary, version, dump, slurped):
             "binary": binary,
             "running": props.get("ActiveState") == "active",
             "product_version": found["version"] if found else None,
-            "commands": {"version": _command(version), "dump_includes": _command(dump)},
+            "commands": {
+                "version": _command(version),
+                "dump_includes": _command(dump),
+                "modules": _command(modules),
+                "package": _command(package),
+            },
             "files": {r["item"]: _file(r) for r in slurped["results"]},
         }
     )
 
 
-_TOGGLE = re.compile(r"section\d+|rule_\w+")
-
-
 def _coerce(key, value):
+    # `-e httpd_cis_audit_allowed_modules=proxy_module,proxy_http_module`.
+    if key.endswith("_modules"):
+        if isinstance(value, str):
+            return [m.strip() for m in value.split(",") if m.strip()]
+        return value
     if key in POLICY_DEFAULTS:
         return int(value)
     if _TOGGLE.fullmatch(key):
