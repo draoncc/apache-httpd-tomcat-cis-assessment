@@ -6,6 +6,11 @@ Follow `CONTRIBUTING.md`: linear history (rebase, never merge), Conventional Com
 
 Run tools via the dev shell: `nix develop --command <cmd>` (e.g. `nix develop --command make test`).
 
+## Benchmarks
+
+Control lookup (id, title, section, level, automated): `benchmarks/*.yml`.
+The PDFs beside them hold audit procedure and rationale.
+
 ## Agent skills
 
 ### Issue tracker
