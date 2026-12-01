@@ -65,11 +65,12 @@
         dest: "{{ httpd_cis_audit_report_dir }}/{{ httpd_cis_audit_run.run_id }}/httpd/index.html"
         mode: "0644"
 
+    # Named, inside and out, by the dump name (fixtures: bare platform).
     - name: Dump evidence bundle (test-only)
       when: httpd_cis_audit_bundle_dump_dir | length > 0
       ansible.builtin.copy:
-        content: "{{ httpd_cis_audit_bundle | to_nice_json }}\n"
-        dest: "{{ httpd_cis_audit_bundle_dump_dir }}/{{ inventory_hostname }}.json"
+        content: "{{ httpd_cis_audit_bundle | combine({'host': {'name': httpd_cis_audit_bundle_dump_name}}, recursive=true) | to_nice_json }}\n"
+        dest: "{{ httpd_cis_audit_bundle_dump_dir }}/{{ httpd_cis_audit_bundle_dump_name }}.json"
         mode: "0644"
       no_log: true
 

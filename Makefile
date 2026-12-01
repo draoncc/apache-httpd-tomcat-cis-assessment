@@ -24,7 +24,7 @@ test:
 	pytest
 
 # Per-checkout container names, so runs in parallel worktrees don't destroy
-# each other's containers. Set empty to get bare names (fixture dumps).
+# each other's containers. Fixture dumps strip it (molecule.yml).
 export CIS_AUDIT_MOLECULE_SUFFIX ?= -$(shell printf %s '$(CURDIR)' | sha1sum | cut -c1-8)
 
 molecule: deps
