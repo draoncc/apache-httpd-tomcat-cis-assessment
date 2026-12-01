@@ -18,6 +18,22 @@ Run: `ansible-playbook -i <inventory> playbooks/httpd.yml` writes
 `reports/<run-id>/httpd/<host>.{json,html}` and `reports/<run-id>/httpd/index.html`
 under the current directory. HTML pages are self-contained (open offline, email as-is).
 
+Waivers: list InSpec `waivers.yml` files in `httpd_cis_audit_waiver_files`
+(per host/group; absolute paths, read on the control node; merged in
+order, later entries win; an expired `@instance` entry falls back to the
+host-wide one):
+
+```yaml
+"8.1":                      # quote control numbers: YAML reads 2.10 as 2.1
+  justification: Vendor needs full banner
+  expiration_date: 2027-06-30  # optional; holds through this date
+  run: false                   # optional; skip the check entirely
+"8.1@httpd-b.service":      # one instance only; beats the host-wide entry
+  justification: Legacy app
+```
+
+Waived records get status `WAIVED` and the waiver in their `waiver` field.
+
 Save collected bundles as fixtures:
 `CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule`.
 

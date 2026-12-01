@@ -4,12 +4,14 @@
   vars:
     molecule_ephemeral: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
     molecule_reports: "{{ molecule_ephemeral }}/reports"
+    molecule_scenario: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
   tasks:
-    - name: Audit again in check mode
+    - name: Audit again in check mode, with a waiver for 8.1
       ansible.builtin.command:
         argv:
           - ansible-playbook
           - --check
+          - "--extra-vars={{ {'httpd_cis_audit_waiver_files': [molecule_scenario ~ '/files/waivers.yml']} | to_json }}"
           - --inventory={{ molecule_ephemeral }}/inventory
           - --limit={{ inventory_hostname }}
           - "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}/playbooks/httpd.yml"
@@ -48,6 +50,8 @@
       vars:
         report: "{{ lookup('ansible.builtin.file', item.path) | from_json }}"
         record: "{{ report.records | selectattr('control_id', 'eq', '8.1') | first }}"
+        # Run ids sort by time: converge first, then the waived check-mode run.
+        waived: "{{ index == 1 }}"
       ansible.builtin.assert:
         that:
           - item.path is search('/\d{8}T\d{6}Z/httpd/')
@@ -57,14 +61,17 @@
           - record.instance == 'httpd.service'
           - record.instance_path == '/etc/httpd/conf/httpd.conf'
           - record.running
-          - record.status == 'FAIL'  # Rocky ships no ServerTokens: default Full
+          # Rocky ships no ServerTokens: default Full
+          - record.status == ('WAIVED' if waived else 'FAIL')
           - record.evidence.ServerTokens is none
           - record.evidence.default == 'Full'
-          - report.summary.status.FAIL == 1
+          - report.summary.status[record.status] == 1
+          - (record.waiver.expiration_date == '2099-12-31') if waived else (record.waiver is none)
           # Raw config never reaches the control node's disk.
           - "'ServerRoot' not in report | to_json"
-      loop: "{{ molecule_report_files.files }}"
+      loop: "{{ molecule_report_files.files | sort(attribute='path') }}"
       loop_control:
+        index_var: index
         label: "{{ item.path }}"
 
     - name: Assert HTML report beside each JSON and a run index linking it

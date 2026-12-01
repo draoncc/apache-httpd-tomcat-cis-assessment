@@ -1,4 +1,5 @@
 import copy
+import datetime
 import json
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def _record(report, control_id):
 
 
 def test_server_tokens_prod_passes():
-    report = evaluate(_bundle("ServerTokens Prod\n"), {}, {}, RUN)
+    report = evaluate(_bundle("ServerTokens Prod\n"), {}, [], RUN)
 
     assert _record(report, "8.1")["status"] == "PASS"
 
@@ -65,7 +66,7 @@ def test_server_tokens_prod_passes():
     ],
 )
 def test_server_tokens_minimal_passes(config):
-    report = evaluate(_bundle(config), {}, {}, RUN)
+    report = evaluate(_bundle(config), {}, [], RUN)
 
     assert _record(report, "8.1")["status"] == "PASS"
 
@@ -81,7 +82,7 @@ def test_server_tokens_minimal_passes(config):
     ],
 )
 def test_server_tokens_not_minimal_fails(config):
-    report = evaluate(_bundle(config), {}, {}, RUN)
+    report = evaluate(_bundle(config), {}, [], RUN)
 
     assert _record(report, "8.1")["status"] == "FAIL"
 
@@ -103,7 +104,7 @@ def test_server_tokens_not_minimal_fails(config):
     ],
 )
 def test_server_tokens_follows_include_order(config, included, status):
-    report = evaluate(_bundle(config, included), {}, {}, RUN)
+    report = evaluate(_bundle(config, included), {}, [], RUN)
 
     assert _record(report, "8.1")["status"] == status
 
@@ -112,7 +113,7 @@ def test_server_tokens_errors_when_included_file_missing():
     bundle = _bundle("Include conf.d/*.conf\n", "ServerTokens Prod\n")
     bundle["instances"][0]["files"][INCLUDED] = {"error": "Permission denied"}
 
-    record = _record(evaluate(bundle, {}, {}, RUN), "8.1")
+    record = _record(evaluate(bundle, {}, [], RUN), "8.1")
 
     assert record["status"] == "ERROR"
     assert "Permission denied" in record["message"]
@@ -126,14 +127,14 @@ def test_server_tokens_errors_when_includes_not_dumped():
         "stderr": "AH00526: Syntax error on line 1",
     }
 
-    record = _record(evaluate(bundle, {}, {}, RUN), "8.1")
+    record = _record(evaluate(bundle, {}, [], RUN), "8.1")
 
     assert record["status"] == "ERROR"
     assert "AH00526" in record["message"]
 
 
 def test_record_carries_run_benchmark_and_instance_metadata():
-    record = _record(evaluate(_bundle("ServerTokens Prod\n"), {}, {}, RUN), "8.1")
+    record = _record(evaluate(_bundle("ServerTokens Prod\n"), {}, [], RUN), "8.1")
 
     assert set(record) == {
         "run_id",
@@ -186,14 +187,14 @@ def test_record_carries_run_benchmark_and_instance_metadata():
 def test_evidence_locates_effective_server_tokens():
     bundle = _bundle("Include conf.d/*.conf\n", "Listen 80\nServerTokens OS\n")
 
-    record = _record(evaluate(bundle, {}, {}, RUN), "8.1")
+    record = _record(evaluate(bundle, {}, [], RUN), "8.1")
 
     assert record["evidence"] == {"ServerTokens": "OS", "file": INCLUDED, "line": 2}
     assert "OS" in record["message"]
 
 
 def test_evidence_reports_default_when_server_tokens_unset():
-    record = _record(evaluate(_bundle("Listen 80\n"), {}, {}, RUN), "8.1")
+    record = _record(evaluate(_bundle("Listen 80\n"), {}, [], RUN), "8.1")
 
     assert record["evidence"] == {"ServerTokens": None, "default": "Full"}
 
@@ -203,7 +204,7 @@ def test_summary_counts_per_status_and_level():
     second = _bundle("ServerTokens Full\n")["instances"][0] | {"name": "httpd-b"}
     bundle["instances"].append(second)
 
-    summary = evaluate(bundle, {}, {}, RUN)["summary"]
+    summary = evaluate(bundle, {}, [], RUN)["summary"]
 
     none = {"PASS": 0, "FAIL": 0, "MANUAL": 0, "NA": 0, "ERROR": 0, "WAIVED": 0}
     assert summary == {
@@ -215,7 +216,7 @@ def test_summary_counts_per_status_and_level():
 def test_host_without_instances_gets_one_na_record():
     bundle = _bundle("") | {"instances": []}
 
-    report = evaluate(bundle, {}, {}, RUN)
+    report = evaluate(bundle, {}, [], RUN)
 
     [record] = report["records"]
     assert record["status"] == "NA"
@@ -230,7 +231,7 @@ def _collected(name):
 
 
 def test_collected_rocky9_default_config_fails():
-    record = _record(evaluate(_collected("rocky9"), {}, {}, RUN), "8.1")
+    record = _record(evaluate(_collected("rocky9"), {}, [], RUN), "8.1")
 
     assert record["status"] == "FAIL"
     assert record["evidence"] == {"ServerTokens": None, "default": "Full"}
@@ -241,14 +242,14 @@ def test_collected_rocky9_with_server_tokens_prod_passes():
     welcome = bundle["instances"][0]["files"]["/etc/httpd/conf.d/welcome.conf"]
     welcome["content"] += "ServerTokens Prod\n"
 
-    record = _record(evaluate(bundle, {}, {}, RUN), "8.1")
+    record = _record(evaluate(bundle, {}, [], RUN), "8.1")
 
     assert record["status"] == "PASS"
     assert record["evidence"]["file"] == "/etc/httpd/conf.d/welcome.conf"
 
 
 def test_report_carries_no_raw_config_content():
-    report = evaluate(_collected("rocky9"), {}, {}, RUN)
+    report = evaluate(_collected("rocky9"), {}, [], RUN)
 
     assert "ServerRoot" not in json.dumps(report)
 
@@ -256,7 +257,7 @@ def test_report_carries_no_raw_config_content():
 def test_apostrophe_inside_a_word_is_not_a_quote():
     config = "ErrorDocument 403 Don't\nServerTokens Prod\n"
 
-    record = _record(evaluate(_bundle(config), {}, {}, RUN), "8.1")
+    record = _record(evaluate(_bundle(config), {}, [], RUN), "8.1")
 
     assert record["status"] == "PASS"
 
@@ -265,4 +266,159 @@ def test_unsupported_bundle_schema_version_is_rejected():
     bundle = _bundle("ServerTokens Prod\n") | {"schema_version": 2}
 
     with pytest.raises(ValueError, match="schema_version 2"):
-        evaluate(bundle, {}, {}, RUN)
+        evaluate(bundle, {}, [], RUN)
+
+
+WAIVER = {"justification": "Banner required by vendor", "expiration_date": "2027-06-30"}
+
+
+def test_waived_control_reports_waived_with_justification_and_expiration():
+    report = evaluate(_bundle("ServerTokens Full\n"), {}, [{"8.1": WAIVER}], RUN)
+
+    record = _record(report, "8.1")
+    assert record["status"] == "WAIVED"
+    assert record["waiver"] == {
+        "justification": "Banner required by vendor",
+        "expiration_date": "2027-06-30",
+        "run": True,
+    }
+
+
+def test_waiver_with_run_true_keeps_the_real_check_evidence():
+    report = evaluate(_bundle("ServerTokens Full\n"), {}, [{"8.1": WAIVER}], RUN)
+
+    record = _record(report, "8.1")
+    assert record["evidence"] == {"ServerTokens": "Full", "file": CONF, "line": 1}
+    assert "Full" in record["message"]
+
+
+def test_waiver_with_run_false_skips_the_check():
+    waiver = WAIVER | {"run": False}
+
+    report = evaluate(_bundle("ServerTokens Full\n"), {}, [{"8.1": waiver}], RUN)
+
+    record = _record(report, "8.1")
+    assert record["status"] == "WAIVED"
+    assert record["evidence"] is None
+    assert record["message"] == "Waived; check not run"
+    assert record["waiver"]["run"] is False
+
+
+@pytest.mark.parametrize("expiration", ["2026-11-30", datetime.date(2026, 11, 30)])
+def test_expired_waiver_is_ignored(expiration):
+    waiver = WAIVER | {"expiration_date": expiration, "run": False}
+
+    report = evaluate(_bundle("ServerTokens Full\n"), {}, [{"8.1": waiver}], RUN)
+
+    record = _record(report, "8.1")
+    assert record["status"] == "FAIL"
+    assert record["waiver"] is None
+
+
+@pytest.mark.parametrize("expiration", ["2026-12-01", datetime.date(2026, 12, 1)])
+def test_waiver_holds_through_its_expiration_date(expiration):
+    waiver = WAIVER | {"expiration_date": expiration}
+
+    report = evaluate(_bundle("ServerTokens Full\n"), {}, [{"8.1": waiver}], RUN)
+
+    record = _record(report, "8.1")
+    assert record["status"] == "WAIVED"
+    assert record["waiver"]["expiration_date"] == "2026-12-01"
+
+
+def test_waiver_without_expiration_never_expires():
+    waiver = {"justification": "Accepted risk"}
+
+    report = evaluate(_bundle("ServerTokens Full\n"), {}, [{"8.1": waiver}], RUN)
+
+    record = _record(report, "8.1")
+    assert record["status"] == "WAIVED"
+    assert record["waiver"]["expiration_date"] is None
+
+
+def _two_instances():
+    bundle = _bundle("ServerTokens Full\n")
+    second = bundle["instances"][0] | {"name": "httpd-b.service"}
+    bundle["instances"].append(second)
+    return bundle
+
+
+def test_instance_suffix_scopes_waiver_to_that_instance():
+    waivers = [{"8.1@httpd-b.service": WAIVER}]
+
+    report = evaluate(_two_instances(), {}, waivers, RUN)
+
+    statuses = {r["instance"]: r["status"] for r in report["records"]}
+    assert statuses == {"httpd.service": "FAIL", "httpd-b.service": "WAIVED"}
+
+
+def test_instance_waiver_takes_precedence_over_host_wide():
+    scoped = {"justification": "Instance B only", "run": False}
+    # Host-wide in a later file still loses to the instance-scoped one.
+    waivers = [{"8.1@httpd-b.service": scoped}, {"8.1": WAIVER}]
+
+    report = evaluate(_two_instances(), {}, waivers, RUN)
+
+    justifications = {
+        r["instance"]: r["waiver"]["justification"] for r in report["records"]
+    }
+    assert justifications == {
+        "httpd.service": "Banner required by vendor",
+        "httpd-b.service": "Instance B only",
+    }
+
+
+RENEWED = {"justification": "Renewed", "expiration_date": "2028-01-31"}
+EXPIRED = WAIVER | {"expiration_date": "2026-01-31"}
+
+
+def test_expired_instance_waiver_falls_back_to_host_wide():
+    waivers = [{"8.1@httpd.service": EXPIRED, "8.1": RENEWED}]
+
+    record = _record(evaluate(_bundle("Listen 80\n"), {}, waivers, RUN), "8.1")
+
+    assert record["waiver"]["justification"] == "Renewed"
+
+
+@pytest.mark.parametrize(
+    ("files", "status"),
+    [
+        ([{"8.1": EXPIRED}, {"8.1": RENEWED}], "WAIVED"),
+        ([{"8.1": RENEWED}, {"8.1": EXPIRED}], "FAIL"),
+    ],
+)
+def test_later_waiver_file_overrides_earlier(files, status):
+    record = _record(evaluate(_bundle("Listen 80\n"), {}, files, RUN), "8.1")
+
+    assert record["status"] == status
+
+
+def test_unquoted_numeric_waiver_key_is_rejected():
+    # YAML reads `2.10:` as the float 2.1, which would waive the wrong control.
+    with pytest.raises(ValueError, match="quote"):
+        evaluate(_bundle("Listen 80\n"), {}, [{2.10: WAIVER}], RUN)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        None,
+        "Accepted",
+        {"justification": "x", "expiration_date": "next year"},
+        {"justification": "x", "run": "false"},
+    ],
+)
+def test_malformed_waiver_is_rejected_naming_its_key(entry):
+    # Checked up front, even for controls no instance reaches.
+    with pytest.raises(ValueError, match="9.9@other"):
+        evaluate(_bundle("Listen 80\n"), {}, [{"9.9@other": entry}], RUN)
+
+
+def test_summary_counts_waived():
+    report = evaluate(_two_instances(), {}, [{"8.1@httpd.service": WAIVER}], RUN)
+
+    none = {"PASS": 0, "FAIL": 0, "MANUAL": 0, "NA": 0, "ERROR": 0, "WAIVED": 0}
+    assert report["summary"] == {
+        "status": none | {"FAIL": 1, "WAIVED": 1},
+        "level": {"1": none | {"FAIL": 1, "WAIVED": 1}, "2": none},
+    }
