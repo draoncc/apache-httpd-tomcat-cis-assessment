@@ -26,7 +26,7 @@ class Directive:
 
 def directives(instance):
     """Directives in effective order, includes spliced in at their line."""
-    root = _include_tree(instance["commands"].get("dump_includes"))
+    root = _include_tree(command(instance["commands"], "dump_includes"))
     return list(_walk(root, instance["files"]))
 
 
@@ -57,13 +57,6 @@ def loaded_modules(output):
 
 
 def _include_tree(dump):
-    if not dump:
-        raise EvidenceError("httpd -t -D DUMP_INCLUDES was not collected")
-    if dump.get("rc") != 0:
-        raise EvidenceError(
-            f"httpd -t -D DUMP_INCLUDES exited {dump.get('rc')}: "
-            f"{dump.get('stderr', '').strip()}"
-        )
     root = None
     stack = []  # (indent, node)
     for text in dump["stdout"].splitlines():

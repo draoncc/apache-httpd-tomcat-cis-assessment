@@ -4,6 +4,7 @@ import functools
 import posixpath
 import re
 
+from . import httpd_config
 from .report import EvidenceError, Outcome
 
 # The MAC system each OS family ships; the other one's controls are NA.
@@ -25,12 +26,7 @@ def _applies_to(system):
 
 
 def _stdout(instance, key):
-    result = instance.host_command(key)
-    if result.get("rc") != 0:
-        raise EvidenceError(
-            f"{key} exited {result.get('rc')}: {result.get('stderr', '').strip()}"
-        )
-    return result["stdout"]
+    return httpd_config.command(instance.host.get("commands", {}), key)["stdout"]
 
 
 def _fields(text):
