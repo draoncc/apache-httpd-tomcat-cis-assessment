@@ -1,0 +1,101 @@
+---
+- name: Verify
+  hosts: all
+  vars:
+    molecule_ephemeral: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
+    molecule_reports: "{{ molecule_ephemeral }}/reports"
+    molecule_scenario: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
+  tasks:
+    - name: Audit again in check mode, Level 1 profile, with a waiver for 3.1
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - --check
+          - --tags=l1
+          - "--extra-vars={{ {'tomcat_cis_audit_waiver_files': [molecule_scenario ~ '/files/waivers.yml']} | to_json }}"
+          - --inventory={{ molecule_ephemeral }}/inventory
+          - --limit={{ inventory_hostname }}
+          - "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}/playbooks/tomcat.yml"
+      delegate_to: localhost
+      changed_when: false
+
+    - name: Take post-audit snapshot
+      ansible.builtin.include_tasks: tasks/snapshot.yml
+
+    - name: Assert target unchanged (files, checksums, services; nothing left behind)
+      vars:
+        before: "{{ lookup('ansible.builtin.file', molecule_ephemeral ~ '/snapshot-' ~ inventory_hostname ~ '.json') | from_json }}"
+        after: "{{ molecule_snapshot.stdout | from_json }}"
+      ansible.builtin.assert:
+        that: before == after
+        fail_msg: >-
+          Audit changed the target.
+          Added: {{ after.files.keys() | difference(before.files.keys()) }}.
+          Removed: {{ before.files.keys() | difference(after.files.keys()) }}.
+          Modified: {% for k, v in before.files.items() if after.files[k] | default(v) != v %}{{ k }} {% endfor %}.
+          Services: {% for k, v in before.services.items() if after.services[k] | default(v) != v %}{{ k }} {% endfor %}.
+
+    - name: Find host reports
+      ansible.builtin.find:
+        paths: "{{ molecule_reports }}"
+        patterns: "{{ inventory_hostname }}.json"
+        recurse: true
+      register: molecule_report_files
+      delegate_to: localhost
+
+    - name: Assert one report per run (converge and check mode)
+      ansible.builtin.assert:
+        that: molecule_report_files.files | length == 2
+
+    - name: Assert reports on 3.1 for the distro tomcat10
+      vars:
+        report: "{{ lookup('ansible.builtin.file', item.path) | from_json }}"
+        record: "{{ report.records | selectattr('control_id', 'eq', '3.1') | first }}"
+        # Run ids sort by time: converge first, then the waived check-mode run.
+        waived: "{{ index == 1 }}"
+      ansible.builtin.assert:
+        that:
+          - item.path is search('/\d{8}T\d{6}Z/tomcat/')
+          - record.benchmark_title == 'CIS Apache Tomcat 10.1 Benchmark'
+          - record.benchmark_version == 'v1.0.0'
+          - not record.benchmark_mismatch
+          - record.instance == 'tomcat10.service'
+          - record.instance_path == '/var/lib/tomcat10/conf/server.xml'
+          - record.running
+          - record.product_version is match('10\.1\.')
+          # Debian ships <Server port="-1" shutdown="SHUTDOWN">
+          - record.status == ('WAIVED' if waived else 'FAIL')
+          - record.evidence.shutdown == 'SHUTDOWN'
+          - record.evidence.port == '-1'
+          - (record.waiver.expiration_date == '2099-12-31') if waived else (record.waiver is none)
+          # Raw config never reaches the control node's disk.
+          - "'<Connector' not in report | to_json"
+      loop: "{{ molecule_report_files.files | sort(attribute='path') }}"
+      loop_control:
+        index_var: index
+        label: "{{ item.path }}"
+
+    - name: Assert HTML report beside each JSON and a run index linking it
+      vars:
+        run_dir: "{{ item.path | dirname }}"
+        report: "{{ lookup('ansible.builtin.file', item.path) | from_json }}"
+        html: "{{ lookup('ansible.builtin.file', run_dir ~ '/' ~ inventory_hostname ~ '.html') }}"
+        index: "{{ lookup('ansible.builtin.file', run_dir ~ '/index.html') }}"
+      ansible.builtin.assert:
+        that:
+          - report.records[0].benchmark_version in html
+          - report.timestamp in html
+          - ('href=\"' ~ inventory_hostname ~ '.html\"') in index
+      loop: "{{ molecule_report_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Assert tags select the profile (converge all levels, check run l1)
+      vars:
+        molecule_report_paths: "{{ molecule_report_files.files | map(attribute='path') | sort }}"
+        molecule_reports_by_run: "{{ query('ansible.builtin.file', *molecule_report_paths) | map('from_json') | list }}"
+      ansible.builtin.assert:
+        that:
+          - molecule_reports_by_run[0].levels == [1, 2]
+          - molecule_reports_by_run[1].levels == [1]
+          - molecule_reports_by_run[1].records | map(attribute='level') | unique | list == [1]

@@ -89,7 +89,9 @@ def _filters(records):
 def _benchmarks(records):
     """Distinct benchmarks in record order (Tomcat hosts may mix versions)."""
     seen = dict.fromkeys(
-        (rec["benchmark_title"], rec["benchmark_version"]) for rec in records
+        (rec["benchmark_title"], rec["benchmark_version"])
+        for rec in records
+        if rec["benchmark_title"] is not None
     )
     return ", ".join(f"{_text(title)} {_text(version)}" for title, version in seen)
 

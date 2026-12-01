@@ -78,3 +78,41 @@ An unbalanced section is `ERROR`.
 Known limitation: conditional containers (`<IfModule>`, `<IfDefine>`,
 `<IfVersion>`, `<IfFile>`, `<IfDirective>`, `<IfSection>`) are read as if
 their condition holds; the bundle has no loaded-module or define list.
+
+## Tomcat, schema version 1
+
+```json
+{
+  "schema_version": 1,
+  "host": {"name": "app1", "os_family": "Debian", "os_version": "12.11"},
+  "instances": [
+    {
+      "name": "tomcat10.service",
+      "unit": "tomcat10.service",
+      "path": "/var/lib/tomcat10/conf/server.xml",
+      "catalina_base": "/var/lib/tomcat10",
+      "catalina_home": "/usr/share/tomcat10",
+      "running": true,
+      "product_version": "10.1.60",
+      "files": {
+        "/var/lib/tomcat10/conf/server.xml": {"content": "<?xml version=\"1.0\"?>\n<Server ..."}
+      }
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `unit` | systemd unit name. |
+| `catalina_base`, `catalina_home` | `-Dcatalina.base` / `-Dcatalina.home` of the unit's running JVM (`/proc/<MainPID>/cmdline`), else `CATALINA_BASE` / `CATALINA_HOME` from the unit's `Environment`. Either one defaults to the other. |
+| `path` | `<catalina_base>/conf/server.xml`, or `null` when no base was found. |
+| `running` | Unit `ActiveState` is `active`. |
+| `product_version` | `Implementation-Version` of `<catalina_home>/lib/catalina.jar`'s manifest, else its `ServerInfo.properties` `server.info` (CIS 2.1–2.3 remediation rewrites the latter); read on the control node, `null` when unreadable. Only the version enters the bundle, not the jar. |
+| `files.<path>` | `server.xml`: UTF-8 `content`, or `error`. |
+
+`product_version` selects the benchmark: 9 → Tomcat 9 v1.2.0, 10.1 → Tomcat
+10.1 v1.0.0, 11 → 10.1 with `benchmark_mismatch: true`; 7 / 8.x / 10.0 get
+one end-of-life `FAIL` record, an unknown version one `ERROR` record.
+Secret attribute values found in `server.xml` (`password`, `keystorePass`,
+`secret`, a non-default `shutdown`, ...) are masked as `***` in every record.

@@ -1,6 +1,4 @@
 ---
+# Tomcat has its own scenario: molecule/tomcat.
 - name: Audit HTTPD
   ansible.builtin.import_playbook: ../../playbooks/httpd.yml
-
-- name: Audit Tomcat
-  ansible.builtin.import_playbook: ../../playbooks/tomcat.yml

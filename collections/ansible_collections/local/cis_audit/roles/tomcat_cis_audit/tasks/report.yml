@@ -1,0 +1,80 @@
+---
+# Evaluation, redaction and writing happen on the control node. Only the
+# redacted host report is written; the raw bundle stays in memory unless
+# dumped for tests.
+- name: Assemble evidence bundle
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_bundle:
+      schema_version: 1
+      host:
+        name: "{{ inventory_hostname }}"
+        os_family: "{{ ansible_facts['os_family'] }}"
+        os_version: "{{ ansible_facts['distribution_version'] }}"
+      instances: "{{ tomcat_cis_audit_instances }}"
+  no_log: true  # raw config must not reach logs
+
+# Policy: profile and toggle variables, keyed without the role prefix.
+- name: Evaluate evidence bundle
+  vars:
+    tomcat_cis_audit_policy_names: "{{ query('ansible.builtin.varnames', '^tomcat_cis_audit_(levels|section\\d+|rule_\\w+)$') }}"
+    tomcat_cis_audit_policy: >-
+      {{ dict(tomcat_cis_audit_policy_names | map('regex_replace', '^tomcat_cis_audit_', '')
+              | zip(query('ansible.builtin.vars', *tomcat_cis_audit_policy_names))) }}
+  ansible.builtin.set_fact:
+    # Waiver files are read on the control node and parsed in this one
+    # expression: an intermediate var would be rendered to a string, and
+    # YAML dates (datetime.date) don't survive the round trip.
+    tomcat_cis_audit_report: >-
+      {{ tomcat_cis_audit_bundle | local.cis_audit.tomcat_report(
+           tomcat_cis_audit_policy,
+           query('ansible.builtin.file', *tomcat_cis_audit_waiver_files) | map('from_yaml') | list,
+           tomcat_cis_audit_run) }}
+
+- name: Write host report and optional bundle dump
+  delegate_to: localhost
+  become: false
+  check_mode: false  # control-node output, not a target change
+  block:
+    - name: Create report directory
+      ansible.builtin.file:
+        path: "{{ tomcat_cis_audit_report_dir }}/{{ tomcat_cis_audit_run.run_id }}/tomcat"
+        state: directory
+        mode: "0755"
+
+    - name: Write host report
+      ansible.builtin.copy:
+        content: "{{ tomcat_cis_audit_report | to_nice_json }}\n"
+        dest: "{{ tomcat_cis_audit_report_dir }}/{{ tomcat_cis_audit_run.run_id }}/tomcat/{{ inventory_hostname }}.json"
+        mode: "0644"
+
+    - name: Write host HTML report
+      ansible.builtin.copy:
+        content: "{{ tomcat_cis_audit_report | local.cis_audit.report_html }}"
+        dest: "{{ tomcat_cis_audit_report_dir }}/{{ tomcat_cis_audit_run.run_id }}/tomcat/{{ inventory_hostname }}.html"
+        mode: "0644"
+
+    # Hosts that failed collection have no report and are not listed.
+    - name: Write run index
+      run_once: true
+      ansible.builtin.copy:
+        content: >-
+          {{ ansible_play_hosts
+             | map('extract', hostvars, 'tomcat_cis_audit_report')
+             | local.cis_audit.report_index_html }}
+        dest: "{{ tomcat_cis_audit_report_dir }}/{{ tomcat_cis_audit_run.run_id }}/tomcat/index.html"
+        mode: "0644"
+
+    # Named, inside and out, by the dump name (fixtures: bare platform).
+    - name: Dump evidence bundle (test-only)
+      when: tomcat_cis_audit_bundle_dump_dir | length > 0
+      ansible.builtin.copy:
+        content: "{{ tomcat_cis_audit_bundle | combine({'host': {'name': tomcat_cis_audit_bundle_dump_name}}, recursive=true) | to_nice_json }}\n"
+        dest: "{{ tomcat_cis_audit_bundle_dump_dir }}/{{ tomcat_cis_audit_bundle_dump_name }}.json"
+        mode: "0644"
+      no_log: true
+
+- name: Print summary
+  ansible.builtin.debug:
+    msg: >-
+      {%- set s = tomcat_cis_audit_report.summary.status -%}
+      PASS={{ s.PASS }} FAIL={{ s.FAIL }} MANUAL={{ s.MANUAL }} WAIVED={{ s.WAIVED }}

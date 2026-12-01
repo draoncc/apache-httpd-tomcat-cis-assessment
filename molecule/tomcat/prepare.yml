@@ -1,0 +1,30 @@
+---
+- name: Prepare
+  hosts: all
+  tasks:
+    - name: Install distro tomcat10
+      ansible.builtin.apt:
+        name: tomcat10
+        state: present
+        update_cache: true
+
+    - name: Start tomcat10
+      ansible.builtin.systemd_service:
+        name: tomcat10
+        state: started
+
+    # Startup writes logs and unpacks webapps; snapshot once it is done.
+    - name: Wait for the HTTP connector
+      ansible.builtin.wait_for:
+        port: 8080
+        timeout: 120
+
+    - name: Take pre-audit snapshot
+      ansible.builtin.include_tasks: tasks/snapshot.yml
+
+    - name: Store pre-audit snapshot on the control node
+      ansible.builtin.copy:
+        content: "{{ molecule_snapshot.stdout }}"
+        dest: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/snapshot-{{ inventory_hostname }}.json"
+        mode: "0600"
+      delegate_to: localhost

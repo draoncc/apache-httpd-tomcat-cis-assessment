@@ -10,14 +10,16 @@ import os
 import stat
 import subprocess
 
-# Kernel/runtime filesystems, this script's own temp dir, and the journal,
-# which logs every command run on the host.
+# Kernel/runtime filesystems, this script's own temp dir, the journal,
+# which logs every command run on the host, and the running JVM's live
+# performance counters (Debian tomcat10 runs as user tomcat).
 EXCLUDE = {
     "/proc",
     "/sys",
     "/dev",
     "/run",
     "/var/log/journal",
+    "/tmp/hsperfdata_tomcat",
     os.path.dirname(os.path.abspath(__file__)),
 }
 

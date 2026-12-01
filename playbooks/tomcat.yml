@@ -5,3 +5,5 @@
   gather_facts: true
   roles:
     - role: local.cis_audit.tomcat_cis_audit
+      # --tags l1 / l2 selects the CIS profile; see the role defaults.
+      tags: [l1, l2]
