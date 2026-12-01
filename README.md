@@ -77,6 +77,8 @@ With direnv, `direnv allow` loads the dev shell automatically (`.envrc`).
 `make molecule` suffixes container names per checkout, so worktrees can run it in parallel.
 
 Individual gates: `make lint`, `make ruff`, `make test`, `make molecule`.
+`nix develop` points git at `.githooks/`: pre-push runs `make lint ruff test`
+and keeps `main` fast-forward only. Without Nix: `git config core.hooksPath .githooks`.
 `make deps` installs test-only collections (`collections/requirements.yml`) into `.ansible/`.
 
 Without Nix: venv on the Python in `.python-version`, `pip install -r requirements.txt`, then `make check`.

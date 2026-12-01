@@ -67,6 +67,10 @@
               pkgs.util-linux # flock serialises make molecule
               pkgs.poppler-utils # pdftotext for make benchmark-index
             ];
+            # Tracked git hooks (.githooks/pre-push), shared by all worktrees.
+            shellHook = ''
+              git config core.hooksPath .githooks 2>/dev/null || true
+            '';
           };
         }
       );
