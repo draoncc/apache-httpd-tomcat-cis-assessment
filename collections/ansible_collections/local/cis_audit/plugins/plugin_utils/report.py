@@ -56,8 +56,11 @@ class Benchmark:
     version: str
 
 
-def record(run, playbook, benchmark, host, instance, control, outcome):
-    """One result record; `instance` and `control` may be None (NA host)."""
+def record(run, playbook, benchmark, host, instance, control, outcome, mismatch=False):
+    """One result record; `instance` and `control` may be None (NA host).
+
+    `mismatch` marks an instance audited against another version's benchmark.
+    """
     instance = instance or {}
     return {
         "run_id": run["run_id"],
@@ -72,7 +75,7 @@ def record(run, playbook, benchmark, host, instance, control, outcome):
         "instance_path": instance.get("path"),
         "running": instance.get("running"),
         "product_version": instance.get("product_version"),
-        "benchmark_mismatch": False,
+        "benchmark_mismatch": mismatch,
         "control_id": control.id if control else None,
         "title": control.title if control else None,
         "level": control.level if control else None,
@@ -82,6 +85,38 @@ def record(run, playbook, benchmark, host, instance, control, outcome):
         "waiver": None,
         "message": outcome.message,
     }
+
+
+def instance_records(
+    run,
+    playbook,
+    benchmark,
+    host,
+    evidence,
+    instance,
+    controls,
+    waivers,
+    mismatch=False,
+):
+    """Records of `controls` run on one instance, waivers applied.
+
+    `instance` is what the controls' checks receive; see `record` for
+    `mismatch`.
+    """
+    records = []
+    for control in controls:
+        waiver = waivers.find(control.id, evidence["name"])
+        if waiver and not waiver.run:
+            outcome = Outcome("WAIVED", None, "Waived; check not run")
+        else:
+            outcome = control.run(instance)
+        rec = record(
+            run, playbook, benchmark, host, evidence, control, outcome, mismatch
+        )
+        if waiver:
+            rec |= {"status": "WAIVED", "waiver": waiver.record_field()}
+        records.append(rec)
+    return records
 
 
 def host_report(run, playbook, host, levels, records):
