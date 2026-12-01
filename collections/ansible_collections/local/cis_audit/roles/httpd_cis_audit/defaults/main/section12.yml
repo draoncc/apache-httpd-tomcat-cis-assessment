@@ -1,0 +1,5 @@
+---
+# CIS section 12: Enable AppArmor to Restrict Apache Processes.
+httpd_cis_audit_rule_12_1: true
+httpd_cis_audit_rule_12_2: true
+httpd_cis_audit_rule_12_3: true

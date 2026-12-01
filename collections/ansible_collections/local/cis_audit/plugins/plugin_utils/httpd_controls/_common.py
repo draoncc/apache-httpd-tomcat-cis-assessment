@@ -1,0 +1,134 @@
+"""Helpers shared by several sections' controls."""
+
+from ..report import EvidenceError, Outcome
+
+ACCESS = ("Require", "Allow", "Deny", "Order")
+
+
+def where(directive):
+    return {"directive": directive.text, "file": directive.file, "line": directive.line}
+
+
+def named(directives, name):
+    return [d for d in directives if d.is_(name)]
+
+
+def lowered_args(directive):
+    return tuple(a.lower() for a in directive.args)
+
+
+def root_directories(instance):
+    """Server-level `<Directory />` sections; elsewhere they don't apply."""
+    return [s for s in instance.sections("Directory", "/") if not s.scope]
+
+
+def root_directives(instance, names):
+    """Directives named `names` anywhere within the root directory, and evidence."""
+    found = [
+        d
+        for section in root_directories(instance)
+        for d in instance.inside(section, direct=False)
+        if any(d.is_(n) for n in names)
+    ]
+    evidence = {"Directory /": [where(d) for d in found]}
+    if not root_directories(instance):
+        evidence = {"Directory /": None}
+    return found, evidence
+
+
+def no_root_directory(evidence):
+    return Outcome("FAIL", evidence, "No server-level <Directory /> section")
+
+
+def root_single(name, allowed, also=()):
+    """Check: `<Directory />` has exactly one `name`, with a value in `allowed`,
+    and none of the directives named in `also`."""
+
+    def check(instance):
+        found, evidence = root_directives(instance, (name, *also))
+        if not root_directories(instance):
+            return no_root_directory(evidence)
+        values = [lowered_args(d) for d in found if len(d.scope) == 1 and d.is_(name)]
+        if len(values) == 1 and len(found) == 1 and values[0] in allowed:
+            return Outcome("PASS", evidence, f"<Directory /> has {found[0].text}")
+        expected = " or ".join(f"'{name} {' '.join(v)}'" for v in allowed)
+        return Outcome("FAIL", evidence, f"<Directory /> needs only {expected}")
+
+    return check
+
+
+def manual(message, collect):
+    """Check for a non-automatable control: evidence to review, status MANUAL."""
+
+    def check(instance):
+        return Outcome("MANUAL", collect(instance), message)
+
+    return check
+
+
+def sections_with_access(instance, names, keep=lambda section: True):
+    return {
+        "sections": [
+            {
+                "section": f"<{' '.join((s.name, *s.args))}>",
+                "file": s.file,
+                "line": s.line,
+                "access": [
+                    where(d)
+                    for d in instance.inside(s)
+                    if any(d.is_(n) for n in ACCESS)
+                ],
+            }
+            for s in instance.config.sections
+            if any(s.is_(n) for n in names) and keep(s)
+        ]
+    }
+
+
+def occurrences(directives):
+    return [{"value": d.value, "file": d.file, "line": d.line} for d in directives]
+
+
+def integer(directive, value=None):
+    value = directive.value if value is None else value
+    try:
+        return int(value)
+    except ValueError:
+        raise EvidenceError(
+            f"{directive.name} {value!r} at {directive.file}:{directive.line}"
+            " is not a number"
+        ) from None
+
+
+def bounded(instance, name, default, low, high, parse=integer, required=False):
+    """Every occurrence of `name` (default when absent) within low..high.
+
+    `required`: the CIS audit wants the directive set explicitly, so an
+    absent one fails whatever its default.
+
+    `high` None is unbounded. Scopes are flattened, so one non-compliant
+    occurrence anywhere (e.g. in a vhost) fails.
+    """
+
+    def ok(value):
+        return low <= value and (high is None or value <= high)
+
+    found = instance.all_directives(name)
+    bad = [d for d in found if not ok(parse(d))]
+    expected = f"{low} to {high}" if high is not None else f"{low} or more"
+    evidence = {name: occurrences(bad or found), "default": default}
+    evidence |= {"max": high} if high is not None else {"min": low}
+    if bad:
+        first = bad[0]
+        return Outcome(
+            "FAIL",
+            evidence,
+            f"{name} {first.value} at {first.file}:{first.line}, expected {expected}",
+        )
+    if not found:
+        if ok(default) and not required:
+            return Outcome("PASS", evidence, f"{name} not set; default {default}")
+        return Outcome(
+            "FAIL", evidence, f"{name} not set; default {default}, expected {expected}"
+        )
+    return Outcome("PASS", evidence, f"{name} within {expected}")

@@ -1,0 +1,19 @@
+---
+# CIS section 9: Denial of Service Mitigations.
+httpd_cis_audit_rule_9_1: true
+httpd_cis_audit_rule_9_2: true
+httpd_cis_audit_rule_9_3: true
+httpd_cis_audit_rule_9_4: true
+httpd_cis_audit_rule_9_5: true
+httpd_cis_audit_rule_9_6: true
+
+# Policy thresholds, CIS values by default; override per group or host.
+# 9.1 Timeout, seconds (1 to max).
+httpd_cis_audit_timeout_max: 10
+# 9.3 MaxKeepAliveRequests (min or more; 0 means unlimited).
+httpd_cis_audit_max_keepalive_requests_min: 100
+# 9.4 KeepAliveTimeout, seconds.
+httpd_cis_audit_keepalive_timeout_max: 15
+# 9.5 / 9.6 RequestReadTimeout header / body, seconds (manual review aid).
+httpd_cis_audit_request_header_timeout_max: 40
+httpd_cis_audit_request_body_timeout_max: 20
