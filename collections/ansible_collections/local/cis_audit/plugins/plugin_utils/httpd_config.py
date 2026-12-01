@@ -85,6 +85,53 @@ def command(commands, key, ok_rcs=(0,)):
     return result
 
 
+@dataclass(frozen=True)
+class RunConfig:
+    """Run settings as httpd resolved them (`httpd -t -D DUMP_RUN_CFG`)."""
+
+    server_root: str
+    document_root: str | None
+    pid_file: str | None
+    scoreboard_file: str | None
+    user: tuple[str, int] | None  # (name, id)
+    group: tuple[str, int] | None
+    mutexes: tuple[tuple[str, str, str], ...]  # (name, dir, mechanism)
+
+
+_RUN_PATH = re.compile(
+    r'^(?P<key>ServerRoot|Main DocumentRoot|PidFile|ScoreBoardFile): "(?P<path>[^"]*)"'
+)
+_RUN_ID = re.compile(r'^(?P<key>User|Group): name="(?P<name>[^"]*)" id=(?P<id>-?\d+)')
+_RUN_MUTEX = re.compile(
+    r'^Mutex (?P<name>\S+): dir="(?P<dir>[^"]*)" mechanism=(?P<mechanism>\S+)'
+)
+
+
+def run_config(commands):
+    """Parse `httpd -t -D DUMP_RUN_CFG` output (command `run_cfg`)."""
+    result = command(commands, "run_cfg")
+    paths, ids, mutexes = {}, {}, []
+    for text in result["stdout"].splitlines():
+        if match := _RUN_PATH.match(text):
+            paths[match["key"]] = match["path"].rstrip("/") or "/"
+        elif match := _RUN_ID.match(text):
+            ids[match["key"]] = (match["name"], int(match["id"]))
+        elif match := _RUN_MUTEX.match(text):
+            dir_ = match["dir"].rstrip("/") or "/"
+            mutexes.append((match["name"], dir_, match["mechanism"]))
+    if "ServerRoot" not in paths:
+        raise EvidenceError("httpd -t -D DUMP_RUN_CFG listed no ServerRoot")
+    return RunConfig(
+        server_root=paths["ServerRoot"],
+        document_root=paths.get("Main DocumentRoot"),
+        pid_file=paths.get("PidFile"),
+        scoreboard_file=paths.get("ScoreBoardFile"),
+        user=ids.get("User"),
+        group=ids.get("Group"),
+        mutexes=tuple(mutexes),
+    )
+
+
 def enabled_services(output):
     """Unit names in `systemctl list-unit-files --plain --no-legend` output."""
     return [line.split()[0] for line in output.splitlines() if line.strip()]

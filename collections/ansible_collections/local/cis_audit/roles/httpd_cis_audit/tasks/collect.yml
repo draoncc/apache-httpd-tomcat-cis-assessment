@@ -1,7 +1,7 @@
 ---
 - name: Show unit {{ httpd_cis_audit_unit }}
   ansible.builtin.command:
-    argv: [systemctl, show, "{{ httpd_cis_audit_unit }}", "--property=ActiveState,ExecStart"]
+    argv: [systemctl, show, "{{ httpd_cis_audit_unit }}", "--property=ActiveState,ExecStart,MainPID"]
   register: httpd_cis_audit_show
   changed_when: false
   check_mode: false
@@ -55,11 +55,117 @@
   failed_when: false
   no_log: true
 
+# Run settings as httpd resolves them: User, Group, ServerRoot, PidFile, Mutex.
+- name: Read run settings of {{ httpd_cis_audit_unit }}
+  ansible.builtin.command:
+    argv: ["{{ httpd_cis_audit_binary }}", -t, -D, DUMP_RUN_CFG]
+  register: httpd_cis_audit_run_cfg
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Assemble config evidence of {{ httpd_cis_audit_unit }}
+  ansible.builtin.set_fact:
+    httpd_cis_audit_instance: >-
+      {{ httpd_cis_audit_unit | local.cis_audit.httpd_instance_evidence(
+           httpd_cis_audit_show, httpd_cis_audit_binary, httpd_cis_audit_version,
+           httpd_cis_audit_dump, httpd_cis_audit_modules, httpd_cis_audit_package,
+           httpd_cis_audit_run_cfg, httpd_cis_audit_slurped) }}
+  no_log: true  # raw config must not reach logs
+
+# Section 3: service account and file metadata. Underivable targets are
+# skipped; their controls report ERROR.
+- name: Derive permission audit targets of {{ httpd_cis_audit_unit }}
+  ansible.builtin.set_fact:
+    httpd_cis_audit_targets: >-
+      {{ httpd_cis_audit_instance | local.cis_audit.httpd_audit_targets(
+           httpd_cis_audit_service_user, httpd_cis_audit_service_group) }}
+    httpd_cis_audit_main_pid: "{{ httpd_cis_audit_show.stdout | regex_search('MainPID=(\\d+)', '\\1') | first }}"
+
+# getent shadow finds nothing without root; the evaluator reports ERROR.
+- name: Look up service account of {{ httpd_cis_audit_unit }}
+  ansible.builtin.command:
+    argv: [getent, "{{ item.db }}", "{{ httpd_cis_audit_targets[item.key] }}"]
+  loop:
+    - {db: passwd, key: user_key}
+    - {db: group, key: group_key}
+    - {db: shadow, key: user_key}
+  when: httpd_cis_audit_targets[item.key] is not none
+  register: httpd_cis_audit_getent
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true  # shadow entry; the hash is masked before it is kept
+
+- name: List worker processes of {{ httpd_cis_audit_unit }}
+  ansible.builtin.command:
+    argv: [ps, -o, uid=, --ppid, "{{ httpd_cis_audit_main_pid }}"]
+  when: httpd_cis_audit_main_pid != '0'
+  register: httpd_cis_audit_workers
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Listing formats are parsed by plugin_utils/posix.py `listing`.
+- name: Read file metadata for {{ httpd_cis_audit_unit }}
+  vars:
+    httpd_cis_audit_listing: '%u\t%g\t%m\t%y\t%p\n'
+    httpd_cis_audit_stat: '%u\t%g\t%m\t%y\t%F\t%p\n'
+  when: httpd_cis_audit_targets.server_root is not none
+  block:
+    - name: List entries under ServerRoot not owned by root:root
+      ansible.builtin.command:
+        argv:
+          - find
+          - "{{ httpd_cis_audit_targets.server_root }}"
+          - (
+          - "!"
+          - -user
+          - root
+          - -o
+          - "!"
+          - -group
+          - root
+          - )
+          - -printf
+          - "{{ httpd_cis_audit_listing }}"
+      register: httpd_cis_audit_owners
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: List group- or other-writable entries, symlinks followed
+      ansible.builtin.command:
+        argv: >-
+          {{ ['find', '-L'] + httpd_cis_audit_targets.writable_roots
+             + ['!', '-type', 'l', '-perm', '/022', '-printf', httpd_cis_audit_listing] }}
+      register: httpd_cis_audit_writable
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Stat core dump, lock, pid and scoreboard directories
+      ansible.builtin.command:
+        argv: >-
+          {{ ['find', '-L'] + httpd_cis_audit_targets.runtime_directories
+             + ['-maxdepth', '0', '-printf', httpd_cis_audit_stat] }}
+      when: httpd_cis_audit_targets.runtime_directories | length > 0
+      register: httpd_cis_audit_dirs
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+- name: Read login.defs for {{ httpd_cis_audit_unit }}
+  ansible.builtin.slurp:
+    src: /etc/login.defs
+  register: httpd_cis_audit_login_defs
+  failed_when: false
+
 - name: Add to the evidence bundle {{ httpd_cis_audit_unit }}
   ansible.builtin.set_fact:
     httpd_cis_audit_instances: >-
-      {{ httpd_cis_audit_instances + [httpd_cis_audit_unit | local.cis_audit.httpd_instance_evidence(
-           httpd_cis_audit_show, httpd_cis_audit_binary, httpd_cis_audit_version,
-           httpd_cis_audit_dump, httpd_cis_audit_modules, httpd_cis_audit_package,
-           httpd_cis_audit_slurped)] }}
+      {{ httpd_cis_audit_instances + [httpd_cis_audit_instance | local.cis_audit.httpd_permission_evidence(
+           httpd_cis_audit_targets, httpd_cis_audit_getent, httpd_cis_audit_workers,
+           httpd_cis_audit_owners, httpd_cis_audit_writable, httpd_cis_audit_dirs,
+           httpd_cis_audit_login_defs)] }}
   no_log: true  # raw config must not reach logs

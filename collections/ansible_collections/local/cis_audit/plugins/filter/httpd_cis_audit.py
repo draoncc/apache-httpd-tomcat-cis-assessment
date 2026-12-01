@@ -8,6 +8,7 @@ import re
 from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.utils.unsafe_proxy import wrap_var
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
+    collection_targets,
     evaluate,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_controls import (
@@ -47,7 +48,7 @@ def _file(result):
 
 
 def httpd_instance_evidence(
-    unit, show, binary, version, dump, modules, package, slurped
+    unit, show, binary, version, dump, modules, package, run_cfg, slurped
 ):
     """One evidence bundle instance (schema v1) from registered task results.
 
@@ -72,8 +73,58 @@ def httpd_instance_evidence(
                 "dump_includes": _command(dump),
                 "modules": _command(modules),
                 "package": _command(package),
+                "run_cfg": _command(run_cfg),
             },
             "files": {r["item"]: _file(r) for r in slurped["results"]},
+        }
+    )
+
+
+def httpd_audit_targets(instance, service_user, service_group):
+    """Accounts and paths collection reads for section 3 (overrides win)."""
+    return wrap_var(collection_targets(instance, service_user, service_group))
+
+
+_SHADOW_PASSWORD = re.compile(r"^(?P<name>[^:]*):(?P<lock>[!*]*)(?P<hash>[^:]*)")
+
+
+def _masked_shadow(result):
+    # Keep lock markers (`!`, `*`), drop the hash before the bundle exists:
+    # CIS 3.3 needs no more. Not redaction.MASK: `*` is a lock marker.
+    def mask(match):
+        hidden = "REDACTED" if match["hash"] else ""
+        return f"{match['name']}:{match['lock']}{hidden}"
+
+    return result | {"stdout": _SHADOW_PASSWORD.sub(mask, result.get("stdout", ""))}
+
+
+def httpd_permission_evidence(
+    instance, targets, getent, workers, owners, writable, dirs, login_defs
+):
+    """Instance evidence plus section 3 command results.
+
+    Skipped commands are left out; their controls report ERROR.
+    """
+    commands = {}
+    for result in getent["results"]:
+        if result.get("skipped"):
+            continue
+        db = result["item"]["db"]
+        commands[db] = _command(_masked_shadow(result) if db == "shadow" else result)
+    for key, result in (
+        ("workers", workers),
+        ("owners", owners),
+        ("writable", writable),
+        ("dirs", dirs),
+    ):
+        if not result.get("skipped"):
+            commands[key] = _command(result)
+    return wrap_var(
+        instance
+        | {
+            "account": dict(targets["account"]),
+            "commands": dict(instance["commands"]) | commands,
+            "files": dict(instance["files"]) | {"/etc/login.defs": _file(login_defs)},
         }
     )
 
@@ -133,5 +184,7 @@ class FilterModule:
             "httpd_host_commands": httpd_host_commands,
             "httpd_instance_evidence": httpd_instance_evidence,
             "httpd_policy_var_names": httpd_policy_var_names,
+            "httpd_audit_targets": httpd_audit_targets,
+            "httpd_permission_evidence": httpd_permission_evidence,
             "httpd_report": httpd_report,
         }

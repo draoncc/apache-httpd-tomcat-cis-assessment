@@ -67,6 +67,15 @@ passes. Other controls judge a directive in every context it appears, so one
 non-compliant virtual host fails the control. Conditional containers
 (`<IfModule>` etc.) are read as if their condition holds.
 
+### Service account
+
+Section 3 (permissions and ownership) audits the account each instance runs
+as: the `User`/`Group` httpd resolves (`httpd -t -D DUMP_RUN_CFG`). Where
+httpd can't resolve them on its own (e.g. Debian's `${APACHE_RUN_USER}`), set
+`httpd_cis_audit_service_user` / `httpd_cis_audit_service_group`. Shadow
+entries and root-only paths need `become`; without it those controls report
+`ERROR` (insufficient privilege), never `FAIL`.
+
 Save collected bundles as fixtures:
 `CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule`.
 
