@@ -23,11 +23,12 @@ ruff:
 test:
 	pytest
 
-# One run at a time per machine: scenarios share container names, so
-# parallel runs (e.g. agents in worktrees) destroy each other's containers.
+# Per-checkout container names, so runs in parallel worktrees don't destroy
+# each other's containers. Set empty to get bare names (fixture dumps).
+export CIS_AUDIT_MOLECULE_SUFFIX ?= -$(shell printf %s '$(CURDIR)' | sha1sum | cut -c1-8)
+
 molecule: deps
-	mkdir -p $(HOME)/.cache
-	flock $(HOME)/.cache/cis-audit-molecule.lock molecule test --all
+	molecule test --all
 
 # Regenerate benchmarks/*.yml (id, title, section, level, automated per
 # control) from the CIS PDFs.
