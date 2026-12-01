@@ -21,3 +21,9 @@ checks just that they are reported. The VM suite covers them.
 
 Section 11 is NA on Debian/Suse hosts, section 12 on RedHat hosts
 (`MAC_SYSTEMS` in `plugin_utils/httpd_mac.py`).
+
+## Proven at seam 1 only
+
+Molecule audits as root, so section 3's `ERROR` (insufficient privilege)
+for an unreadable shadow entry or `find: Permission denied` is proven in
+`tests/unit/test_httpd_section3.py` only.

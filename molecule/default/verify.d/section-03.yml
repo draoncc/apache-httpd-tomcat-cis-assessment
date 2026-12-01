@@ -1,0 +1,25 @@
+---
+# Rocky's distro httpd: apache:apache system account, root:root /etc/httpd.
+# Section 3 is Level 1, so both reports carry it (the check run is --check).
+- name: Assert section 3 on the distro httpd
+  vars:
+    records: "{{ molecule_report.records | selectattr('control_id', 'match', '3\\.') | list }}"
+    statuses: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
+    account: "{{ records | selectattr('control_id', 'eq', '3.1') | map(attribute='evidence') | first }}"
+  ansible.builtin.assert:
+    that:
+      - statuses['3.1'] == 'PASS'
+      - statuses['3.2'] == 'PASS'
+      - statuses['3.3'] == 'PASS'
+      - statuses['3.4'] == 'PASS'
+      - statuses['3.5'] == 'PASS'
+      - records | rejectattr('automated') | map(attribute='status') | unique | list == ['MANUAL']
+      - account.account.user == 'apache'
+      - account.account.group == 'apache'
+      # Workers may not have forked yet right after prepare starts httpd.
+      - account.worker_uids | difference([48]) == []
+    fail_msg: "{{ statuses | to_json }} {{ account | to_json }}"
+  loop: "{{ [molecule_converge_report, molecule_check_report] }}"
+  loop_control:
+    loop_var: molecule_report
+    label: "{{ molecule_report.run_id }}"

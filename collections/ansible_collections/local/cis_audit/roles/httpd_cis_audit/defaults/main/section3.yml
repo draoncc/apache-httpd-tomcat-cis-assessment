@@ -1,0 +1,18 @@
+---
+# CIS section 3: Principles, Permissions, and Ownership.
+httpd_cis_audit_rule_3_1: true
+httpd_cis_audit_rule_3_2: true
+httpd_cis_audit_rule_3_3: true
+httpd_cis_audit_rule_3_4: true
+httpd_cis_audit_rule_3_5: true
+httpd_cis_audit_rule_3_6: true
+httpd_cis_audit_rule_3_7: true
+httpd_cis_audit_rule_3_8: true
+httpd_cis_audit_rule_3_9: true
+httpd_cis_audit_rule_3_10: true
+httpd_cis_audit_rule_3_11: true
+httpd_cis_audit_rule_3_12: true
+httpd_cis_audit_rule_3_13: true
+
+# The service account audited is set in common.yml
+# (httpd_cis_audit_service_user / _group): collection reads it.
