@@ -5,7 +5,9 @@ dependency:
 driver:
   name: podman
 platforms:
-  - name: rocky9
+  # Suffix set by make (per checkout); hostname stays bare.
+  - name: rocky9${CIS_AUDIT_MOLECULE_SUFFIX}
+    hostname: rocky9
     image: docker.io/geerlingguy/docker-rockylinux9-ansible@sha256:70123df1f8de8ed3c6801b8f3ed1c4935dfd55ffde380ee68dafd4a1d441f874
     command: /usr/sbin/init
     systemd: always
@@ -20,7 +22,7 @@ provisioner:
         ansible_become: false
         httpd_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports"
         # Set to save collected bundles as pytest fixtures, e.g.
-        # CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule
+        # CIS_AUDIT_MOLECULE_SUFFIX= CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule
         httpd_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
 verifier:
   name: ansible

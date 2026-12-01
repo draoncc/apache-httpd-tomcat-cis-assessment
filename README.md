@@ -73,7 +73,7 @@ make check       # ansible-lint, ruff, pytest, Molecule container scenarios
 ```
 
 With direnv, `direnv allow` loads the dev shell automatically (`.envrc`).
-`make molecule` takes a machine-wide lock: scenarios share container names.
+`make molecule` suffixes container names per checkout, so worktrees can run it in parallel.
 
 Individual gates: `make lint`, `make ruff`, `make test`, `make molecule`.
 `make deps` installs test-only collections (`collections/requirements.yml`) into `.ansible/`.
