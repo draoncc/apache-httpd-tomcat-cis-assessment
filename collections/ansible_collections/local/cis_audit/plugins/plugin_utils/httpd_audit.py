@@ -11,6 +11,7 @@ from .report import (
     EvidenceError,
     Outcome,
     host_report,
+    instance_records,
     record,
     select_controls,
 )
@@ -101,17 +102,16 @@ def evaluate(bundle, policy, waivers, run):
     merged = Waivers(waivers, run_date)
     records = []
     for evidence in bundle["instances"]:
-        instance = Instance(evidence, policy=policy, host=host)
-        for control in controls:
-            waiver = merged.find(control.id, evidence["name"])
-            if waiver and not waiver.run:
-                outcome = Outcome("WAIVED", None, "Waived; check not run")
-            else:
-                outcome = control.run(instance)
-            rec = record(run, PLAYBOOK, BENCHMARK, host, evidence, control, outcome)
-            if waiver:
-                rec |= {"status": "WAIVED", "waiver": waiver.record_field()}
-            records.append(rec)
+        records += instance_records(
+            run,
+            PLAYBOOK,
+            BENCHMARK,
+            host,
+            evidence,
+            Instance(evidence, policy=policy, host=host),
+            controls,
+            merged,
+        )
     if not bundle["instances"]:
         outcome = Outcome("NA", None, "No HTTPD instance discovered")
         records.append(record(run, PLAYBOOK, BENCHMARK, host, None, None, outcome))
