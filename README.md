@@ -50,6 +50,16 @@ Waived records get status `WAIVED` and the waiver in their `waiver` field.
 
 Every record carries its CIS `level` and `automated` flag.
 
+### Policy thresholds
+
+Numeric limits (timeouts, request limits) are role variables with CIS
+values by default, e.g. `httpd_cis_audit_timeout_max: 10`; override per
+group or host. All are listed in the role's `defaults/main.yml`.
+
+Scopes are flattened: a directive is judged in every context it appears
+(server, virtual host, directory), so one non-compliant virtual host fails
+the control.
+
 Save collected bundles as fixtures:
 `CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule`.
 

@@ -17,6 +17,11 @@ class Directive:
     file: str
     line: int
 
+    @property
+    def value(self):
+        """Arguments as written, joined by single spaces."""
+        return " ".join(self.args)
+
 
 def directives(instance):
     """Directives in effective order, includes spliced in at their line."""

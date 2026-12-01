@@ -10,6 +10,9 @@ from ansible.utils.unsafe_proxy import wrap_var
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
+from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_controls import (
+    POLICY_DEFAULTS,
+)
 
 _DEFINE = re.compile(r'-D (?P<name>\w+)="(?P<value>[^"]*)"')
 _VERSION = re.compile(r"Server version: Apache/(?P<version>\S+)")
@@ -58,17 +61,25 @@ def httpd_instance_evidence(unit, show, binary, version, dump, slurped):
     )
 
 
-def _coerce_toggles(policy):
+_TOGGLE = re.compile(r"section\d+|rule_\w+")
+
+
+def _coerce(key, value):
+    if key in POLICY_DEFAULTS:
+        return int(value)
+    if _TOGGLE.fullmatch(key):
+        return boolean(value, strict=True)
+    return value  # levels, and vars the evaluator ignores
+
+
+def _coerce_policy(policy):
     # Extra vars arrive as strings: `-e httpd_cis_audit_section8=false`.
-    return {
-        key: value if key == "levels" else boolean(value, strict=True)
-        for key, value in policy.items()
-    }
+    return {key: _coerce(key, value) for key, value in policy.items()}
 
 
 def httpd_report(bundle, policy, waivers, run):
     """Host report for an evidence bundle; see plugin_utils/httpd_audit.py."""
-    return wrap_var(evaluate(bundle, _coerce_toggles(policy), waivers, run))
+    return wrap_var(evaluate(bundle, _coerce_policy(policy), waivers, run))
 
 
 class FilterModule:
