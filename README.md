@@ -57,9 +57,13 @@ Numeric limits (timeouts, request limits) are role variables with CIS
 values by default, e.g. `httpd_cis_audit_timeout_max: 10`; override per
 group or host. All are listed in the role's `defaults/main.yml`.
 
-Scopes are flattened: a directive is judged in every context it appears
-(server, virtual host, directory), so one non-compliant virtual host fails
-the control.
+Config is scope-aware: each directive knows its enclosing sections
+(`<Directory>`, `<VirtualHost>`, `<Location>`, ...), includes included. A
+control whose CIS audit names a context (e.g. `<Directory />`, the server
+level) counts only directives there, so a directive in the wrong scope never
+passes. Other controls judge a directive in every context it appears, so one
+non-compliant virtual host fails the control. Conditional containers
+(`<IfModule>` etc.) are read as if their condition holds.
 
 Save collected bundles as fixtures:
 `CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule`.

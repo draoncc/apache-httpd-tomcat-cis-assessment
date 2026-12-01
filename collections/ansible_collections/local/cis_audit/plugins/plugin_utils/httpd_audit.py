@@ -54,8 +54,22 @@ class Instance:
         return httpd_config.loaded_modules(self.command("modules")["stdout"])
 
     @cached_property
+    def config(self):
+        return httpd_config.config(self.evidence)
+
+    @property
     def directives(self):
-        return httpd_config.directives(self.evidence)
+        return self.config.directives
+
+    def sections(self, name, *args):
+        """Sections named `name` (and with `args`, when given), in order."""
+        return [s for s in self.config.sections if s.is_(name, *args)]
+
+    def inside(self, section, direct=True):
+        """Directives within `section`: only its own, or nested ones too."""
+        if direct:
+            return [d for d in self.directives if d.scope[-1:] == (section,)]
+        return [d for d in self.directives if section in d.scope]
 
     def all_directives(self, name):
         """Every occurrence of a directive, in effective order."""

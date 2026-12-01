@@ -575,7 +575,7 @@ def test_server_signature_off_passes(config):
         "ServerSignature On\n",
         "ServerSignature EMail\n",
         # Scopes are flattened: a vhost turning it on fails.
-        "ServerSignature Off\n<VirtualHost *:80>\nServerSignature On\n",
+        "ServerSignature Off\n<VirtualHost *:80>\nServerSignature On\n</VirtualHost>\n",
     ],
 )
 def test_server_signature_enabled_fails(config):
@@ -629,7 +629,7 @@ def test_timeout_within_limit_passes(config):
         "",  # default 60
         "Timeout 11\n",
         "Timeout 0\n",
-        "Timeout 10\n<VirtualHost *:80>\nTimeout 300\n",
+        "Timeout 10\n<VirtualHost *:80>\nTimeout 300\n</VirtualHost>\n",
     ],
 )
 def test_timeout_over_limit_fails(config):
@@ -665,7 +665,11 @@ def test_keepalive_enabled_passes(config):
 
 
 @pytest.mark.parametrize(
-    "config", ["KeepAlive Off\n", "KeepAlive On\n<VirtualHost *:80>\nKeepAlive Off\n"]
+    "config",
+    [
+        "KeepAlive Off\n",
+        "KeepAlive On\n<VirtualHost *:80>\nKeepAlive Off\n</VirtualHost>\n",
+    ],
 )
 def test_keepalive_disabled_fails(config):
     record = _record(evaluate(_bundle(config), {}, [], RUN), "9.2")
@@ -785,7 +789,7 @@ def test_request_limit_within_limit_passes(control_id, name, limit, offset):
 
 @pytest.mark.parametrize(("control_id", "name", "limit"), REQUEST_LIMITS)
 def test_request_limit_over_limit_fails(control_id, name, limit):
-    config = f"{name} {limit}\n<VirtualHost *:80>\n{name} {limit + 1}\n"
+    config = f"{name} {limit}\n<VirtualHost *:80>\n{name} {limit + 1}\n</VirtualHost>\n"
 
     record = _record(evaluate(_bundle(config), {}, [], RUN), control_id)
 
