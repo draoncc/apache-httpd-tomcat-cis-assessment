@@ -9,6 +9,13 @@
   section: 1
   level: 1
   automated: false
+  audit: |-
+    Leverage the package or services manager for your OS to list enabled services and
+    review with documented business needs of the server. On Red Hat systems, the
+    following will produce the list of current services enabled:
+
+     systemctl list-unit-files --state enabled
+  default: Depends on operating system platform
 - id: '1.3'
   title: Ensure Apache Is Installed From the Appropriate Binaries
   section: 1
@@ -19,416 +26,1664 @@
   section: 2
   level: 1
   automated: false
+  audit: |-
+    1. Use the httpd -M option as root to check which auth*modules are loaded.
+
+     # httpd -M | egrep 'auth._'
+
+        2. Also use the httpd -M option as root to check for any LDAP modules which
+           don't follow the same naming convention.
+
+     # httpd -M | egrep 'ldap'
+
+             The above commands should generate a Syntax OK message to stderr, in
+             addition to a list of modules installed to stdout. If the Syntax OK message is
+             missing, then there was most likely an error in parsing the configuration files.
+  default: |-
+    The following modules are loaded by a default source build:
+
+       •   authn_file_module (shared)
+       •   authn_core_module (shared)
+       •   authz_host_module (shared)
+       •   authz_groupfile_module (shared)
+       •   authz_user_module (shared)
+       •   authz_core_module (shared)
 - id: '2.2'
   title: Ensure the Log Config Module Is Enabled
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the log_config has been loaded:
+
+    Use the httpd -M option as root to check that the module is loaded.
+
+     # httpd -M | grep log_config
+
+    Note: If the module is correctly enabled, the output will include the module name and
+    whether it is loaded statically or as a shared module
+  default: The log_config module is loaded by default.
 - id: '2.3'
   title: Ensure the WebDAV Modules Are Disabled
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the WebDAV modules are enabled.
+    Run the httpd server with the -M option to list enabled modules:
+
+     # httpd -M | grep -i dav
+
+    Note: If the WebDAV modules are correctly disabled, there will be no output when
+    executing the above command.
+  default: The WebDAV modules are not enabled with a default source build.
 - id: '2.4'
   title: Ensure the Status Module Is Disabled
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the Status module is enabled.
+    Run the httpd server with the -M option to list enabled modules:
+
+     # httpd -M | egrep 'status_module'
+
+    Note: If the modules are correctly disabled, there will be no output when executing the
+    above command.
+  default: The mod_status module IS enabled with a default source build.
 - id: '2.5'
   title: Ensure the Autoindex Module Is Disabled
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the module is enabled.
+    Run the httpd server with the -M option to list enabled modules:
+
+     # httpd -M | grep autoindex_module
+
+    Note: If the module is correctly disabled, there will be no output when executing the
+    above command.
+  default: The mod_autoindex module IS enabled with a default source build.
 - id: '2.6'
   title: Ensure the Proxy Modules Are Disabled if not in use
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the modules are enabled.
+    Run the httpd server with the -M option to list enabled modules:
+
+     # httpd -M | grep proxy_
+
+    Note: If the modules are correctly disabled, there will be no output when executing the
+    above command.
+  default: |-
+    The mod_proxy module and other proxy modules are NOT enabled with a default
+    source build.
 - id: '2.7'
   title: Ensure the User Directories Module Is Disabled
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the modules are enabled.
+    Run the httpd server with the -M option to list enabled modules:
+
+     # httpd -M | grep userdir_
+
+    Note: If the modules are correctly disabled, there will be no output when executing the
+    above command.
+  default: The mod_userdir module is not enabled with a default source build.
 - id: '2.8'
   title: Ensure the Info Module Is Disabled
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the Info module is enabled.
+    Run the httpd server with the -M option to list enabled modules:
+
+     # httpd -M | egrep 'info_module'
+
+    Note: If the module is correctly disabled, there will be no output when executing the
+    above command.
+  default: The mod_info module is not enabled with a default source build.
 - id: '2.9'
   title: Ensure the Basic and Digest Authentication Modules are Disabled
   section: 2
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the HTTP Basic or HTTP Digest authentication
+    modules are enabled.
+    Run the httpd server with the -M option to list enabled modules:
+
+     # httpd -M | grep auth_basic_module
+     # httpd -M | grep auth_digest_module
+
+    Note: If the modules are correctly disabled, there will be no output when executing
+    either of the above commands.
+  default: |-
+    The mod_auth_basic and mod_auth_digest modules are not enabled with a
+    default source build.
 - id: '3.1'
   title: Ensure the Apache Web Server Runs As a Non-Root User
   section: 3
   level: 1
   automated: true
+  audit: |-
+    Ensure the apache account is unique and has been created with a UID less than the
+    minimum normal user account with the Apache group and configured in the
+    httpd.conf file.
+
+        1. Ensure the User and Group directives are present in the Apache configuration
+           and not commented out:
+
+     # grep -i '^User' $APACHE_PREFIX/conf/httpd.conf
+     User apache
+     # grep -i '^Group' $APACHE_PREFIX/conf/httpd.conf
+     Group apache
+
+        2. Ensure the Apache account UID is correct:
+
+     # grep '^UID_MIN' /etc/login.defs
+     # id apache
+
+             The UID must be less than the UID_MIN value in /etc/login.defs, and
+             group of apache similar to the following entries:
+
+     UID_MIN              1000
+     uid=48(apache) gid=48(apache) groups=48(apache)
+
+        3. While the web server is running, check the user id for the httpd processes. The
+           user name should match the configuration file.
+
+     # ps axu | grep httpd | grep -v '^root'
+  default: The default Apache user and group are configured as daemon.
 - id: '3.2'
   title: Ensure the Apache User Account Has an Invalid Shell
   section: 3
   level: 1
   automated: true
+  audit: |-
+    Check the apache login shell in the /etc/passwd file:
+
+     # grep apache /etc/passwd
+
+    The apache account shell must be /sbin/nologin or /dev/null similar to the
+    following:
+
+     /etc/passwd:apache:x:48:48:Apache:/var/www:/sbin/nologin
+  default: |-
+    The default Apache user account is daemon. The daemon account may have a valid
+    login shell or a shell of /sbin/nologin depending on the operating system distribution
+    version.
 - id: '3.3'
   title: Ensure the Apache User Account Is Locked
   section: 3
   level: 1
   automated: true
+  audit: |-
+    Ensure the apache account is locked using the following:
+
+     # passwd -S apache
+
+    The results will be similar to the following:
+
+     apache LK 2010-01-28 0 99999 7 -1 (Password locked.)
+
+     - or -
+
+     apache L 07/02/2012 -1 -1 -1 -1
+  default: The default user is daemon and the account is typically locked.
 - id: '3.4'
   title: Ensure Apache Directories and Files Are Owned By Root
   section: 3
   level: 1
   automated: true
+  audit: |-
+    Identify files in the Apache directory that are not owned by root:
+
+     # find $APACHE_PREFIX \! -user root -ls
+  default: |-
+    Default ownership and group is a mixture of the user:group that built the software and
+    root:root.
 - id: '3.5'
   title: Ensure the Group Is Set Correctly on Apache Directories and Files
   section: 3
   level: 1
   automated: true
+  audit: |-
+    Identify files in the Apache directories other than htdocs with a group other than root:
+
+     # find $APACHE_PREFIX -path $APACHE_PREFIX/htdocs -prune -o \! -group root -ls
+  default: |-
+    Default ownership and group is a mixture of the user:group that built the software and
+    root:root.
 - id: '3.6'
   title: Ensure Other Write Access on Apache Directories and Files Is Restricted
   section: 3
   level: 1
   automated: false
+  audit: |-
+    Identify files or directories in the Apache directory with other write access, excluding
+    symbolic links:
+
+     # find -L $APACHE_PREFIX \! -type l -perm /o=w -ls
 - id: '3.7'
   title: Ensure the Core Dump Directory Is Secured
   section: 3
   level: 1
   automated: false
+  audit: |-
+    Verify that either the CoreDumpDirectory directive is not enabled in any of the
+    Apache configuration files or that the configured directory meets the following
+    requirements:
+        1. CoreDumpDirectory is not within the Apache web document root
+           ($APACHE_PREFIX/htdocs)
+        2. Must be owned by root and have a group ownership of the Apache group (as
+           defined via the Group directive)
+        3. Must have no read-write-search access permission for other users. (e.g. o=rwx)
+  default: The default core dump directory is the ServerRoot directory.
 - id: '3.8'
   title: Ensure the Lock File Is Secured
   section: 3
   level: 1
   automated: false
+  audit: |-
+    Verify the configuration does NOT include a Mutex directive with the mechanism of
+    fcntl, flock or file.
+
+    If one of the file locking mechanisms is configured, then find the directory in which the
+    lock file would be created. The default value is the ServerRoot/logs directory.
+
+        1. Verify that the lock file directory is not a directory within the Apache
+           DocumentRoot
+        2. Verify that the ownership and group of the directory is root:root (or the user
+           under which Apache initially starts up if not root).
+        3. Verify the permissions on the directory are only writable by root (or the startup
+           user if not root),
+        4. Check that the lock file directory is on a locally mounted hard drive rather than an
+           NFS mounted file system
+  default: |-
+    The default mechanism for the Mutex directive is platform specific and may be
+    determined by running httpd -V. The default path is the ServerRoot/logs
+    directory.
 - id: '3.9'
   title: Ensure the Pid File Is Secured
   section: 3
   level: 1
   automated: false
+  audit: |-
+    1. Find the directory in which the PidFile would be created. The default value is
+           the ServerRoot/logs directory.
+        2. Verify that the process ID file directory is not a directory within the Apache
+           DocumentRoot
+        3. Verify that the ownership and group of the directory is root:root (or the user
+           under which Apache initially starts up if not root).
+        4. Verify the permissions on the directory are only writable by root (or the startup
+           user if not root).
+  default: The default process ID file is logs/httpd.pid.
 - id: '3.10'
   title: Ensure the ScoreBoard File Is Secured
   section: 3
   level: 1
   automated: false
+  audit: |-
+    1. Check to see if the ScoreBoardFile is specified in any of the Apache
+           configuration files. If it is not present, the configuration is compliant.
+        2. Find the directory in which the ScoreBoardFile would be created. The default
+           value is the ServerRoot/logs directory.
+        3. Verify that the scoreboard file directory is not a directory within the Apache
+           DocumentRoot
+        4. Verify that the ownership and group of the directory is root:root (or the user
+           under which Apache initially starts up if not root).
+        5. Change the permissions so that the directory is only writable by root (or the
+           startup user if not root).
+        6. Check that the scoreboard file directory is on a locally mounted hard drive rather
+           than an NFS mounted file system.
+  default: The default scoreboard file is logs/apache_status.
 - id: '3.11'
-  title: Ensure Group Write Access for the Apache Directories and Files Is Properly
-    Restricted
+  title: Ensure Group Write Access for the Apache Directories and Files Is Properly Restricted
   section: 3
   level: 1
   automated: false
+  audit: |-
+    Identify files or directories in the Apache directory with group write access, excluding
+    symbolic links:
+
+     # find -L $APACHE_PREFIX \! -type l -perm /g=w -ls
 - id: '3.12'
-  title: Ensure Group Write Access for the Document Root Directories and Files Is
-    Properly Restricted
+  title: Ensure Group Write Access for the Document Root Directories and Files Is Properly Restricted
   section: 3
   level: 1
   automated: false
+  audit: |-
+    Identify files or directories in the Apache Document Root directory with Apache group
+    write access.
+
+     ## Define $GRP to be the Apache group configured
+     # GRP=$(grep '^Group' $APACHE_PREFIX/conf/httpd.conf | cut -d' ' -f2)
+     find -L $DOCROOT -group $GRP -perm /g=w -ls
 - id: '3.13'
-  title: Ensure Access to Special Purpose Application Writable Directories is Properly
-    Restricted
+  title: Ensure Access to Special Purpose Application Writable Directories is Properly Restricted
   section: 3
   level: 1
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+       1. Single Purpose Directory - For each application writable directory review the
+          documented purpose for the directory to confirm the directory serves a single
+          purpose.
+       2. Outside the Configured Web DocumentRoot - For each writable directory and
+          it’s corresponding DocumentRoot perform the following. No output from the find
+          command indicates the directory is not within the DocumentRoot.
+
+     # Set the WR_DIR to the writable directory such as the example shown below
+     WR_DIR=/var/phptmp/sessions
+     # DOCROOT is the DocmentRoot directory for the web site or virtual host.
+     DOCROOT=$(grep -i '^DocumentRoot' $APACHE_PREFIX/conf/httpd.conf | cut -d' ' -f2 |
+         tr -d '\"')
+     # Get Inode number of the writable Directory
+     INUM=$(stat -c '%i' $WR_DIR)
+     # Verify the directory is not found (No output = Not found)
+     find -L $DOCROOT -inum $INUM
+
+       3. Owned by the root User or an Administrator Account - For each writable
+          directory, use the stat command to show the owner of each directory.
+
+     stat -c '%U' $WR_DIR/
+
+       4. Not writable by Other - For each writable directory, use the find command to
+          identify directories writable by Other. No output indicates the directory and any
+          sub-directories are not writable by Other.
+
+     find $WR_DIR/ -perm /o=w -ls
 - id: '4.1'
   title: Ensure Access to OS Root Directory Is Denied By Default
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+       1. Search the Apache configuration files (httpd.conf and any included
+          configuration files) to find a root <Directory> element.
+       2. Ensure that either one of the following two methods are configured:
+             Using the deprecated Order/Deny/Allow method:
+                1. Ensure there is a single Order directive with the value of deny, allow
+                2. Ensure there is a Deny directive, and with the value of from all.
+                3. Ensure there are no Allow or Require directives in the root
+                   <Directory> element.
+
+             Using the Require method:
+                4. Ensure there is a single Require directive with the value of all denied
+                5. Ensure there are no Allow or Deny directives in the root <Directory>
+                   element.
+    The following may be useful in extracting root directory elements from the Apache
+    configuration for auditing.
+
+     $ perl -ne 'print if /^ *<Directory *\//i .. /<\/Directory/i'
+     $APACHE_PREFIX/conf/httpd.conf
+  default: |-
+    The following is the default root directory configuration:
+
+     <Directory>
+        . . .
+        Require all denied
+        . . .
+     </Directory>
 - id: '4.2'
   title: Ensure Appropriate Access to Web Content Is Allowed
   section: 4
   level: 1
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+       1. Search the Apache configuration files (httpd.conf and any included
+          configuration files) to find all <Directory> and <Location> elements.
+       2. Ensure that either one of the following two methods are configured:
+             Use the deprecated Order/Deny/Allow method:
+                1. Ensure there is a single Order directive with the value of Deny,Allow for
+                   each.
+                2. Ensure the Allow and Deny directives, have values that are appropriate
+                   for the purposes of the directory.
+             Use the Require method:
+                3. Ensure that the Order/Deny/Allow directives are NOT used for the
+                   directory.
+                4. Ensure the Require directives have values that are appropriate for the
+                   purposes of the directory.
+    The following command may be useful to extract <Directory> and <Location>
+    elements and Allow directives from the Apache configuration files.
+
+     # perl -ne 'print if /^ *<Directory */i .. //<\/Directory/i'
+     $APACHE_PREFIX/conf/httpd.conf $APACHE_PREFIX/conf.d/*.conf
+     # perl -ne 'print if /^ *<Location */i .. //<\/Location/i'
+     $APACHE_PREFIX/conf/httpd.conf $APACHE_PREFIX/conf.d/*.conf
+     # grep -i -C 6 -i 'Allow[[:space:]]from' $APACHE_PREFIX/conf/httpd.conf
+     $APACHE_PREFIX/conf.d/*.conf
+  default: |-
+    The following is the default Web root directory configuration:
+
+     <Directory "/usr/local/apache2/htdocs">
+         . . .
+         Require all granted
+         . . .
+     </Directory>
 - id: '4.3'
   title: Ensure OverRide Is Disabled for the OS Root Directory
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Search the Apache configuration files (httpd.conf and any included
+           configuration files) to find a root element.
+        2. Ensure there is a single AllowOverride directive with the value of None.
+        3. Ensure there are no AllowOverrideList directives present.
+    The following may be useful for extracting root directory elements from the Apache
+    configuration for auditing.
+
+     $ perl -ne 'print if /^ *<Directory *\//i .. /<\/Directory/i'
+     $APACHE_PREFIX/conf/httpd.conf
+  default: |-
+    The following is the default root directory configuration:
+
+     <Directory />
+        . . .
+        AllowOverride None
+        . . .
+     </Directory>
 - id: '4.4'
   title: Ensure OverRide Is Disabled for All Directories
   section: 4
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Search the Apache configuration files (httpd.conf and any included
+           configuration files) to find any AllowOverride directives.
+        2. Ensure there the value for AllowOverride is None.
+
+     grep -i AllowOverride $APACHE_PREFIX/conf/httpd.conf
+
+        3. Ensure there are no AllowOverrideList directives present.
 - id: '5.1'
   title: Ensure Options for the OS Root Directory Are Restricted
   section: 5
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Search the Apache configuration files (httpd.conf and any included
+           configuration files) to find a root <Directory> element.
+        2. Ensure there is a single Options directive with the value of None.
+    The following may be useful for extracting root directory elements from the Apache
+    configuration for auditing.
+
+     perl -ne 'print if /^ *<Directory */i .. /<\/Directory/i'
+     $APACHE_PREFIX/conf/httpd.conf
+  default: |-
+    The default value for the root directory's Option directive is Indexes
+    FollowSymLinks.
 - id: '5.2'
   title: Ensure Options for the Web Root Directory Are Restricted
   section: 5
   level: 2
   automated: true
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Search the Apache configuration files (httpd.conf and any included
+           configuration files) to find the document root <Directory> elements.
+        2. Ensure there is a single Options directive with the value of None or
+           Multiviews.
+    The following may be useful in extracting directory elements from the Apache
+    configuration for auditing.
+
+     perl -ne 'print if /^ *<Directory */i .. /<\/Directory/i'
+     $APACHE_PREFIX/conf/httpd.conf
+  default: The default value for the web root directory's Option directive is FollowSymLinks.
 - id: '5.3'
   title: Ensure Options for Other Directories Are Minimized
   section: 5
   level: 2
   automated: true
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+          1. Search the Apache configuration files (httpd.conf and any included
+             configuration files) to find the all Directory elements.
+          2. Ensure that the Options directives do not enable Includes.
+    The following may be useful for extracting Directory elements from the Apache
+    configuration for auditing.
+
+     perl -ne 'print if /^ *<Directory */i .. /<\/Directory/i'
+     $APACHE_PREFIX/conf/httpd.conf
+
+    or
+
+     grep -i -A 12 '<Directory[[:space:]]' $APACHE_PREFIX/conf/httpd.conf
 - id: '5.4'
   title: Ensure Default HTML Content Is Removed
   section: 5
   level: 1
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Verify the document root directory and the configuration files do not provide for
+           default index.html or welcome page,
+        2. Ensure the Apache User Manual content is not installed by checking the
+           configuration files for manual location directives.
+        3. Verify the Apache configuration files do not have the Server Status handler
+           configured.
+        4. Verify that the Server Information handler is not configured.
+        5. Verify that any other handler configurations such as perl-status is not
+           enabled.
+  default: |-
+    The default source build provides extra content available in the
+    /usr/local/apache2/conf/extra/ directory, but the configuration of most of the
+    extra content is commented out by default. In particular, the include of
+    conf/extra/proxy-html.conf is not commented out in the httpd.conf.
+
+     # Server-pool management (MPM specific)
+     #Include conf/extra/httpd-mpm.conf
+     # Multi-language error messages
+     #Include conf/extra/httpd-multilang-errordoc.conf
+     # Fancy directory listings
+     #Include conf/extra/httpd-autoindex.conf
+     # Language settings
+     #Include conf/extra/httpd-languages.conf
+     # User home directories
+     #Include conf/extra/httpd-userdir.conf
+     # Real-time info on requests and configuration
+     #Include conf/extra/httpd-info.conf
+     # Virtual hosts
+     #Include conf/extra/httpd-vhosts.conf
+     # Local access to the Apache HTTP Server Manual
+     #Include conf/extra/httpd-manual.conf
+     # Distributed authoring and versioning (WebDAV)
+     #Include conf/extra/httpd-dav.conf
+     # Various default settings
+     #Include conf/extra/httpd-default.conf
+     # Configure mod_proxy_html to understand HTML4/XHTML1
+     <IfModule proxy_html_module\>
+     Include conf/extra/proxy-html.conf
+     </IfModule\>
+     # Secure (SSL/TLS) connections
+     #Include conf/extra/httpd-ssl.conf
+
+    Also, the only other default content is a minimal barebones index.html in the
+    document root which contains.
+
+     <html>
+         <body>
+             <h1>It works!</h1>
+         </body>
+     </html>
 - id: '5.5'
   title: Ensure the Default CGI Content printenv Script Is Removed
   section: 5
   level: 2
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Locate cgi-bin files and directories enabled in the Apache configuration via
+           Script, ScriptAlias or ScriptAliasMatch directives.
+        2. Ensure the printenv CGI is not installed in any configured cgi-bin directory.
+  default: |-
+    The default source installation includes the printenv script. However, this script is not
+    executable by default.
 - id: '5.6'
   title: Ensure the Default CGI Content test-cgi Script Is Removed
   section: 5
   level: 2
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Locate cgi-bin files and directories enabled in the Apache configuration via
+           Script, ScriptAlias or ScriptAliasMatch directives.
+        2. Ensure the test-cgi script is not installed in any configured cgi-bin directory.
+  default: |-
+    The default source installation includes the test-cgi script. However, this script is not
+    executable by default.
 - id: '5.7'
   title: Ensure HTTP Request Methods Are Restricted
   section: 5
   level: 2
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+    Locate the Apache configuration files and included configuration files.
+    Search for all <Directory> directives other than the OS root directory.
+    Ensure that either one of the following three methods are configured:
+    Using the deprecated Order/Deny/Allow method:
+        1. Within each <Directory> section, ensure that there is a single <LimitExcept>
+           directive containing a value of Order deny, allow.
+        2. Verify the <LimitExcept> directive does not include any HTTP methods other
+           than GET, POST, and OPTIONS. (It may contain fewer methods.)
+    The section should resemble this example:
+
+     <Directory /var/www/html>
+       # other directives
+       <LimitExcept GET POST OPTIONS>
+         Order deny, allow
+       </LimitExcept>
+     </Directory>
+
+    Using the Require method:
+        1. Within each <Directory> section, ensure that there is a single <LimitExcept>
+           directive containing a single instance of Require all denied.
+        2. Ensure there are no Allow or Deny directives in the root element.
+    The section should resemble this example:
+
+     <Directory /var/www/html>
+       # other directives
+       <LimitExcept GET POST OPTIONS>
+         Require all denied
+       </LimitExcept>
+     </Directory>
+
+    Using the experimental allow methods_module
+        1. Ensure that the methods_module has been loaded by Apache.
+        2. Within each <Directory> section, ensure that there is a single AllowMethods line
+           and verify that there are no methods other than GET, POST, and OPTIONS.
+    The section should resemble this example:
+
+     <Directory /var/www/html>
+
+      # other directives
+      AllowMethods GET POST OPTIONS
+    </Directory>
+  default: No Limits on HTTP methods.
 - id: '5.8'
   title: Ensure the HTTP TRACE Method Is Disabled
   section: 5
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Locate the Apache configuration files and included configuration files.
+        2. Verify there is a single TraceEnable directive configured with a value of off.
+  default: The TRACE method is enabled.
 - id: '5.9'
   title: Ensure Old HTTP Protocol Versions Are Disallowed
   section: 5
   level: 1
   automated: true
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Locate the Apache configuration files and included configuration files.
+        2. Verify there is a rewrite condition within the global server context that disallows
+           requests that do not include the HTTP/1.1 header as shown below.
+
+     RewriteEngine On
+     RewriteCond %{THE_REQUEST} !(HTTP/1\.1|HTTP/2\.0)$
+     RewriteRule .* - [F]
+
+        3. Verify the following directives are included in each section so that the main server
+           settings will be inherited.
+
+     RewriteEngine On
+     RewriteOptions Inherit
+  default: The default value for the RewriteEngine directive is off.
 - id: '5.10'
   title: Ensure Access to .ht* Files Is Restricted
   section: 5
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that a FilesMatch directive similar to the one below is present in the apache
+    configuration and not commented out. The deprecated Deny from All directive may
+    be used instead of the Require directive.
+
+     <FilesMatch "^\.ht">
+        Require all denied
+     </FilesMatch>
+  default: .ht* files are not accessible.
 - id: '5.11'
   title: Ensure Access to .git Files Is Restricted
   section: 5
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that a FilesMatch and DirectoryMatch directives similar to the one below is
+    present in the apache configuration and not commented out. The deprecated Deny
+    from All directive may be used instead of the Require directive.
+
+     <FilesMatch "/\.git">
+        Require all denied
+     </FilesMatch>
+
+     <DirectoryMatch "/\.git">
+        Require all denied
+     </DirectoryMatch>
+  default: This is not set by default
 - id: '5.12'
   title: Ensure Access to .svn Files Is Restricted
   section: 5
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that a FilesMatch directive similar to the one below is present in the apache
+    configuration and not commented out. The deprecated Deny from All directive may
+    be used instead of the Require directive.
+
+     <FilesMatch "/\.svn">
+        Require all denied
+     </FilesMatch>
+  default: This is not set by default
 - id: '5.13'
   title: Ensure Access to Inappropriate File Extensions Is Restricted
   section: 5
   level: 2
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+        1. Verify that the FilesMatch directive that denies access to all files is present as
+           shown in step 3 of the remediation.
+        2. Verify that there is another FilesMatch directive similar to the one in step 4 of
+           the remediation, with an expression that matches the approved file extensions.
+  default: There are no restrictions on file extensions in the default configuration.
 - id: '5.14'
   title: Ensure IP Address Based Requests Are Disallowed
   section: 5
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+        1. Locate the Apache configuration files and included configuration files.
+        2. Verify there is a rewrite condition within the global server context that disallows IP
+           based requests by requiring a HTTP HOST header similar to the example shown
+           below.
+
+     RewriteCond %{HTTP_HOST} !^www\.example\.com [NC]
+     RewriteCond %{REQUEST_URI} !^/error [NC]
+     RewriteRule ^.(.*) - [L,F]
+  default: RewriteEngine off
 - id: '5.15'
   title: Ensure the IP Addresses for Listening for Requests Are Specified
   section: 5
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that no Listen directives are in the Apache configuration file with no IP address
+    specified, or with an IP address of all zeros.
+  default: Listen 80
 - id: '5.16'
   title: Ensure Browser Framing Is Restricted
   section: 5
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+
+        • Ensure a Header directive for Content-Security-Policy is present in the Apache
+          configuration and has the condition always, an action of set or append and a
+          directive of frame-ancestors with a value of none or self, as shown below:
+
+     # grep -i Content-Security-Policy $APACHE_PREFIX/conf/httpd.conf
+     Header always append 'Content-Security-Policy "frame-ancestors 'self"
+
+        • If no Content-Security-Policy header is found, check if a header directive for X-
+          Frame-Options is present in the Apache configuration and has the condition
+          always, an action of set or append and a value of SAMEORIGIN or DENY, as
+          shown below:
+
+     # grep -i X-Frame-Options $APACHE_PREFIX/conf/httpd.conf
+     Header always set X-Frame-Options SAMEORIGIN
+
+    If either header configuration is present and has as a compliant value, then the server is
+    compliant.
+  default: |-
+    Neither the Content-Security-Policy HTTP response header nor the X-Frame-Options
+    header is generated by default.
 - id: '5.17'
   title: Ensure HTTP Header Referrer-Policy is set appropriately
   section: 5
   level: 2
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+
+        • Ensure a Header directive for Referrer-Policy is present in the Apache
+          configuration and has the condition Header Set 'Referrer-Policy' shown below:
+
+     # grep -I Referrer-Policy $APACHE_PREFIX/conf/httpd.conf
+     Header set Referrer-Policy "<Directive>"
+
+    If header Referrer-Policy configuration is present and has as a compliant value, then the
+    server is compliant.
+  default: Referrer-Policy Policy is not set by Default
 - id: '5.18'
   title: Ensure HTTP Header Permissions-Policy is set appropriately
   section: 5
   level: 2
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+
+        • Query a Header directive for Permissions-Policy is present in the Apache
+          configuration and has the condition Header Set 'Permissions-Policy' shown
+          below:
+
+     # grep -I Permissions-Policy $APACHE_PREFIX/conf/httpd.conf
+     Header set Permissions-Policy "<Directive> <allowlist>"
+
+    Header Permissions-Policy configurations should be set to match required browser
+    features, functions and origins.
+  default: Permissions-Policy Policy is not set by Default
 - id: '6.1'
   title: Ensure the Error Log Filename and Severity Level Are Configured Correctly
   section: 6
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+        1. Verify the LogLevel in the Apache server configuration has a value of info or
+           lower for the core module and notice or lower for other modules. Note that it is
+           also compliant to have a value of info or debug if there is a need for a more
+           verbose log and the storage and monitoring processes are capable of handling
+           the extra load. The recommended value is notice core:info.
+        2. Verify the ErrorLog directive is configured to an appropriate log file or syslog
+           facility.
+        3. Verify there is a similar ErrorLog directive for each virtual host configured if the
+           virtual host will have different people responsible for the web site.
+  default: |-
+    The following is the default configuration:
+
+     LogLevel warn
+     ErrorLog "logs/error_log"
 - id: '6.2'
   title: Ensure a Syslog Facility Is Configured for Error Logging
   section: 6
   level: 2
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+        1. Verify that the ErrorLog in the Apache server configuration has a value of
+           syslog:facility where facility can be any of the syslog facility values
+           such as local1.
+        2. Verify there is a similar ErrorLog directive which is either configured or inherited
+           for each virtual host.
+  default: |-
+    The following is the default configuration:
+
+     ErrorLog "logs/error_log"
 - id: '6.3'
   title: Ensure the Server Access Log Is Configured Correctly
   section: 6
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+       1. Verify the CustomLog directive is configured to an appropriate log file, syslog
+          facility, or piped logging utility and the directive uses a log format that includes all
+          of the format string tokens listed below. The log format string may be specified as
+          a LogFormat nickname or as an explicit string. For example, either of the
+          following two configurations are compliant:
+
+     LogFormat "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-agent}i\""
+     combined
+     CustomLog log/access_log combined
+
+     CustomLog log/access_log "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-
+     agent}i\""
+
+             The log format string should include the following tokens in any order. The
+             portion " = description text. " describes the information to be logged.
+
+       • %h = Remote hostname or IP address if HostnameLookups is set to Off, which is
+         the default.
+       • %l =Remote logname / identity.
+       • %u =Remote user, if the request was authenticated.
+       • %t = Time the request was received,
+       • %r = First line of request.
+       • %>s = Final status.
+       • %b = Size of response in bytes.
+       • %{Referer}i = Variable value for Referer header.
+       • %{User-agent}i = Variable value for User Agent header.
+       • Verify there is a similar CustomLog directives for each virtual host configured if
+         the virtual host will have different people responsible for the web site.
+
+    Note: The server access log format specifies %h [remote hostname] must be present.
+    However, if Apache2 is running behind a (non transparent) load balancer, the remote
+    hostname could just be the load balancer. To account for this scenario use the X-
+    Forwarded-For header [as in: %{X-Forwarded-For}i ] when %h does not deliver what is
+    needed.
+  default: |-
+    The following are the default log configuration:
+
+     LogFormat "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\" combined
+     LogFormat "%h %l %u %t \"%r\" %>s %b" common
+     CustomLog "logs/access_log" common
 - id: '6.4'
   title: Ensure Log Storage and Rotation Is Configured Correctly
   section: 6
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+        1. Verify the web log rotation configuration matches the Apache configured log files.
+        2. Verify the rotation period and number of logs to retain is at least 13 weeks or 3
+           months.
+        3. For each virtual host configured with its own log files ensure that those log files
+           are also included in a similar log rotation.
+  default: |-
+    The following is the default httpd log rotation configuration in
+    /etc/logrotate.d/httpd or '/etc/logrotate.d/apache2' :
+
+     /var/log/httpd/*log {
+         missingok
+         notifempty
+         sharedscripts
+         postrotate
+         /bin/kill -HUP `cat /var/run/httpd.pid 2>/dev/null` 2> /dev/null || true
+         endscript
+     }
+
+    The default log retention configured in /etc/logrotate.conf:
+
+     # rotate log files weekly
+     weekly
+     # keep 4 weeks worth of backlogs
+     rotate 4
 - id: '6.5'
   title: Ensure Applicable Patches Are Applied
   section: 6
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+        1. When Apache was built from source:
+        • Check the Apache web site for latest versions, date of releases and any security
+          patches. https://httpd.apache.org/security/vulnerabilities_24.html Apache patches
+          are available https://www.apache.org/dist/httpd/patches
+        • If newer versions with security patches more than 1 month old and are not
+          installed, then the installation is not sufficiently up-to-date.
+        • When using platform packages
+        • Check for vendor supplied updates from the vendor web site.
+        • If newer versions with security patches more than 1 month old are not installed,
+          then the installation is not sufficiently up-to-date.
+  default: Not Applicable
 - id: '6.6'
   title: Ensure ModSecurity Is Installed and Enabled
   section: 6
   level: 2
   automated: true
+  audit: |-
+    Perform the following to determine if the security2_module has been loaded:
+
+    Use the httpd -M option as root to check that the module is loaded.
+
+     # httpd -M | grep security2_module
+
+    Note: If the module is correctly enabled, the output will include the module name and
+    whether it is loaded statically or as a shared module.
+  default: The ModSecurity module is NOT loaded by default.
 - id: '7.1'
   title: Ensure mod_ssl and/or mod_nss Is Installed
   section: 7
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Ensure the mod_ssl and/or mod_nssis loaded in the Apache configuration:
+
+     # httpd -M | egrep 'ssl_module|nss_module'
+
+    Results should show either or both of the modules.
+  default: SSL/TLS is not enabled by default.
 - id: '7.2'
   title: Ensure a Valid Trusted Certificate Is Installed
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Perform one or more of the following steps to determine if the recommended state is
+    implemented:
+        1. The Qualys SSL Labs has a website that may be used for testing external
+           servers. https://www.ssllabs.com/ssltest/ Enter the external host name of the
+           server and wait for an extensive tests of TLS protocols and ciphers, in addition to
+           testing the server certificate and the entire certificate authority chain. The SSL
+           Labs test will report any weak digital signatures of the intermediate certificate
+           authorities. For example, the report may include a warning of:
+
+     Intermediate certificate has an insecure signature. Upgrade to SHA2 as soon as
+     possible to avoid browser warnings.
+
+             In addition, the weak SHA1 or MD5 signature algorithm will be highlighted with
+             red text where the additional intermediate CA certificates are enumerated. For
+             example, the certificate below from an SSL Labs report used SHA1 for the digital
+             signature:
+
+        •    Subject The Go Daddy Group, Inc.
+        •    Fingerprint SHA256: 18f8a7. . .
+        •    Pin SHA256: VjLZe. . .
+        •    Valid until Sat, 29 Jun . . .
+        •    Key RSA 2048 bits (e 3)
+        •    Issuer http://www...
+        •    Signature algorithm SHA1withRSA INSECURE
+
+    If a weak signature is found, then follow your certificate authority’s process for having
+    the server certificate re-issued / re-signed, in order to ensure that it is signed with a
+    strong digital signature.
+
+        • If the server is not an external server, or is not running on the standard port 443,
+          a vulnerability scanner such as Nessus may be used to validate both the server
+          certificate and the intermediate certificate chain. Custom certificate authorities
+          may also be tested by loading the root certificate into the vulnerability scanner.
+        • The testing can also be done by connecting to a running web server with your
+          favorite browser and checking for a warning with regard to the certificate trust.
+          However, some browsers may not warn of weak digital signatures, or other
+          certificate issues.
+        • OpenSSL can also be used to validate a certificate as a valid trusted certificate,
+          using a trusted bundle of CA certificate. It is important that the CA bundle of
+          certificates be an already validated and trusted file in order for the test to be
+          valid.
+
+     $ openssl verify -CAfile /etc/ssl/certs/ca-bundle.crt -purpose sslserver
+     /etc/ssl/certs/example.com.crt
+
+     /etc/ssl/certs/example.com.crt: OK
+
+    A specific error message and code will be reported in addition to the OK if the certificate
+    is not valid, For example:
+
+     error 10 at 0 depth lookup:certificate has expired
+     OK
+
+    Of course, it is important here as well to be sure of the integrity of the trusted certificate
+    authorities used by the web client. Visit the OWASP testing SSL web page for additional
+    suggestions: https://www.owasp.org/index.php/Testing_for_SSL-TLS_%28OWASP-CM-
+    001%29
 - id: '7.3'
   title: Ensure the Server's Private Key Is Protected
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+        1. For each certificate file referenced in the Apache configuration files with the
+           SSLCertificateFile directive, examine the file for a private key, clearly
+           identified by the string PRIVATE KEY—--
+        2. For each file referenced in the Apache configuration files with the
+           SSLCertificateKeyFile directive, verify the ownership is root:root and
+           the permission 0400.
 - id: '7.4'
   title: Ensure the TLSv1.0 and TLSv1.1 Protocols are Disabled
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Search the Apache configuration files for the SSLProtocol directive and ensure it
+    matches one of the values below.
+
+     SSLProtocol +TLSv1.2 +TLSv1.3
+
+     SSLProtocol +TLSv1.2
+  default: SSLProtocol all
 - id: '7.5'
   title: Ensure Weak SSL/TLS Ciphers Are Disabled
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    The SSL protocols and ciphers supported can be easily tested by connecting to a
+    running web server with an up-to-date version of the sslscan tool. The tool is available
+    on Kali Linux https://www.kali.org/, or via github https://github.com/rbsec/sslscan The
+    tool will color highlight the following weak ciphers.
+
+        •    Red Background NULL cipher (no encryption)
+        •    Red Broken cipher (<= 40 bit), broken protocol (SSLv2 or SSLv3)
+        •    Yellow Weak cipher (<= 56 bit or RC4)
+        •    Purple Anonymous cipher (ADH or AECDH)
+
+    Alternatively, the Qualys SSL Labs has a website that may be used for testing external
+    servers. https://www.ssllabs.com/
+    Alternatively, verify the SSLCipherSuite directive is present and has the following
+    values to disable weak ciphers in the Apache server level configuration and every virtual
+    host that is SSL/TLS enabled.
+
+     SSLHonorCipherOrder On
+     SSLCipherSuite ALL:!EXP:!NULL:!LOW:!SSLv2:!RC4:!aNULL
+  default: |-
+    The following are the default values:
+    SSLCipherSuite default depends on OpenSSL version.
+
+    SSLHonorCipherOrder default is Off
 - id: '7.6'
   title: Ensure Insecure SSL Renegotiation Is Not Enabled
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Search the Apache configuration files for the SSLInsecureRenegotiation directive
+    and verify that the directive is either not present or has a value of off.
+  default: SSLInsecureRenegotiation off
 - id: '7.7'
   title: Ensure SSL Compression is not Enabled
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+        1. Search the Apache configuration files for the SSLCompression directive.
+        2. Verify that the directive either does not exist or exists and is set to off.
+  default: |-
+    In Apache versions >= 2.4.3, the SSLCompression directive is available and SSL
+    compression is implicitly disabled. In Apache 2.4 - 2.4.2, the SSLCompression
+    directive is not available and SSL compression is implicitly disabled.
 - id: '7.8'
   title: Ensure Medium Strength SSL/TLS Ciphers Are Disabled
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+
+        • The SSL protocols and ciphers supported can be easily tested by connecting to a
+          running web server with an up-to-date version of the sslscan tool. The tool is
+          available on Kali Linux https://www.kali.org/, or via github
+          https://github.com/rbsec/sslscan Use the command below to detect 3DES and
+          IDEA ciphers. No output means the ciphers are not allowed.
+
+     $ sslscan --no-colour www.lugor.org | egrep 'IDEA|DES'
+     Accepted TLSv1.2 112 bits ECDHE-RSA-DES-CBC3-SHA           Curve P-256 DHE 256
+     Accepted TLSv1.2 112 bits EDH-RSA-DES-CBC3-SHA             DHE 2048 bits
+     Accepted TLSv1.2 112 bits DES-CBC3-SHA
+     Accepted TLSv1.1 112 bits ECDHE-RSA-DES-CBC3-SHA           Curve P-256 DHE 256
+     Accepted    TLSv1.1   112 bits   EDH-RSA-DES-CBC3-SHA      DHE 2048 bits
+     Accepted    TLSv1.1   112 bits   DES-CBC3-SHA
+
+        • Alternatively, the Qualys SSL Labs has a webiste that may be used for testing
+          external servers. https://www.ssllabs.com/
+        • Alternatively, verify the SSLCipherSuite directive includes the !3DES and
+          the !IDEA to disable the ciphers in the Apache server level configuration and
+          every virtual host that is SSL/TLS enabled.
+  default: |-
+    The following are the default values:
+    SSLCipherSuite default depends on OpenSSL version.
 - id: '7.9'
   title: Ensure All Web Content is Accessed via HTTPS
   section: 7
   level: 1
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+
+        • Gather the list of listening IP addresses from the Apache configuration files. The
+          commands below may be used to extract the relevant IP addresses from the
+          configuration files. The CONF_DIRS variable needs to be set to the list of
+          directories that contain all of the Apache configuration files.
+
+     ## Replace the following directory list with the appropriate list.
+     CONF_DIRS=”/etc/httpd/conf /etc/httpd/conf.d /etc/httpd/conf_dir2 . . . “
+     CONFS=$(find $CONF_DIRS -type f -name '*.conf' )
+     ## Search for Listen directives that are not port :443 or https
+     IPS=$(egrep -ih '^\s*Listen ' $CONFS | egrep -iv '(:443\b)|https' | cut -d' ' -f2)
+
+        • Gather the list of virtual host names from the Apache configuration files. The
+          commands below can be used to extract the relevant virtual host names from the
+          configuration files listed in $CONFS. The resulting list will include all virtual hosts
+          not running on port :443. Although some listed virtual hosts may be TLS enabled,
+          but on a non-standard port. Such websites will return an error rather than HTML
+          content, as shown in the final steps.
+
+     ## Get host names and ports of all of the virtual hosts
+     VHOSTS=$(egrep -iho '^\s*<VirtualHost .*>' $CONFS | egrep -io '\s+[A-Z:.0-9]+>$' |
+     \
+         tr -d ' >')
+
+        • For each of the IP address and virtual hosts name, prefix the IP address or host
+          name with the http:// protocol, and add the final slash as well.
+
+     URLS=$(for h in $LIPADDR $VHOSTS ;     do echo "http://$h/"; done)
+
+        • Check to ensure each URL does not deliver significate web content via the HTTP
+          protocol. The URL’s may be manually entered in a browser for testing, or may be
+          scripted with a command line web client such as curl, as shown below.
+
+     ## For each of the URL’s test with curl, and truncate the output to 300 characters
+     for u in $URLS ; do echo -e "\n\n\n=== $u ==="; curl -fSs $u | head -c 300 ; done
+
+    Any URLs which return significant HTML document content, rather than a redirect or an
+    error are not compliant. Two compliant examples are shown; the first one has a redirect.
+
+     === http://www.cisecurity.org/ ===
+     <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+     <html><head>
+     <title>301 Moved Permanently</title>
+     </head><body>
+
+     <h1>Moved Permanently</h1>
+     <p>The document has moved <a href="https://www.cisecurity.org/">here</a>.</p>
+     </body></html>
+
+    This compliant example below returns an error, due to using HTTP on a HTTPS
+    website.
+
+     === http://www.example.com:4430/ ===
+     curl: (22) The requested URL returned error: 400 Bad Request
+  default: |-
+    The following are the default values:
+    TLS is not enabled by default.
 - id: '7.10'
   title: Ensure OCSP Stapling Is Enabled
   section: 7
   level: 2
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented. At
+    the Apache server level configuration and for every virtual host that is SSL enabled:
+
+        • Verify the SSLStaplingCache directive is present and not commented out.
+          There are three supported cache types, any of them are considered compliant.
+        • Verify the SSLUseStapling directive is enabled with a value of on
+  default: SSLUseStapling Off SSLStaplingCache <no default value>
 - id: '7.11'
   title: Ensure HTTP Strict Transport Security Is Enabled
   section: 7
   level: 2
   automated: false
+  audit: |-
+    Perform either of the following steps to determine if the recommended state is
+    implemented:
+    At the Apache server level configuration and for every virtual host that is SSL enabled,
+    verify there is a Header directive present that sets the Strict-Transport-
+    Security header with a max-age value of at least 480 seconds or more (8 minutes or
+    more). For example:
+
+     Header always set Strict-Transport-Security "max-age=600"
+
+    As an alternative, the configuration may be validated by connecting to the HTTPS
+    server and verifying the presence of the header. Such as the openssl s_client
+    command shown below:
+
+     openssl s_client -connect www.example.com:443
+     GET / HTTP1.1.
+     Host:www.example.com
+
+     HTTP/1.1 200 OK
+     Date: Mon, 08 Dec 2014 18:28:29 GMT
+     Server: Apache
+     X-Frame-Options: NONE
+     Strict-Transport-Security: max-age=600
+     Last-Modified: Mon, 19 Jun 2006 14:47:16 GMT
+     ETag: "152-41694d7a92500"
+     Accept-Ranges: bytes
+     Content-Length: 438
+     Connection: close
+     Content-Type: text/html
+  default: The Strict Transport Security header is not present by default.
 - id: '7.12'
   title: Ensure Only Cipher Suites That Provide Forward Secrecy Are Enabled
   section: 7
   level: 2
   automated: false
+  audit: |-
+    Perform one of the following to determine if the recommended state is implemented:
+
+       • The SSL protocols and ciphers supported can be easily tested by connecting to a
+         running web server with an up-to-date version of the sslscan tool. The tool is
+         available on Kali Linux https://www.kali.org/, or via github
+         https://github.com/rbsec/sslscan. Usage of Kali Linux for sslscan is highly
+         recommended rather than other Linux distributions as it is important that the scan
+         make use of an SSL library that still enables the old protocols. Current Linux
+         versions often wisely eliminate support for older protocols such as SSLv3, and
+         therefore may be unable to properly detect the availability of older protocols on a
+         remote system. A statically compiled sslscan with its own openssl library that
+         supports the older protocols may be used as well.
+
+             Check the output of sslscan, and confirm that all accepted ciphers begin with
+             either ECDHE- or DHE-. Any ciphers not starting with one of the ephemeral Diffie-
+             Helman algorithms, is not implementing the recommended state. The sslscan
+             command below includes regular expressions which will extract any ciphers
+             which are not included in the recommendation. No output means that only the FS
+             ciphers are allowed.
+
+     $ sslscan --no-colour --no-failed www.example.com | egrep
+     '(^Accepted)|(^Preferred)' | egrep -v '( ECDHE-)|( DHE-)'
+
+        • Alternatively, Qualys SSL Labs has a website that is very thorough and is
+          commonly used for testing external servers. The report will show the cipher
+          suites allowed along with many other details. https://www.ssllabs.com/ssltest/
+          The recommended cipher suites will start with TLS_ECDHE_ or TLS_DHE_ and
+          have the initials FS at the end for forward secrecy.
+        • Alternatively find the specified values for the SSLCipherSuite directive in the
+          Apache server level configuration and every virtual host that is SSL/TLS enabled.
+          Then use the openssl command on the local system to verify the specified
+          SSLCipherSuite directive only allows cipher suites that begin with the ECDHE-
+          or DHE- algorithms. For example:
+
+     $ openssl ciphers -v 'EECDH:EDH:!NULL:!SSLv2:!RC4:!3DES:!IDEA:!aNULL:!SHA1'
+     ECDHE-RSA-AES256-GCM-SHA384 TLSv1.2 Kx=ECDH     Au=RSA Enc=AESGCM(256) Mac=AEAD
+     ECDHE-ECDSA-AES256-GCM-SHA384 TLSv1.2 Kx=ECDH     Au=ECDSA Enc=AESGCM(256) Mac=AEAD
+     ECDHE-RSA-AES256-SHA384 TLSv1.2 Kx=ECDH     Au=RSA Enc=AES(256) Mac=SHA384
+     ECDHE-ECDSA-AES256-SHA384 TLSv1.2 Kx=ECDH     Au=ECDSA Enc=AES(256) Mac=SHA384
+     ECDHE-RSA-AES128-GCM-SHA256 TLSv1.2 Kx=ECDH     Au=RSA Enc=AESGCM(128) Mac=AEAD
+     ECDHE-ECDSA-AES128-GCM-SHA256 TLSv1.2 Kx=ECDH     Au=ECDSA Enc=AESGCM(128) Mac=AEAD
+     ECDHE-RSA-AES128-SHA256 TLSv1.2 Kx=ECDH        Au=RSA Enc=AES(128) Mac=SHA256
+     ECDHE-ECDSA-AES128-SHA256 TLSv1.2 Kx=ECDH        Au=ECDSA Enc=AES(128) Mac=SHA256
+     DHE-DSS-AES256-GCM-SHA384 TLSv1.2 Kx=DH          Au=DSS Enc=AESGCM(256) Mac=AEAD
+     DHE-RSA-AES256-GCM-SHA384 TLSv1.2 Kx=DH          Au=RSA Enc=AESGCM(256) Mac=AEAD
+     DHE-RSA-AES256-SHA256      TLSv1.2 Kx=DH       Au=RSA   Enc=AES(256)   Mac=SHA256
+
+     DHE-DSS-AES256-SHA256   TLSv1.2 Kx=DH                      Au=DSS Enc=AES(256) Mac=SHA256
+     DHE-DSS-AES128-GCM-SHA256 TLSv1.2 Kx=DH                      Au=DSS Enc=AESGCM(128) Mac=AEAD
+     DHE-RSA-AES128-GCM-SHA256 TLSv1.2 Kx=DH                      Au=RSA Enc=AESGCM(128) Mac=AEAD
+     DHE-RSA-AES128-SHA256   TLSv1.2 Kx=DH                      Au=RSA Enc=AES(128) Mac=SHA256
+     DHE-DSS-AES128-SHA256   TLSv1.2 Kx=DH                      Au=DSS Enc=AES(128) Mac=SHA256
+  default: The default value for SSLCipherSuite depends on OpenSSL library version used.
 - id: '8.1'
   title: Ensure ServerTokens is Set to 'Prod' or 'ProductOnly'
   section: 8
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify the ServerTokens directive is present in the Apache configuration and has a
+    value of Prod or ProductOnly.
+  default: The default value is Full which provides the most detailed information.
 - id: '8.2'
   title: Ensure ServerSignature Is Not Enabled
   section: 8
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify the ServerSignature directive is either NOT present in the Apache
+    configuration or has a value of Off.
+  default: The default value is Off for ServerSignature.
 - id: '8.3'
   title: Ensure All Default Apache Content Is Removed
   section: 8
   level: 2
   automated: false
+  audit: |-
+    Perform the following step to determine if the recommended state is implemented:
+    Verify that there is no alias or directory access to the Apache icons directory in any of
+    the Apache configuration files.
+  default: The default source build does not enable access to the Apache icons.
 - id: '8.4'
   title: Ensure ETag Response Header Fields Do Not Include Inodes
   section: 8
   level: 2
   automated: true
+  audit: |-
+    Perform the following step to determine if the recommended state is implemented:
+    For the server and all virtual host and directory configurations verify that either
+        1. The FileETag directive is not present, or
+        2. The configured FileETag value does not contain any of the values all or
+           inode or +inode.
+  default: The default value is MTime Size.
 - id: '9.1'
   title: Ensure the TimeOut Is Set to 10 or Less
   section: 9
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that the Timeout directive is specified in the Apache configuration files to have a
+    value of '1' to 10 seconds.
+  default: Timeout 60
 - id: '9.2'
   title: Ensure KeepAlive Is Enabled
   section: 9
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that the KeepAlive directive in the Apache configuration to have a value of On,
+    or is not present. If the directive is not present the default value is On.
+  default: KeepAlive On
 - id: '9.3'
   title: Ensure MaxKeepAliveRequests is Set to a Value of 100 or Greater
   section: 9
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that the MaxKeepAliveRequests directive in the Apache configuration to have
+    a value of 100 or more. If the directive is not present the default value is 100.
+  default: MaxKeepAliveRequests 100
 - id: '9.4'
   title: Ensure KeepAliveTimeout is Set to a Value of 15 or Less
   section: 9
   level: 1
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that the KeepAliveTimeout directive in the Apache configuration to have a
+    value of 15 or less. If the directive is not present the default value is 5 seconds.
+  default: KeepAliveTimeout 5
 - id: '9.5'
   title: Ensure the Timeout Limits for Request Headers is Set to 40 or Less
   section: 9
   level: 1
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Locate the Apache configuration files and included configuration files.
+        2. Locate any RequestReadTimeout directives and verify that they have a
+           maximum header request timeout of 40 seconds or less.
+        3. If the configuration does not contain any RequestReadTimeout directives, and
+           the mod_reqtimeout module is being loaded, then the default value of 40
+           seconds is compliant with the benchmark recommendation.
+    <pre>RequestReadTimeout header=XXX-<strong>40</strong>,MinRate=XXX
+    body=XXXXXXXXXX</pre>
+  default: header=20-40,MinRate=500
 - id: '9.6'
   title: Ensure Timeout Limits for the Request Body is Set to 20 or Less
   section: 9
   level: 1
   automated: false
+  audit: |-
+    Perform the following to determine if the recommended state is implemented:
+        1. Locate the Apache configuration files and included configuration files.
+        2. Locate any RequestReadTimeout directives and verify the configuration has a
+           maximum body request timeout of 20 seconds or less.
+        3. If the configuration does not contain any RequestReadTimeout directives, and
+           the mod_reqtimeout module is being loaded, then the default value of 20
+           seconds is compliant with the benchmark recommendation.
+
+     RequestReadTimeout header=XXXXXX body=20,MinRate=XXXXXXXXXX
+  default: body=20,MinRate=500
 - id: '10.1'
   title: Ensure the LimitRequestLine directive is Set to 8190 or less but not 0
   section: 10
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that the LimitRequestline directive is in the Apache configuration and has a
+    value of 8190 or less.
+  default: LimitRequestline 8190
 - id: '10.2'
   title: Ensure the LimitRequestFields Directive is Set to 100 or Less but not 0
   section: 10
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that the LimitRequestFields directive is in the Apache configuration and has
+    a value of 100 or less but not 0.
+  default: LimitRequestFields 100
 - id: '10.3'
   title: Ensure the LimitRequestFieldsize Directive is Set to 8190 or Less
   section: 10
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that the LimitRequestFieldsize directive is in the Apache configuration and
+    has a value of 8190 or less.
+  default: LimitRequestFieldsize=8190
 - id: '10.4'
   title: Ensure the LimitRequestBody Directive is Set to 102400 or Less but not 0
   section: 10
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Verify that the LimitRequestBody directive in the Apache configuration to have a
+    value of 102400 (100K) or less, but not 0.
+  default: LimitRequestBody 0 (unlimited)
 - id: '11.1'
   title: Ensure SELinux Is Enabled in Enforcing Mode
   section: 11
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Use the sestatus command to check that SELinux is enabled and that both the
+    current mode and the configured mode are set to enforcing.
+
+     $ sestatus | grep -i mode
+     Current mode: enforcing
+     Mode from config file: enforcing
+  default: SELinux is not enabled by default.
 - id: '11.2'
   title: Ensure Apache Processes Run in the httpd_t Confined Context
   section: 11
   level: 2
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Check that all of the Apache httpd processes are confined to the httpd_t SELinux
+    context. The type (the third colon separated field) for each process should be httpd_t.
+    Note that on some platforms, such as Ubuntu, the Apache executable is named
+    apache2 instead of httpd.
+
+     $ ps -eZ | grep httpd
+     unconfined_u:system_r:httpd_t:s0 1366 ? 00:00:00 httpd
+     unconfined_u:system_r:httpd_t:s0 1368 ? 00:00:00 httpd
+     . . .
+  default: SELinux is not enabled by default.
 - id: '11.3'
   title: Ensure the httpd_t Type is Not in Permissive Mode
   section: 11
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Check that the httpd_t process type (domain) is not in permissive mode with the
+    semodule command. There should be no output if the type is not set to permissive.
+
+     # semodule -l | grep permissive_httpd_t
+  default: The httpd_t type is not in permissive mode by default.
 - id: '11.4'
   title: Ensure Only the Necessary SELinux Booleans are Enabled
   section: 11
   level: 2
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Review the SELinux httpd booleans that are enabled to ensure only the necessary
+    booleans are enabled for the current and the configured state. Due to the variety and
+    complexity of web server usages and organizational needs, a preset recommendation of
+    enabled booleans is not practical. Run either of the two commands below to show only
+    the enabled httpd related booleans. The getsebool command is installed with the core
+    SELinux, while the semanage command is an optional package; however, the
+    semanage output includes descriptive text.
+
+     # getsebool -a | grep httpd_ | grep '> on'
+     httpd_builtin_scripting --> on
+     httpd_dbus_avahi --> on
+     httpd_tty_comm --> on
+     httpd_unified --> on
+
+    Alternative using the semanage command.
+
+     # semanage boolean -l | grep httpd_ | grep -v '(off , off)'
+     httpd_enable_cgi (on , on) Allow httpd cgi support
+     httpd_dbus_avahi (on , on) Allow Apache to communicate with avahi service via dbus
+     httpd_unified (on , on) Unify HTTPD handling of all content files.
+     httpd_builtin_scripting (on , on) Allow httpd to use built in scripting (usually
+     php)
+     httpd_tty_comm (on , on) Unify HTTPD to communicate with the terminal...
+  default: SELinux is not enabled by default.
 - id: '12.1'
   title: Ensure the AppArmor Framework Is Enabled
   section: 12
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Use the aa-status command with the --enabled option to check that AppArmor is
+    enabled. If AppArmor is enabled the command will return a zero (0) exit code for
+    success. The && echo Enabled is added to the command below to provide positive
+    feedback. If no text is echoed, then AppArmor is not enabled.
+
+     # aa-status --enabled && echo Enabled
+     Enabled
+  default: AppArmor is enabled by default.
 - id: '12.2'
   title: Ensure the Apache AppArmor Profile Is Configured Properly
   section: 12
   level: 2
   automated: false
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+       1. Find the Apache AppArmor profile typically found in
+          /etc/apparmor.d/usr.sbin.apache2 along with any files included by the
+          profile such as /etc/apparmor.d/apache2.d/* and files in the
+          /etc/apparmor.d/abstractions/ directory.
+       2. Review the capabilities and permissions granted to ensure that the profile
+          implements least privileges for the web application. Wild-card paths such as /**,
+          which grant access to all files and directories starting with the root level directory,
+          should not be present in the profile. Instead read only access to specific
+          necessary system files such /etc/group and to the web content files such as
+          /var/www/html/** should be given. Refer to the apparmor.d man page for
+          additional details. Shown below are some possible example capabilities and path
+          permissions.
+
+     capability dac_override,
+     capability dac_read_search,
+     capability net_bind_service,
+     capability setgid,
+     capability setuid,
+     capability kill,
+     capability sys_tty_config,
+     . . .
+
+     /usr/sbin/apache2 mr,
+     /etc/gai.conf r,
+     /etc/group r,
+     /etc/apache2/** r,
+     /var/www/html/** r,
+     /run/apache2/** rw,
+     /run/lock/apache2/** rw,
+     /var/log/apache2/** rw,
+     /etc/mime.types r,
+  default: The default Apache profile is very permissive.
 - id: '12.3'
   title: Ensure Apache AppArmor Profile is in Enforce Mode
   section: 12
   level: 2
   automated: true
+  audit: |-
+    Perform the following steps to determine if the recommended state is implemented:
+    Use the aa-unconfined command to check that the apache2 policy is enforced, and
+    that the currently running apache2 processes are confined. The output should include
+    both confined by and (enforce)
+
+     # aa-unconfined --paranoid | grep apache2
+     1899 /usr/sbin/apache2 confined by '/usr/sbin/apache2 (enforce)'
+     1902 /usr/sbin/apache2 confined by '/usr/sbin/apache2 (enforce)'
+     1903 /usr/sbin/apache2 confined by '/usr/sbin/apache2 (enforce)'
+     . . .
+
+    Note: Non-compliant results may include not confined or (complain) such as the
+    following:
+
+     3304 /usr/sbin/apache2 not confined
+     2502 /usr/sbin/apache2 confined by '/usr/sbin/apache2 (complain)'
+     4004 /usr/sbin/apache2 confined by '/usr/sbin/apache2//HANDLING_UNTRUSTED_INPUT
+     (complain)'
+  default: The default mode is enforce.

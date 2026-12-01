@@ -8,8 +8,8 @@ Run tools via the dev shell: `nix develop --command <cmd>` (e.g. `nix develop --
 
 ## Benchmarks
 
-Control lookup (id, title, section, level, automated): `benchmarks/*.yml`.
-The PDFs beside them hold audit procedure and rationale.
+Control lookup (id, title, section, level, automated, audit procedure,
+default value): `benchmarks/*.yml`. The PDFs beside them add rationale.
 
 ## Agent skills
 

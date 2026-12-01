@@ -23,13 +23,44 @@ _LEVEL = re.compile(r"•\s*Level (?P<level>[12])\b")
 _FURNITURE = re.compile(r"^\s*(Page \d+|Internal Only - General)\s*$")
 
 
+# Section labels of a control body; `_FIELDS` are the ones indexed.
+_LABEL = re.compile(
+    r"^(?P<label>Description|Rationale|Impact|Audit|Remediation|Default Value"
+    r"|References|CIS Controls|Additional Information):\s*(?P<rest>.*)$"
+)
+_FIELDS = {"Audit": "audit", "Default Value": "default"}
+
+
+def _fields(body):
+    """Audit and default value text from one control's body lines."""
+    found, current = {}, None
+    for raw in body:
+        line = raw.lstrip("\f").rstrip()
+        if _FURNITURE.match(line):
+            continue
+        label = _LABEL.match(line.strip())
+        if label:
+            current = _FIELDS.get(label["label"])
+            if current:
+                found[current] = [label["rest"]] if label["rest"] else []
+            continue
+        if current:
+            found[current].append(line)
+    return {
+        key: re.sub(r"\n{3,}", "\n\n", "\n".join(text)).strip()
+        for key, text in found.items()
+    }
+
+
 def controls(text):
     lines = text.splitlines()
+    starts = [
+        i for i, line in enumerate(lines) if line.strip() == "Profile Applicability:"
+    ]
     found = []
-    for at, line in enumerate(lines):
-        if line.strip() != "Profile Applicability:":
-            continue
+    for n, at in enumerate(starts):
         heading = next(i for i in range(at - 1, -1, -1) if _HEADING.match(lines[i]))
+        end = len(lines) if n + 1 == len(starts) else starts[n + 1]
         title = " ".join(
             part.strip()
             for part in lines[heading:at]
@@ -48,8 +79,21 @@ def controls(text):
                 "level": min(levels),
                 "automated": assessment["kind"] == "Automated",
             }
+            | _fields(lines[at:end])
         )
     return found
+
+
+class _Dumper(yaml.SafeDumper):
+    """Multi-line strings as `|` blocks, so audit text reads as in the PDF."""
+
+
+def _str(dumper, value):
+    style = "|" if "\n" in value else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
+
+
+_Dumper.add_representer(str, _str)
 
 
 def main():
@@ -62,7 +106,16 @@ def main():
         ).stdout
         out = ROOT / "benchmarks" / f"{slug}.yml"
         header = f"# Generated from {pdf} by scripts/benchmark_index.py.\n"
-        out.write_text(header + yaml.safe_dump(controls(text), sort_keys=False))
+        out.write_text(
+            header
+            + yaml.dump(
+                controls(text),
+                Dumper=_Dumper,
+                sort_keys=False,
+                allow_unicode=True,
+                width=1000,
+            )
+        )
 
 
 if __name__ == "__main__":
