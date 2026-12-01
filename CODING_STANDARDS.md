@@ -19,3 +19,11 @@ back as plain text. Produce such values inside the expression that consumes
 them, e.g. `query('file', ...) | map('from_yaml')` as a filter argument,
 not in a role var or `set_fact` read by a later template. Unit tests call
 plugins directly and miss this; only Molecule catches it.
+
+## Tests outlive new controls
+
+Every section issue adds controls, so seam-1 tests name the controls they
+observe: select records by `control_id`, or pin the evaluated set with
+`only(...)` from `tests/unit/policy.py` before asserting on counts,
+summaries or rendered rows. Selection tests assert by level or section,
+never an exact list of control ids.

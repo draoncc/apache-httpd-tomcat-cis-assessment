@@ -10,6 +10,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.report_html import
     host_html,
     index_html,
 )
+from policy import only
 
 FIXTURES = Path(__file__).parent / "fixtures" / "httpd"
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
@@ -19,7 +20,7 @@ def _report(name="rocky9"):
     bundle = json.loads((FIXTURES / f"{name}.json").read_text())
     second = bundle["instances"][0] | {"name": "httpd-b.service"}
     bundle["instances"].append(second)
-    return evaluate(bundle, {}, {}, RUN)
+    return evaluate(bundle, only("8.1"), [], RUN)
 
 
 class _Page(HTMLParser):
@@ -76,7 +77,7 @@ def test_every_record_appears_in_host_html():
 
     rows = _parse(host_html(report)).rows
 
-    assert len(rows) == len(report["records"]) == 4
+    assert len(rows) == len(report["records"]) == 2
     for record, row in zip(report["records"], rows, strict=True):
         assert row["attrs"]["data-status"] == record["status"]
         assert row["attrs"]["data-instance"] == record["instance"]
@@ -90,11 +91,11 @@ def test_waiver_and_level_appear_per_record():
     waiver = {"justification": "Banner required by vendor", "expiration_date": None}
     report["records"][0] |= {"status": "WAIVED", "waiver": waiver}
 
-    [waived, *others] = _parse(host_html(report)).rows
+    [waived, other] = _parse(host_html(report)).rows
 
     assert waived["attrs"]["data-level"] == "1"
     assert "Banner required by vendor" in waived["text"]
-    assert all("Banner required by vendor" not in o["text"] for o in others)
+    assert "Banner required by vendor" not in other["text"]
 
 
 def test_record_text_is_escaped():
@@ -161,8 +162,8 @@ def test_host_html_offers_filters_for_present_statuses_levels_and_instances():
     page = _parse(host_html(report))
 
     assert page.filters == {
-        "status": ["", "PASS", "FAIL", "ERROR"],
-        "level": ["", "1", "2"],
+        "status": ["", "FAIL", "ERROR"],
+        "level": ["", "1"],
         "instance": ["", "httpd.service", "httpd-b.service"],
     }
 
@@ -175,7 +176,7 @@ def test_index_lists_every_host_with_counts_and_links():
     assert db["attrs"]["data-host"] == "db1"
     assert web["text"].split() == [
         "rocky9",
-        "2",
+        "0",
         "2",
         "0",
         "0",

@@ -7,6 +7,7 @@ import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
+from policy import only
 
 FIXTURES = Path(__file__).parent / "fixtures" / "httpd"
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
@@ -208,7 +209,7 @@ def test_summary_counts_per_status_and_level():
     second = _bundle("ServerTokens Full\n")["instances"][0] | {"name": "httpd-b"}
     bundle["instances"].append(second)
 
-    summary = evaluate(bundle, {}, [], RUN)["summary"]
+    summary = evaluate(bundle, only("8.1", "8.4"), [], RUN)["summary"]
 
     none = {"PASS": 0, "FAIL": 0, "MANUAL": 0, "NA": 0, "ERROR": 0, "WAIVED": 0}
     assert summary == {
@@ -419,12 +420,14 @@ def test_malformed_waiver_is_rejected_naming_its_key(entry):
 
 
 def test_summary_counts_waived():
-    report = evaluate(_two_instances(), {}, [{"8.1@httpd.service": WAIVER}], RUN)
+    waivers = [{"8.1@httpd.service": WAIVER}]
+
+    report = evaluate(_two_instances(), only("8.1"), waivers, RUN)
 
     none = {"PASS": 0, "FAIL": 0, "MANUAL": 0, "NA": 0, "ERROR": 0, "WAIVED": 0}
     assert report["summary"] == {
-        "status": none | {"PASS": 2, "FAIL": 1, "WAIVED": 1},
-        "level": {"1": none | {"FAIL": 1, "WAIVED": 1}, "2": none | {"PASS": 2}},
+        "status": none | {"FAIL": 1, "WAIVED": 1},
+        "level": {"1": none | {"FAIL": 1, "WAIVED": 1}, "2": none},
     }
 
 
@@ -464,40 +467,50 @@ def _control_ids(report):
     return {r["control_id"] for r in report["records"]}
 
 
-def test_level_1_profile_evaluates_only_level_1_controls():
-    report = evaluate(_bundle(""), {"levels": [1]}, {}, RUN)
+def _levels(report):
+    return {r["level"] for r in report["records"]}
 
-    assert _control_ids(report) == {"8.1"}
+
+def test_level_1_profile_evaluates_only_level_1_controls():
+    report = evaluate(_bundle(""), {"levels": [1]}, [], RUN)
+
+    assert _levels(report) == {1}
     assert report["levels"] == [1]
 
 
 def test_level_2_profile_evaluates_level_1_and_level_2_controls():
-    report = evaluate(_bundle(""), {"levels": [1, 2]}, {}, RUN)
+    report = evaluate(_bundle(""), {"levels": [1, 2]}, [], RUN)
 
-    assert _control_ids(report) == {"8.1", "8.4"}
+    assert _levels(report) == {1, 2}
     assert report["levels"] == [1, 2]
 
 
 def test_default_profile_is_level_2():
-    report = evaluate(_bundle(""), {}, {}, RUN)
+    report = evaluate(_bundle(""), {}, [], RUN)
 
-    assert _control_ids(report) == {"8.1", "8.4"}
+    assert _levels(report) == {1, 2}
     assert report["levels"] == [1, 2]
 
 
-def test_section_toggled_off_has_no_records():
-    report = evaluate(_bundle(""), {"section8": False}, {}, RUN)
+def _sections(report):
+    return {r["control_id"].split(".")[0] for r in report["records"]}
 
-    assert _control_ids(report) == set()
+
+def test_section_toggled_off_has_no_records():
+    report = evaluate(_bundle(""), {"section8": False}, [], RUN)
+
+    assert "8" not in _sections(report)
 
 
 def test_other_section_toggled_off_keeps_records():
-    report = evaluate(_bundle(""), {"section9": False, "section8": True}, {}, RUN)
+    report = evaluate(_bundle(""), {"section9": False, "section8": True}, [], RUN)
 
-    assert _control_ids(report) == {"8.1", "8.4"}
+    assert {"8.1", "8.4"} <= _control_ids(report)
+    assert "9" not in _sections(report)
 
 
 def test_control_toggled_off_has_no_record():
-    report = evaluate(_bundle(""), {"rule_8_1": False}, {}, RUN)
+    report = evaluate(_bundle(""), {"rule_8_1": False}, [], RUN)
 
-    assert _control_ids(report) == {"8.4"}
+    assert "8.1" not in _control_ids(report)
+    assert "8.4" in _control_ids(report)
