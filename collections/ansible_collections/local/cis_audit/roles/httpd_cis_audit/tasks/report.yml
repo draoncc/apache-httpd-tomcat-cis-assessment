@@ -34,6 +34,23 @@
         dest: "{{ httpd_cis_audit_report_dir }}/{{ httpd_cis_audit_run.run_id }}/httpd/{{ inventory_hostname }}.json"
         mode: "0644"
 
+    - name: Write host HTML report
+      ansible.builtin.copy:
+        content: "{{ httpd_cis_audit_report | local.cis_audit.report_html }}"
+        dest: "{{ httpd_cis_audit_report_dir }}/{{ httpd_cis_audit_run.run_id }}/httpd/{{ inventory_hostname }}.html"
+        mode: "0644"
+
+    # Hosts that failed collection have no report and are not listed.
+    - name: Write run index
+      run_once: true
+      ansible.builtin.copy:
+        content: >-
+          {{ ansible_play_hosts
+             | map('extract', hostvars, 'httpd_cis_audit_report')
+             | local.cis_audit.report_index_html }}
+        dest: "{{ httpd_cis_audit_report_dir }}/{{ httpd_cis_audit_run.run_id }}/httpd/index.html"
+        mode: "0644"
+
     - name: Dump evidence bundle (test-only)
       when: httpd_cis_audit_bundle_dump_dir | length > 0
       ansible.builtin.copy:

@@ -66,3 +66,19 @@
       loop: "{{ molecule_report_files.files }}"
       loop_control:
         label: "{{ item.path }}"
+
+    - name: Assert HTML report beside each JSON and a run index linking it
+      # Self-containment is asserted in tests/unit/test_report_html.py.
+      vars:
+        run_dir: "{{ item.path | dirname }}"
+        report: "{{ lookup('ansible.builtin.file', item.path) | from_json }}"
+        html: "{{ lookup('ansible.builtin.file', run_dir ~ '/' ~ inventory_hostname ~ '.html') }}"
+        index: "{{ lookup('ansible.builtin.file', run_dir ~ '/index.html') }}"
+      ansible.builtin.assert:
+        that:
+          - report.records[0].benchmark_version in html
+          - report.timestamp in html
+          - ('href=\"' ~ inventory_hostname ~ '.html\"') in index
+      loop: "{{ molecule_report_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
