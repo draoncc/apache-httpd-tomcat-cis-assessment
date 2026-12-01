@@ -34,6 +34,22 @@ host-wide one):
 
 Waived records get status `WAIVED` and the waiver in their `waiver` field.
 
+### Narrowing an audit
+
+- Profile: `--tags l1` evaluates Level 1 controls only; `--tags l2` (or no
+  tags) evaluates Level 1 + Level 2. The host report's `levels` records which.
+  Use `--tags`, not `--skip-tags`: every audit task carries both tags, so
+  skipping either skips the whole audit.
+- Sections and controls follow ansible-lockdown toggle naming
+  (`httpd_cis_audit_section<N>`,
+  `httpd_cis_audit_rule_<CIS number with dots as underscores>`),
+  all `true` by default and listed in the role's `defaults/main.yml`:
+  `-e httpd_cis_audit_section9=false` drops section 9,
+  `-e httpd_cis_audit_rule_8_4=false` drops control 8.4. Toggled-off controls
+  get no record.
+
+Every record carries its CIS `level` and `automated` flag.
+
 Save collected bundles as fixtures:
 `CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule`.
 

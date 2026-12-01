@@ -36,6 +36,20 @@ class Control:
             return Outcome("ERROR", None, str(exc))
 
 
+def select_controls(controls, levels, toggles):
+    """Controls of the selected levels, minus ansible-lockdown style toggles.
+
+    `toggles` keys: `section<N>` and `rule_<id>` (dots as `_`); absent is on.
+    """
+    return [
+        c
+        for c in controls
+        if c.level in levels
+        and toggles.get(f"section{c.section}", True)
+        and toggles.get("rule_" + c.id.replace(".", "_"), True)
+    ]
+
+
 @dataclass(frozen=True)
 class Benchmark:
     title: str
@@ -70,8 +84,8 @@ def record(run, playbook, benchmark, host, instance, control, outcome):
     }
 
 
-def host_report(run, playbook, host, records):
-    """Records wrapped with counts per status and per level."""
+def host_report(run, playbook, host, levels, records):
+    """Records wrapped with the evaluated levels and counts per status and level."""
     by_status = dict.fromkeys(STATUSES, 0)
     by_level = {str(level): dict.fromkeys(STATUSES, 0) for level in LEVELS}
     for rec in records:
@@ -84,6 +98,7 @@ def host_report(run, playbook, host, records):
         "timestamp": run["timestamp"],
         "playbook": playbook,
         "host": host["name"],
+        "levels": levels,
         "summary": {"status": by_status, "level": by_level},
         "records": records,
     }

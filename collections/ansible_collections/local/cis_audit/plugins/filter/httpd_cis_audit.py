@@ -5,6 +5,7 @@ import binascii
 import posixpath
 import re
 
+from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.utils.unsafe_proxy import wrap_var
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
@@ -57,9 +58,17 @@ def httpd_instance_evidence(unit, show, binary, version, dump, slurped):
     )
 
 
+def _coerce_toggles(policy):
+    # Extra vars arrive as strings: `-e httpd_cis_audit_section8=false`.
+    return {
+        key: value if key == "levels" else boolean(value, strict=True)
+        for key, value in policy.items()
+    }
+
+
 def httpd_report(bundle, policy, waivers, run):
     """Host report for an evidence bundle; see plugin_utils/httpd_audit.py."""
-    return wrap_var(evaluate(bundle, policy, waivers, run))
+    return wrap_var(evaluate(bundle, _coerce_toggles(policy), waivers, run))
 
 
 class FilterModule:

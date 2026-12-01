@@ -458,3 +458,46 @@ def test_file_etag_is_level_2_automated():
     record = _record(evaluate(_bundle(""), {}, [], RUN), "8.4")
 
     assert (record["level"], record["automated"]) == (2, True)
+
+
+def _control_ids(report):
+    return {r["control_id"] for r in report["records"]}
+
+
+def test_level_1_profile_evaluates_only_level_1_controls():
+    report = evaluate(_bundle(""), {"levels": [1]}, {}, RUN)
+
+    assert _control_ids(report) == {"8.1"}
+    assert report["levels"] == [1]
+
+
+def test_level_2_profile_evaluates_level_1_and_level_2_controls():
+    report = evaluate(_bundle(""), {"levels": [1, 2]}, {}, RUN)
+
+    assert _control_ids(report) == {"8.1", "8.4"}
+    assert report["levels"] == [1, 2]
+
+
+def test_default_profile_is_level_2():
+    report = evaluate(_bundle(""), {}, {}, RUN)
+
+    assert _control_ids(report) == {"8.1", "8.4"}
+    assert report["levels"] == [1, 2]
+
+
+def test_section_toggled_off_has_no_records():
+    report = evaluate(_bundle(""), {"section8": False}, {}, RUN)
+
+    assert _control_ids(report) == set()
+
+
+def test_other_section_toggled_off_keeps_records():
+    report = evaluate(_bundle(""), {"section9": False, "section8": True}, {}, RUN)
+
+    assert _control_ids(report) == {"8.1", "8.4"}
+
+
+def test_control_toggled_off_has_no_record():
+    report = evaluate(_bundle(""), {"rule_8_1": False}, {}, RUN)
+
+    assert _control_ids(report) == {"8.4"}

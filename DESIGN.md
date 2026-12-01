@@ -7,7 +7,7 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 - Benchmarks: latest **CIS Apache HTTP Server 2.4** and **CIS Apache Tomcat 9 / 10.1**. Version detected per instance selects the control set. (Q2)
 - CIS PDFs supplied by the user under `benchmarks/` are the source of truth; each result records the exact benchmark version. (Q23)
 - Tomcat 7, 8.x, 10.0 → reported as EOL finding, not audited. Tomcat 11 → audited against 10.1 controls with `benchmark_mismatch: true`. (Q2, Q28)
-- Level 1 + Level 2, each check tagged `l1` / `l2`. (Q5)
+- Level 1 + Level 2, selected with `l1` / `l2` tags; evaluation runs on the control node, so the tags set the evaluated levels and each result records its level. (Q5)
 - Target OSes: RHEL, CentOS, Oracle Linux, SLES, Debian — all with systemd.
 
 ## Execution

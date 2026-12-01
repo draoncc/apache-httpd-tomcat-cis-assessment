@@ -6,11 +6,12 @@
     molecule_reports: "{{ molecule_ephemeral }}/reports"
     molecule_scenario: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
   tasks:
-    - name: Audit again in check mode, with a waiver for 8.1
+    - name: Audit again in check mode, Level 1 profile, with a waiver for 8.1
       ansible.builtin.command:
         argv:
           - ansible-playbook
           - --check
+          - --tags=l1
           - "--extra-vars={{ {'httpd_cis_audit_waiver_files': [molecule_scenario ~ '/files/waivers.yml']} | to_json }}"
           - --inventory={{ molecule_ephemeral }}/inventory
           - --limit={{ inventory_hostname }}
@@ -55,7 +56,6 @@
       ansible.builtin.assert:
         that:
           - item.path is search('/\d{8}T\d{6}Z/httpd/')
-          - report.records | map(attribute='control_id') | list == ['8.1', '8.4']
           - record.benchmark_title == 'CIS Apache HTTP Server 2.4 Benchmark'
           - record.benchmark_version == 'v2.4.0'
           - record.instance == 'httpd.service'
@@ -89,3 +89,14 @@
       loop: "{{ molecule_report_files.files }}"
       loop_control:
         label: "{{ item.path }}"
+
+    - name: Assert tags select the profile (converge all levels, check run l1)
+      vars:
+        molecule_report_paths: "{{ molecule_report_files.files | map(attribute='path') | sort }}"
+        molecule_reports_by_run: "{{ query('ansible.builtin.file', *molecule_report_paths) | map('from_json') | list }}"
+      ansible.builtin.assert:
+        that:
+          - molecule_reports_by_run[0].levels == [1, 2]
+          - molecule_reports_by_run[0].records | map(attribute='control_id') | list == ['8.1', '8.4']
+          - molecule_reports_by_run[1].levels == [1]
+          - molecule_reports_by_run[1].records | map(attribute='control_id') | list == ['8.1']

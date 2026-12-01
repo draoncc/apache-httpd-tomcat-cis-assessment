@@ -12,15 +12,20 @@
       instances: "{{ httpd_cis_audit_instances }}"
   no_log: true  # raw config must not reach logs
 
-# Policy variables (#6) are not wired in yet.
+# Policy: profile and toggle variables, keyed without the role prefix.
 - name: Evaluate evidence bundle
+  vars:
+    httpd_cis_audit_policy_names: "{{ query('ansible.builtin.varnames', '^httpd_cis_audit_(levels|section\\d+|rule_\\w+)$') }}"
+    httpd_cis_audit_policy: >-
+      {{ dict(httpd_cis_audit_policy_names | map('regex_replace', '^httpd_cis_audit_', '')
+              | zip(query('ansible.builtin.vars', *httpd_cis_audit_policy_names))) }}
   ansible.builtin.set_fact:
     # Waiver files are read on the control node and parsed in this one
     # expression: an intermediate var would be rendered to a string, and
     # YAML dates (datetime.date) don't survive the round trip.
     httpd_cis_audit_report: >-
       {{ httpd_cis_audit_bundle | local.cis_audit.httpd_report(
-           {},
+           httpd_cis_audit_policy,
            query('ansible.builtin.file', *httpd_cis_audit_waiver_files) | map('from_yaml') | list,
            httpd_cis_audit_run) }}
 

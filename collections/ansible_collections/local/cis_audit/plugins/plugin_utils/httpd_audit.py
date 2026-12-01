@@ -5,7 +5,14 @@ from functools import cached_property
 
 from . import httpd_config
 from .httpd_controls import CONTROLS
-from .report import Benchmark, Outcome, host_report, record
+from .report import (
+    LEVELS,
+    Benchmark,
+    Outcome,
+    host_report,
+    record,
+    select_controls,
+)
 from .waivers import Waivers
 
 BUNDLE_SCHEMA_VERSION = 1
@@ -36,8 +43,9 @@ class Instance:
 def evaluate(bundle, policy, waivers, run):
     """Host report for one evidence bundle.
 
-    `waivers` is a list of parsed waiver files, merged in order. `policy`
-    is accepted for the stable entry point; no control reads it yet.
+    `policy` holds the role's policy variables without the role prefix,
+    e.g. `levels`, `section8`, `rule_8_1` (see `select_controls`).
+    `waivers` is a list of parsed waiver files, merged in order.
     """
     if bundle.get("schema_version") != BUNDLE_SCHEMA_VERSION:
         raise ValueError(
@@ -45,12 +53,14 @@ def evaluate(bundle, policy, waivers, run):
             f", expected {BUNDLE_SCHEMA_VERSION}"
         )
     host = bundle["host"]
+    levels = sorted(policy.get("levels", LEVELS))
+    controls = select_controls(CONTROLS, levels, policy)
     run_date = datetime.date.fromisoformat(run["timestamp"][:10])
     merged = Waivers(waivers, run_date)
     records = []
     for evidence in bundle["instances"]:
         instance = Instance(evidence)
-        for control in CONTROLS:
+        for control in controls:
             waiver = merged.find(control.id, evidence["name"])
             if waiver and not waiver.run:
                 outcome = Outcome("WAIVED", None, "Waived; check not run")
@@ -63,4 +73,4 @@ def evaluate(bundle, policy, waivers, run):
     if not bundle["instances"]:
         outcome = Outcome("NA", None, "No HTTPD instance discovered")
         records.append(record(run, PLAYBOOK, BENCHMARK, host, None, None, outcome))
-    return host_report(run, PLAYBOOK, host, records)
+    return host_report(run, PLAYBOOK, host, levels, records)
