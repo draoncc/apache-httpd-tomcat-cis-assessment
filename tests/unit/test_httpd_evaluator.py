@@ -44,8 +44,12 @@ def _bundle(config, included=None):
     }
 
 
+def _records(report, control_id):
+    return [r for r in report["records"] if r["control_id"] == control_id]
+
+
 def _record(report, control_id):
-    [record] = [r for r in report["records"] if r["control_id"] == control_id]
+    [record] = _records(report, control_id)
     return record
 
 
@@ -208,8 +212,8 @@ def test_summary_counts_per_status_and_level():
 
     none = {"PASS": 0, "FAIL": 0, "MANUAL": 0, "NA": 0, "ERROR": 0, "WAIVED": 0}
     assert summary == {
-        "status": none | {"PASS": 1, "FAIL": 1},
-        "level": {"1": none | {"PASS": 1, "FAIL": 1}, "2": none},
+        "status": none | {"PASS": 3, "FAIL": 1},
+        "level": {"1": none | {"PASS": 1, "FAIL": 1}, "2": none | {"PASS": 2}},
     }
 
 
@@ -348,7 +352,7 @@ def test_instance_suffix_scopes_waiver_to_that_instance():
 
     report = evaluate(_two_instances(), {}, waivers, RUN)
 
-    statuses = {r["instance"]: r["status"] for r in report["records"]}
+    statuses = {r["instance"]: r["status"] for r in _records(report, "8.1")}
     assert statuses == {"httpd.service": "FAIL", "httpd-b.service": "WAIVED"}
 
 
@@ -360,7 +364,7 @@ def test_instance_waiver_takes_precedence_over_host_wide():
     report = evaluate(_two_instances(), {}, waivers, RUN)
 
     justifications = {
-        r["instance"]: r["waiver"]["justification"] for r in report["records"]
+        r["instance"]: r["waiver"]["justification"] for r in _records(report, "8.1")
     }
     assert justifications == {
         "httpd.service": "Banner required by vendor",
@@ -419,6 +423,38 @@ def test_summary_counts_waived():
 
     none = {"PASS": 0, "FAIL": 0, "MANUAL": 0, "NA": 0, "ERROR": 0, "WAIVED": 0}
     assert report["summary"] == {
-        "status": none | {"FAIL": 1, "WAIVED": 1},
-        "level": {"1": none | {"FAIL": 1, "WAIVED": 1}, "2": none},
+        "status": none | {"PASS": 2, "FAIL": 1, "WAIVED": 1},
+        "level": {"1": none | {"FAIL": 1, "WAIVED": 1}, "2": none | {"PASS": 2}},
     }
+
+
+@pytest.mark.parametrize(
+    "config",
+    ["", "FileETag None\n", "FileETag MTime Size\n", "FileETag -INode\n"],
+)
+def test_file_etag_without_inode_passes(config):
+    report = evaluate(_bundle(config), {}, [], RUN)
+
+    assert _record(report, "8.4")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        "FileETag All\n",
+        "FileETag INode MTime\n",
+        "FileETag +inode\n",
+        "FileETag inode\nFileETag None\n",
+    ],
+)
+def test_file_etag_with_inode_fails(config):
+    record = _record(evaluate(_bundle(config), {}, [], RUN), "8.4")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["FileETag"][0]["line"] == 1
+
+
+def test_file_etag_is_level_2_automated():
+    record = _record(evaluate(_bundle(""), {}, [], RUN), "8.4")
+
+    assert (record["level"], record["automated"]) == (2, True)
