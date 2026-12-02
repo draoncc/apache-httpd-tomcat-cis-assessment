@@ -162,6 +162,10 @@ their condition holds; the bundle has no loaded-module or define list.
 | `commands.webapps` | `find <catalina_base>/webapps <catalina_home>/webapps -mindepth 1 -maxdepth 1 -printf ...` (CIS 1.1, 2.6), same line format and errors as the HTTPD `find` listings. |
 | `account` | Service `user`/`group` (section 4): `tomcat_cis_audit_service_user`/`_group`, else the running JVM's (`ps -o user=,group= -p <pid>`), else the unit's `User`/`Group` (`systemctl show`; no `User` is root, no `Group` the user's primary group, `id -gn`). `null` parts are unknown; section 4 then reports `ERROR`. |
 | `commands.permissions` | `find -L <paths> -maxdepth 0 -printf ...` over `catalina_home`, `catalina_base`, `<base>/conf`, `logs`, `temp`, `webapps`, `<home>/bin` and the `<base>/conf` files CIS 4.8–4.15 name; same shape and line format as HTTPD's `commands.<key>`. Absent when there are no paths. |
+| `files.<path>` (sections 7-10) | Also `conf/{catalina.policy,catalina.properties,context.xml,logging.properties,web.xml}` under `catalina_base` (always tried), context descriptors `conf/<engine>/<host>/<app>.xml`, and each application's own `webapps/<app>/{WEB-INF/classes/logging.properties,META-INF/context.xml,WEB-INF/web.xml}` that exists. An application file absent from `files` does not exist. |
+| `webapps` | Application directory names under `<catalina_base>/webapps`, sorted; `null` when it could not be listed (controls ERROR). |
+| `stats.<dir>` | Every JULI file handler `directory` in the collected `logging.properties` (default `${catalina.base}/logs`, `${catalina.*}` resolved): `{exists, isdir, owner, group, mode}`, `{exists: false}`, or `error` (CIS 7.6). |
+| `jvm_args` | The running JVM's argv (`/proc/<pid>/cmdline`); `null` when not running. Controls report only the `-D` flags they judge, never the whole list. |
 
 `product_version` selects the benchmark: 9 → Tomcat 9 v1.2.0, 10.1 → Tomcat
 10.1 v1.0.0, 11 → 10.1 with `benchmark_mismatch: true`; 7 / 8.x / 10.0 get
