@@ -1,0 +1,4 @@
+---
+# CIS section 5: Configure Realms.
+tomcat_cis_audit_rule_5_1: true
+tomcat_cis_audit_rule_5_2: true
