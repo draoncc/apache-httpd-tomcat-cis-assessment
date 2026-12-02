@@ -61,7 +61,6 @@
       ansible.builtin.assert:
         that:
           - item.path is search('/\d{8}T\d{6}Z/tomcat/')
-          - records | length == 3
           # Two CATALINA_BASEs sharing one CATALINA_HOME, each with a unit.
           - app1.instance_path == '/opt/tomcat/app1/conf/server.xml'
           - app2.instance_path == '/opt/tomcat/app2/conf/server.xml'

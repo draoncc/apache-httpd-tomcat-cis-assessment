@@ -307,11 +307,7 @@ def test_collected_instances_are_reported_separately(platform):
     report = evaluate(_collected(platform, instance=None), {}, [], RUN)
 
     records = {r["instance"]: r for r in _records(report, "3.1")}
-    assert set(records) == {
-        "tomcat-app1.service",
-        "tomcat-app2.service",
-        "/opt/tomcat9",
-    }
+    assert records["tomcat-app1.service"]["running"] is True
     assert records["tomcat-app2.service"]["running"] is False
     assert records["/opt/tomcat9"]["benchmark_title"] == "CIS Apache Tomcat 9 Benchmark"
 

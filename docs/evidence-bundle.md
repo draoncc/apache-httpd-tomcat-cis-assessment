@@ -149,7 +149,7 @@ their condition holds; the bundle has no loaded-module or define list.
 | --- | --- |
 | `host` | As for HTTPD, without `commands`. |
 | `name` | Instance name: `unit`, else `catalina_base`, else `pid <n>`. |
-| `unit` | systemd unit whose `ExecStart` runs a Tomcat JVM (`org.apache.catalina.startup.Bootstrap`) or `catalina.sh` / `startup.sh`, or whose `Environment` sets `CATALINA_BASE` / `CATALINA_HOME`; any name. `null` for a Tomcat JVM outside any unit (found in `ps`). |
+| `unit` | systemd unit whose `ExecStart` runs a Tomcat JVM (`org.apache.catalina.startup.Bootstrap`) or `catalina.sh` / `startup.sh`, or whose `Environment` sets `CATALINA_BASE` / `CATALINA_HOME`; any name. `null` for a Tomcat JVM outside any unit (found in `ps`). A JVM is its unit's by `MainPID`, or by running the unit's `CATALINA_BASE` (forking wrapper, or a stopped unit's base started by hand: then `running` is `true`). |
 | `catalina_base`, `catalina_home` | `-Dcatalina.base` / `-Dcatalina.home` of the running JVM (`/proc/<pid>/cmdline`), else `CATALINA_BASE` / `CATALINA_HOME` from the unit's `Environment`, else `-D` arguments in its `ExecStart`, else the install its `bin/catalina.sh` belongs to. Either one defaults to the other. |
 | `path` | `<catalina_base>/conf/server.xml`, or `null` when no base was found. |
 | `running` | Unit `ActiveState` is `active` or `reloading`; always `true` for a JVM outside a unit. |
