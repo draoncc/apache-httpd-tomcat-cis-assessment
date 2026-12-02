@@ -15,10 +15,11 @@
       instances: "{{ tomcat_cis_audit_instances }}"
   no_log: true  # raw config must not reach logs
 
-# Policy: profile and toggle variables, keyed without the role prefix.
+# Policy: profile, toggle and threshold variables, keyed without the
+# role prefix.
 - name: Evaluate evidence bundle
   vars:
-    tomcat_cis_audit_policy_names: "{{ query('ansible.builtin.varnames', '^tomcat_cis_audit_(levels|section\\d+|rule_\\w+)$') }}"
+    tomcat_cis_audit_policy_names: "{{ query('ansible.builtin.varnames', '^tomcat_cis_audit_') | local.cis_audit.tomcat_policy_var_names }}"
     tomcat_cis_audit_policy: >-
       {{ dict(tomcat_cis_audit_policy_names | map('regex_replace', '^tomcat_cis_audit_', '')
               | zip(query('ansible.builtin.vars', *tomcat_cis_audit_policy_names))) }}

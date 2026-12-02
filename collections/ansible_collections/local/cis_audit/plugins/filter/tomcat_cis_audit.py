@@ -11,9 +11,13 @@ from ansible.utils.unsafe_proxy import wrap_var
 from ansible_collections.local.cis_audit.plugins.plugin_utils import tomcat_discovery
 from ansible_collections.local.cis_audit.plugins.plugin_utils.policy import (
     coerce_policy,
+    policy_var_names,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
     evaluate,
+)
+from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_controls import (
+    POLICY_DEFAULTS,
 )
 
 _MANIFEST = "META-INF/MANIFEST.MF"
@@ -103,9 +107,19 @@ def tomcat_instance_evidence(candidate, paths, server_xml, catalina_jar):
     )
 
 
+def tomcat_policy_var_names(names):
+    """Role vars that make up the evaluator policy: profile, toggles, thresholds.
+
+    Thresholds are the keys of POLICY_DEFAULTS, so adding one needs no
+    change to the role's tasks.
+    """
+    return policy_var_names(names, "tomcat_cis_audit_", POLICY_DEFAULTS)
+
+
 def tomcat_report(bundle, policy, waivers, run):
     """Host report for an evidence bundle; see plugin_utils/tomcat_audit.py."""
-    return wrap_var(evaluate(bundle, coerce_policy(policy), waivers, run))
+    policy = coerce_policy(policy, POLICY_DEFAULTS)
+    return wrap_var(evaluate(bundle, policy, waivers, run))
 
 
 class FilterModule:
@@ -114,5 +128,6 @@ class FilterModule:
             "tomcat_candidates": tomcat_candidates,
             "tomcat_catalina_paths": tomcat_catalina_paths,
             "tomcat_instance_evidence": tomcat_instance_evidence,
+            "tomcat_policy_var_names": tomcat_policy_var_names,
             "tomcat_report": tomcat_report,
         }
