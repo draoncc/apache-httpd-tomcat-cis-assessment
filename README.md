@@ -81,6 +81,13 @@ httpd can't resolve them on its own (e.g. `User` set from an environment variabl
 entries and root-only paths need `become`; without it those controls report
 `ERROR` (insufficient privilege), never `FAIL`.
 
+Tomcat section 4 (configuration permissions) wants `CATALINA_HOME`,
+`CATALINA_BASE`, their directories and config files owned by
+`tomcat_cis_audit_config_owner` (CIS: `tomcat_admin`) and in the group the
+instance runs as: the running JVM's, else its unit's `User`/`Group`
+(systemd defaults: root, the user's primary group). Override with
+`tomcat_cis_audit_service_user` / `tomcat_cis_audit_service_group`.
+
 ### Logging
 
 Section 6 judges logging per context: the main server and each

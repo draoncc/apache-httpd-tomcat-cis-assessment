@@ -1,0 +1,225 @@
+"""CIS section 4: Protect Tomcat Configurations.
+
+Each control checks one path's owner, group and mode (`find -L -maxdepth 0`
+listed by collection, `commands.permissions`), as CIS's `find -follow
+-maxdepth 0 \\( -perm /... -o ! -user tomcat_admin -o ! -group tomcat \\)`:
+
+- owner: `tomcat_cis_audit_config_owner` (CIS: tomcat_admin);
+- group: the service group (`account.group`): the one the instance runs as,
+  or `tomcat_cis_audit_service_group`;
+- mode: none of the bits CIS forbids.
+
+CIS names `$CATALINA_HOME/conf`, `logs`, `temp`, `webapps` and the config
+files; Tomcat reads those from `$CATALINA_BASE` (the same directory when
+there is one instance), so they are checked there. `bin` stays under
+`$CATALINA_HOME`. Tomcat 9 v1.2.0 and 10.1 v1.0.0 share 4.1-4.15.
+"""
+
+import posixpath
+from dataclasses import dataclass
+
+from .. import posix
+from ..report import Control, EvidenceError, Outcome
+
+# Policy (role vars `tomcat_cis_audit_<key>`), CIS values by default.
+POLICY_DEFAULTS = {
+    # CIS: an administrative account owns the files; the service group reads.
+    "config_owner": "tomcat_admin",
+}
+
+# Mode bits CIS forbids (find -perm /...).
+_DIRECTORY = 0o027  # o+rwx,g=w
+_DIRECTORY_GROUP_WRITABLE = 0o007  # o+rwx (logs, temp)
+_FILE = 0o177  # o+rwx,g+rwx,u+x
+_READ_ONLY_FILE = 0o377  # o+rwx,g+rwx,u+wx (web.xml)
+
+
+@dataclass(frozen=True)
+class _Target:
+    id: str
+    title: str
+    root: str  # "home" or "base"
+    parts: tuple
+    forbidden: int
+    # CATALINA_HOME / CATALINA_BASE themselves: missing is ERROR, not NA.
+    required: bool = False
+
+    def path(self, home, base):
+        root = {"home": home, "base": base}[self.root]
+        return posixpath.join(posixpath.normpath(root), *self.parts)
+
+
+def _config_file(id_, name, title=None):
+    forbidden = _READ_ONLY_FILE if name == "web.xml" else _FILE
+    title = title or f"Restrict access to Tomcat {name}"
+    return _Target(id_, title, "base", ("conf", name), forbidden)
+
+
+_TARGETS = (
+    _Target("4.1", "Restrict access to $CATALINA_HOME", "home", (), _DIRECTORY, True),
+    _Target("4.2", "Restrict access to $CATALINA_BASE", "base", (), _DIRECTORY, True),
+    _Target(
+        "4.3",
+        "Restrict access to Tomcat configuration directory",
+        "base",
+        ("conf",),
+        _DIRECTORY,
+    ),
+    _Target(
+        "4.4",
+        "Restrict access to Tomcat logs directory",
+        "base",
+        ("logs",),
+        _DIRECTORY_GROUP_WRITABLE,
+    ),
+    _Target(
+        "4.5",
+        "Restrict access to Tomcat temp directory",
+        "base",
+        ("temp",),
+        _DIRECTORY_GROUP_WRITABLE,
+    ),
+    _Target(
+        "4.6",
+        "Restrict access to Tomcat binaries directory",
+        "home",
+        ("bin",),
+        _DIRECTORY,
+    ),
+    _Target(
+        "4.7",
+        "Restrict access to Tomcat web application directory",
+        "base",
+        ("webapps",),
+        _DIRECTORY,
+    ),
+    _config_file("4.8", "catalina.properties"),
+    _config_file("4.9", "catalina.policy"),
+    _config_file("4.10", "context.xml"),
+    _config_file("4.11", "logging.properties"),
+    _config_file("4.12", "server.xml"),
+    _config_file("4.13", "tomcat-users.xml"),
+    _config_file("4.14", "web.xml"),
+    _config_file(
+        "4.15", "jaspic-providers.xml", "Restrict access to jaspic-providers.xml"
+    ),
+)
+
+
+def listed_paths(home, base):
+    """Paths collection lists for section 4, or none without both roots."""
+    if not home or not base:
+        return []
+    return list(dict.fromkeys(t.path(home, base) for t in _TARGETS))
+
+
+def _first_line(result):
+    if not result or result.get("rc") != 0:
+        return None
+    return next(iter(result.get("stdout", "").splitlines()), "").strip() or None
+
+
+def _unit_properties(result):
+    if not result or result.get("rc") != 0:
+        return None
+    lines = result.get("stdout", "").splitlines()
+    return dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def service_account(ps, unit, service_user="", service_group="", primary=None):
+    """{user, group} the instance runs as, for collection.
+
+    `ps`: `ps -o user=,group= -p <pid>` of the running JVM; `unit`:
+    `systemctl show --property=User,Group <unit>`; `primary`: `id -gn
+    <user>`, looked up when only the user is known. Role overrides win; a
+    unit without `User=` runs as root. Unknown parts are None.
+    """
+    running = (_first_line(ps) or "").split()
+    properties = _unit_properties(unit)
+    if service_user:
+        user, group = service_user, None
+    elif len(running) == 2:
+        user, group = running
+    elif properties is not None:
+        user = properties.get("User") or "root"
+        group = properties.get("Group") or (None if properties.get("User") else "root")
+    else:
+        user, group = None, None
+    group = service_group or group or (_first_line(primary) if user else None)
+    return {"user": user, "group": group}
+
+
+def _account(instance):
+    account = instance.evidence.get("account") or {}
+    if not account.get("group"):
+        raise EvidenceError(
+            f"service group unknown (user {account.get('user')}); set "
+            "tomcat_cis_audit_service_group"
+        )
+    return account
+
+
+def _entry(instance, path):
+    """Listed metadata of `path`, or None when it does not exist."""
+    found = posix.listing(
+        instance.evidence.get("commands", {}).get("permissions"),
+        "find -L -maxdepth 0",
+    )
+    if path in found.missing:
+        return None
+    for entry in found.entries:
+        if entry.path == path:
+            return entry
+    raise EvidenceError(f"{path} was not listed")
+
+
+def _check(target):
+    def check(instance):
+        evidence = instance.evidence
+        path = target.path(evidence["catalina_home"], evidence["catalina_base"])
+        account = _account(instance)
+        entry = _entry(instance, path)
+        if entry is None:
+            if target.required:
+                raise EvidenceError(f"{path} does not exist")
+            return Outcome(
+                "NA", {"path": path, "missing": True}, f"{path} does not exist"
+            )
+        owner = instance.policy["config_owner"]
+        group = account["group"]
+        problems = []
+        if entry.owner != owner:
+            problems.append(f"owner {entry.owner}, not {owner}")
+        if entry.group != group:
+            problems.append(f"group {entry.group}, not {group}")
+        if granted := entry.mode & target.forbidden:
+            problems.append(f"mode {entry.mode:04o} grants {granted:04o}")
+        report = entry.report() | {
+            "expected": {
+                "owner": owner,
+                "group": group,
+                "forbidden": f"{target.forbidden:04o}",
+            },
+            "account": {"user": account.get("user"), "group": group},
+        }
+        if problems:
+            return Outcome("FAIL", report, f"{path}: " + "; ".join(problems))
+        return Outcome("PASS", report, f"{path} is restricted")
+
+    return check
+
+
+_CONTROLS = tuple(
+    Control(
+        id=t.id,
+        title=t.title,
+        level=1,
+        automated=True,
+        section=4,
+        check=_check(t),
+    )
+    for t in _TARGETS
+)
+
+TOMCAT_9 = _CONTROLS
+TOMCAT_10_1 = _CONTROLS

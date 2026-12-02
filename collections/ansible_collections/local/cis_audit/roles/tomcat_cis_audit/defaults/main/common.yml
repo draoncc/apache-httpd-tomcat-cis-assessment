@@ -22,6 +22,12 @@ tomcat_cis_audit_section10: true
 # Control toggles: tomcat_cis_audit_rule_<CIS number, dots as underscores>,
 # in section<N>.yml. false skips that control; it gets no record.
 
+# Service account an instance runs as; section 4 checks its group.
+# Empty: the running JVM's user and group, else its unit's User/Group
+# (systemd defaults: root, the user's primary group). Set to override.
+tomcat_cis_audit_service_user: ""
+tomcat_cis_audit_service_group: ""
+
 # Waiver files (InSpec waivers.yml format), merged in order. Separate from
 # httpd_cis_audit_waiver_files: control numbers differ between benchmarks.
 tomcat_cis_audit_waiver_files: []

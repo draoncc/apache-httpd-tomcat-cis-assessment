@@ -1,0 +1,29 @@
+---
+# prepare.yml: tomcat-app2 runs as tomcat:tomcat with its files owned
+# tomcat_admin:tomcat as CIS asks; tomcat-app1 and Tomcat 9 run as root over
+# root-owned tarball files. Section 4 is Level 1, so both reports carry it.
+- name: Assert section 4 on every instance
+  vars:
+    section4: "{{ molecule_report.records | selectattr('control_id', 'match', '4\\.\\d+$') | list }}"
+    app1: "{{ section4 | selectattr('instance', 'eq', 'tomcat-app1.service') | list }}"
+    app2: "{{ section4 | selectattr('instance', 'eq', 'tomcat-app2.service') | list }}"
+    tomcat9: "{{ section4 | selectattr('instance', 'eq', '/opt/tomcat9') | list }}"
+    app1_base: "{{ app1 | selectattr('control_id', 'eq', '4.2') | first }}"
+    app2_web_xml: "{{ app2 | selectattr('control_id', 'eq', '4.14') | first }}"
+  ansible.builtin.assert:
+    that:
+      - app2 | length == 15
+      - app2 | map(attribute='status') | unique | list == ['PASS']
+      - app2_web_xml.evidence.path == '/opt/tomcat/app2/conf/web.xml'
+      - app2_web_xml.evidence.mode == '0400'
+      - "app2_web_xml.evidence.account == {'user': 'tomcat', 'group': 'tomcat'}"
+      - app1 | length == 15
+      - app1_base.status == 'FAIL'
+      - app1_base.evidence.owner == 'root'
+      - "app1_base.evidence.account == {'user': 'root', 'group': 'root'}"
+      - tomcat9 | length == 15
+      - tomcat9 | map(attribute='status') | unique | list == ['FAIL']
+  loop: "{{ [molecule_converge_report, molecule_check_report] }}"
+  loop_control:
+    loop_var: molecule_report
+    label: "{{ molecule_report.run_id }}"
