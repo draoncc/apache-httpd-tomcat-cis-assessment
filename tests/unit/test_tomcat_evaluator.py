@@ -1,15 +1,14 @@
 import copy
 import json
-from pathlib import Path
 
 import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
     evaluate,
 )
+from collected import PLATFORMS, collected
 
-FIXTURES = Path(__file__).parent / "fixtures" / "tomcat"
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
-BASE = "/var/lib/tomcat10"
+BASE = "/opt/tomcat/app1"
 SERVER_XML = f"{BASE}/conf/server.xml"
 
 
@@ -25,14 +24,14 @@ def _server_xml(shutdown="SHUTDOWN", body=""):
 def _bundle(server_xml, version="10.1.60"):
     return {
         "schema_version": 1,
-        "host": {"name": "app1", "os_family": "Debian", "os_version": "12"},
+        "host": {"name": "app1", "os_family": "RedHat", "os_version": "10.1"},
         "instances": [
             {
-                "name": "tomcat10.service",
-                "unit": "tomcat10.service",
+                "name": "tomcat-app1.service",
+                "unit": "tomcat-app1.service",
                 "path": SERVER_XML,
                 "catalina_base": BASE,
-                "catalina_home": "/usr/share/tomcat10",
+                "catalina_home": "/opt/tomcat/apache-tomcat-10.1.34",
                 "running": True,
                 "product_version": version,
                 "files": {SERVER_XML: {"content": server_xml}},
@@ -104,7 +103,7 @@ def test_end_of_life_version_gets_one_finding_and_no_controls(version):
     [record] = report["records"]
     assert record["status"] == "FAIL"
     assert record["control_id"] is None
-    assert record["instance"] == "tomcat10.service"
+    assert record["instance"] == "tomcat-app1.service"
     assert record["product_version"] == version
     assert "end of life" in record["message"]
     assert record["benchmark_title"] is None
@@ -225,7 +224,7 @@ def test_default_shutdown_stays_visible_as_evidence():
 WAIVER = {"justification": "Port disabled", "expiration_date": "2027-06-30"}
 
 
-@pytest.mark.parametrize("key", ["3.1", "3.1@tomcat10.service"])
+@pytest.mark.parametrize("key", ["3.1", "3.1@tomcat-app1.service"])
 def test_waiver_marks_control_waived(key):
     report = evaluate(_bundle(_server_xml()), {}, [{key: WAIVER}], RUN)
 
@@ -236,7 +235,7 @@ def test_waiver_marks_control_waived(key):
 
 
 def test_waiver_for_another_instance_does_not_apply():
-    waivers = [{"3.1@tomcat9.service": WAIVER}]
+    waivers = [{"3.1@tomcat-app2.service": WAIVER}]
 
     record = _record(evaluate(_bundle(_server_xml()), {}, waivers, RUN), "3.1")
 
@@ -262,6 +261,18 @@ def test_level_1_profile_evaluates_only_level_1_controls():
     assert report["levels"] == [1]
 
 
+def test_root_only_config_is_error_for_insufficient_privilege():
+    bundle = _bundle(_server_xml())
+    # As slurp reports it without root.
+    unreadable = {"error": f"file is not readable: {SERVER_XML}"}
+    bundle["instances"][0]["files"][SERVER_XML] = unreadable
+
+    record = _record(evaluate(bundle, {}, [], RUN), "3.1")
+
+    assert record["status"] == "ERROR"
+    assert "insufficient privilege" in record["message"]
+
+
 def test_host_without_instances_gets_one_na_record():
     bundle = _bundle(_server_xml()) | {"instances": []}
 
@@ -272,26 +283,42 @@ def test_host_without_instances_gets_one_na_record():
     assert "Tomcat" in record["message"]
 
 
-def _collected(name):
-    """Bundle saved by Molecule (CIS_AUDIT_BUNDLE_DUMP_DIR)."""
-    return json.loads((FIXTURES / f"{name}.json").read_text())
+def _collected(platform, instance=""):
+    return collected(platform, instance, role="tomcat")
 
 
-def test_collected_debian12_default_config_fails():
-    record = _record(evaluate(_collected("debian12"), {}, [], RUN), "3.1")
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_stock_config_fails(platform):
+    record = _record(evaluate(_collected(platform), {}, [], RUN), "3.1")
 
     assert record["status"] == "FAIL"
     assert record["benchmark_version"] == "v1.0.0"
     assert record["evidence"] | {"line": None} == {
         "file": SERVER_XML,
         "line": None,
-        "port": "-1",
+        "port": "8005",
         "shutdown": "SHUTDOWN",
     }
+    assert not record["out_of_spec"]
 
 
-def test_collected_debian12_with_secrets_passes_and_leaks_none():
-    bundle = copy.deepcopy(_collected("debian12"))
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_instances_are_reported_separately(platform):
+    report = evaluate(_collected(platform, instance=None), {}, [], RUN)
+
+    records = {r["instance"]: r for r in _records(report, "3.1")}
+    assert set(records) == {
+        "tomcat-app1.service",
+        "tomcat-app2.service",
+        "/opt/tomcat9",
+    }
+    assert records["tomcat-app2.service"]["running"] is False
+    assert records["/opt/tomcat9"]["benchmark_title"] == "CIS Apache Tomcat 9 Benchmark"
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_with_secrets_passes_and_leaks_none(platform):
+    bundle = copy.deepcopy(_collected(platform))
     bundle["instances"][0]["files"][SERVER_XML] = {"content": SECRET_CONFIG}
 
     report = evaluate(bundle, {}, [], RUN)
@@ -301,7 +328,8 @@ def test_collected_debian12_with_secrets_passes_and_leaks_none():
         assert value not in json.dumps(report)
 
 
-def test_report_carries_no_raw_config_content():
-    report = evaluate(_collected("debian12"), {}, [], RUN)
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_report_carries_no_raw_config_content(platform):
+    report = evaluate(_collected(platform, instance=None), {}, [], RUN)
 
     assert "<Connector" not in json.dumps(report)

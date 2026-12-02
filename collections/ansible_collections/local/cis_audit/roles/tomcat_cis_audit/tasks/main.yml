@@ -13,9 +13,12 @@
 
 - name: Collect evidence per instance
   ansible.builtin.include_tasks: collect.yml
-  loop: "{{ tomcat_cis_audit_units }}"
+  loop: "{{ tomcat_cis_audit_candidates }}"
   loop_control:
-    loop_var: tomcat_cis_audit_unit
+    loop_var: tomcat_cis_audit_candidate
+    label: "{{ tomcat_cis_audit_label }}"
+  vars:
+    tomcat_cis_audit_label: "{{ tomcat_cis_audit_candidate.unit or 'pid ' ~ tomcat_cis_audit_candidate.pid }}"
 
 - name: Evaluate and report
   ansible.builtin.import_tasks: report.yml

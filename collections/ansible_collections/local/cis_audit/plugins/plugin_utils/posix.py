@@ -11,6 +11,14 @@ _UID_MIN = re.compile(r"^\s*UID_MIN\s+(?P<value>\d+)", re.MULTILINE)
 DEFAULT_UID_MIN = 1000
 
 
+def privilege(reason):
+    """Reason for unreadable evidence, marked when it is for lack of privilege."""
+    # slurp says "file is not readable"; httpd says "(13)Permission denied".
+    if "not readable" in reason or "Permission denied" in reason:
+        return f"insufficient privilege: {reason}"
+    return reason
+
+
 # Field count and numeric fields per getent database.
 _GETENT = {"passwd": (7, (2, 3)), "group": (4, (2,)), "shadow": (9, ())}
 

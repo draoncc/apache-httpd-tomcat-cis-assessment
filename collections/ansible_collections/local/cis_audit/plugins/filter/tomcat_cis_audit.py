@@ -5,10 +5,10 @@ import binascii
 import io
 import posixpath
 import re
-import shlex
 import zipfile
 
 from ansible.utils.unsafe_proxy import wrap_var
+from ansible_collections.local.cis_audit.plugins.plugin_utils import tomcat_discovery
 from ansible_collections.local.cis_audit.plugins.plugin_utils.policy import (
     coerce_policy,
 )
@@ -26,10 +26,6 @@ _SERVER_INFO_VERSION = re.compile(
 )
 
 
-def _unit_properties(show):
-    return dict(line.split("=", 1) for line in show["stdout_lines"] if "=" in line)
-
-
 def _decoded(result):
     """Slurped bytes, or None when the file was not read."""
     if "content" not in result:
@@ -40,22 +36,16 @@ def _decoded(result):
         return None
 
 
-def tomcat_catalina_paths(show, cmdline):
-    """CATALINA_BASE / CATALINA_HOME of a unit: from the running process's
-    -Dcatalina.base / -Dcatalina.home, else from the unit's Environment.
-    """
-    found = {}
+def tomcat_candidates(show, ps):
+    """Discovered instances; see plugin_utils/tomcat_discovery.py."""
+    return wrap_var(tomcat_discovery.candidates(show, ps))
+
+
+def tomcat_catalina_paths(candidate, cmdline):
+    """CATALINA_BASE / CATALINA_HOME; see plugin_utils/tomcat_discovery.py."""
     args = _decoded(cmdline)
-    for arg in (args or b"").decode("utf-8", "replace").split("\0"):
-        for key in ("base", "home"):
-            if arg.startswith(f"-Dcatalina.{key}="):
-                found.setdefault(key, arg.split("=", 1)[1])
-    environment = _unit_properties(show).get("Environment", "")
-    env = dict(item.split("=", 1) for item in shlex.split(environment) if "=" in item)
-    base = found.get("base") or env.get("CATALINA_BASE")
-    home = found.get("home") or env.get("CATALINA_HOME") or base
-    # A home without a base: Tomcat defaults CATALINA_BASE to CATALINA_HOME.
-    return wrap_var({"base": base or home, "home": home})
+    argv = args.decode("utf-8", "replace").split("\0") if args else None
+    return wrap_var(tomcat_discovery.catalina_paths(candidate, argv))
 
 
 def _file(result):
@@ -92,7 +82,7 @@ def _product_version(catalina_jar):
     return found["version"] if found else None
 
 
-def tomcat_instance_evidence(unit, show, paths, server_xml, catalina_jar):
+def tomcat_instance_evidence(candidate, paths, server_xml, catalina_jar):
     """One evidence bundle instance (schema v1) from registered task results.
 
     Wrapped unsafe: config content must never be templated.
@@ -101,12 +91,12 @@ def tomcat_instance_evidence(unit, show, paths, server_xml, catalina_jar):
     path = posixpath.join(base, "conf", "server.xml") if base else None
     return wrap_var(
         {
-            "name": unit,
-            "unit": unit,
+            "name": tomcat_discovery.instance_name(candidate, base),
+            "unit": candidate["unit"],
             "path": path,
             "catalina_base": base,
             "catalina_home": paths["home"],
-            "running": _unit_properties(show).get("ActiveState") == "active",
+            "running": candidate["running"],
             "product_version": _product_version(catalina_jar),
             "files": {path: _file(server_xml)} if path else {},
         }
@@ -121,6 +111,7 @@ def tomcat_report(bundle, policy, waivers, run):
 class FilterModule:
     def filters(self):
         return {
+            "tomcat_candidates": tomcat_candidates,
             "tomcat_catalina_paths": tomcat_catalina_paths,
             "tomcat_instance_evidence": tomcat_instance_evidence,
             "tomcat_report": tomcat_report,

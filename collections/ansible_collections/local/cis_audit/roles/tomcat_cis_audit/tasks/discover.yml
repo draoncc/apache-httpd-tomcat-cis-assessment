@@ -1,16 +1,44 @@
 ---
-# Thin discovery: systemd unit files named tomcat*, templates skipped.
-# Tarball instances under /opt and template units follow later.
-- name: List Tomcat systemd units
+# Candidates: every service unit that runs Tomcat (Bootstrap JVM,
+# catalina.sh / startup.sh, or CATALINA_BASE / CATALINA_HOME in its
+# Environment; any name, any path), then Tomcat JVMs outside those units
+# (e.g. a tarball started by hand). See plugin_utils/tomcat_discovery.py.
+- name: List service unit files
   ansible.builtin.command:
-    argv: [systemctl, list-unit-files, --type=service, --no-legend, --plain, "tomcat*"]
+    argv: [systemctl, list-unit-files, --type=service, --no-legend, --plain]
   register: tomcat_cis_audit_unit_files
   changed_when: false
   check_mode: false
 
-- name: Record discovered units
+# Template instances (tomcat@app.service) are listed only once loaded.
+- name: List loaded service units
+  ansible.builtin.command:
+    argv: [systemctl, list-units, --type=service, --all, --no-legend, --plain]
+  register: tomcat_cis_audit_loaded_units
+  changed_when: false
+  check_mode: false
+
+- name: Show service units
+  ansible.builtin.command:
+    argv: >-
+      {{ ['systemctl', 'show', '--property=Id,ActiveState,MainPID,ExecStart,Environment']
+         + (tomcat_cis_audit_unit_files.stdout_lines + tomcat_cis_audit_loaded_units.stdout_lines)
+           | map('split') | map('first') | reject('search', '@\.service$') | unique | list }}
+  register: tomcat_cis_audit_units_shown
+  changed_when: false
+  check_mode: false
+
+# -ww: JVM command lines run past any terminal width.
+- name: List processes
+  ansible.builtin.command:
+    argv: [ps, -e, -ww, -o, "pid=,args="]
+  register: tomcat_cis_audit_ps
+  changed_when: false
+  check_mode: false
+
+- name: Record discovered candidates
   ansible.builtin.set_fact:
-    tomcat_cis_audit_units: >-
-      {{ tomcat_cis_audit_unit_files.stdout_lines
-         | map('split') | map('first') | reject('search', '@') | list }}
+    tomcat_cis_audit_candidates: >-
+      {{ tomcat_cis_audit_units_shown.stdout
+         | local.cis_audit.tomcat_candidates(tomcat_cis_audit_ps.stdout) }}
     tomcat_cis_audit_instances: []

@@ -17,7 +17,6 @@ EXCLUDE = {
     "/dev",
     "/run",
     "/var/log/journal",
-    "/tmp/hsperfdata_tomcat",
     os.path.dirname(os.path.abspath(__file__)),
 }
 

@@ -1,23 +1,126 @@
 ---
+# Three instances per host, from tarballs (RHEL 8 and 10 ship no `tomcat`
+# package):
+# - tomcat-app1 and tomcat-app2: two CATALINA_BASEs sharing one Tomcat 10.1
+#   CATALINA_HOME, each with its own unit; app1 running, app2 stopped;
+# - Tomcat 9 under /opt/tomcat9 started by hand, no unit (found via its JVM,
+#   named by its CATALINA_BASE).
+# -XX:-UsePerfData: no hsperfdata files changing under /tmp mid-audit.
 - name: Prepare
   hosts: all
+  vars:
+    molecule_tomcat10: apache-tomcat-10.1.34
+    molecule_tomcat10_home: /opt/tomcat/{{ molecule_tomcat10 }}
+    molecule_tarballs:
+      - name: "{{ molecule_tomcat10 }}"
+        url: https://archive.apache.org/dist/tomcat/tomcat-10/v10.1.34/bin/apache-tomcat-10.1.34.tar.gz
+        sha512: e29c4d0e26295d64dfeee399e7719b5baac2682ac0e7b53702f26d630fea761f93ddf60674dfe87c41ddd9b79d4938a6a533a280bb3d7fb83c2a1b7cd5da6b09
+        dest: /opt/tomcat
+      - name: apache-tomcat-9.0.98
+        url: https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.98/bin/apache-tomcat-9.0.98.tar.gz
+        sha512: 07d87286e8ee84bb291069c596cf36233e56a14e3ecb6d65eea0fa7c7042ce5e75f5db31f210b96b6b25b80b34e626dd26c5a6ed5c052384a8587d62658b5e16
+        dest: /opt
+    molecule_bases: [app1, app2]
+    molecule_java_opts: -XX:-UsePerfData
   tasks:
-    - name: Install distro tomcat10
-      ansible.builtin.apt:
-        name: tomcat10
-        state: present
-        update_cache: true
+    - name: Create /opt/tomcat
+      ansible.builtin.file:
+        path: /opt/tomcat
+        state: directory
+        mode: "0755"
 
-    - name: Start tomcat10
+    - name: Download Tomcat tarballs
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        checksum: sha512:{{ item.sha512 }}
+        dest: /root/{{ item.name }}.tar.gz
+        mode: "0644"
+      loop: "{{ molecule_tarballs }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Unpack Tomcat tarballs
+      ansible.builtin.unarchive:
+        src: /root/{{ item.name }}.tar.gz
+        remote_src: true
+        dest: "{{ item.dest }}"
+        creates: "{{ item.dest }}/{{ item.name }}"
+      loop: "{{ molecule_tarballs }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Remove downloaded tarballs
+      ansible.builtin.file:
+        path: /root/{{ item.name }}.tar.gz
+        state: absent
+      loop: "{{ molecule_tarballs }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Link the Tomcat 9 install to /opt/tomcat9
+      ansible.builtin.file:
+        src: /opt/apache-tomcat-9.0.98
+        dest: /opt/tomcat9
+        state: link
+
+    - name: Create CATALINA_BASE trees
+      ansible.builtin.file:
+        path: /opt/tomcat/{{ item.0 }}/{{ item.1 }}
+        state: directory
+        mode: "0755"
+      loop: "{{ molecule_bases | product(['logs', 'temp', 'webapps', 'work']) | list }}"
+
+    - name: Copy the stock config into each CATALINA_BASE
+      ansible.builtin.copy:
+        src: "{{ molecule_tomcat10_home }}/conf/"
+        remote_src: true
+        dest: /opt/tomcat/{{ item }}/conf/
+        mode: preserve
+      loop: "{{ molecule_bases }}"
+
+    - name: Install units (app2 left stopped)
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Tarball Tomcat {{ item }}
+
+          [Service]
+          Environment=CATALINA_HOME={{ molecule_tomcat10_home }} CATALINA_BASE=/opt/tomcat/{{ item }}
+          Environment="JAVA_OPTS={{ molecule_java_opts }}"
+          ExecStart={{ molecule_tomcat10_home }}/bin/catalina.sh run
+        dest: /etc/systemd/system/tomcat-{{ item }}.service
+        mode: "0644"
+      loop: "{{ molecule_bases }}"
+
+    - name: Start tomcat-app1
       ansible.builtin.systemd_service:
-        name: tomcat10
+        name: tomcat-app1
         state: started
+        daemon_reload: true
+
+    # Ports apart from app1's stock 8005 / 8080.
+    - name: Move Tomcat 9 off the stock ports
+      ansible.builtin.replace:
+        path: /opt/tomcat9/conf/server.xml
+        regexp: 'port="{{ item.from }}"'
+        replace: 'port="{{ item.to }}"'
+      loop:
+        - {from: 8005, to: 8015}
+        - {from: 8080, to: 8090}
+
+    - name: Start Tomcat 9 by hand
+      ansible.builtin.command:
+        argv: [setsid, /opt/tomcat9/bin/catalina.sh, start]
+        creates: /opt/tomcat9/logs/catalina.out
+      environment:
+        JAVA_OPTS: "{{ molecule_java_opts }}"
 
     # Startup writes logs and unpacks webapps; snapshot once it is done.
-    - name: Wait for the HTTP connector
+    - name: Wait for the HTTP connectors
       ansible.builtin.wait_for:
-        port: 8080
+        port: "{{ item }}"
         timeout: 120
+      loop: [8080, 8090]
 
     - name: Take pre-audit snapshot
       ansible.builtin.include_tasks: tasks/snapshot.yml

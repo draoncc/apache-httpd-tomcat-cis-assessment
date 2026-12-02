@@ -10,8 +10,19 @@ from ansible_collections.local.cis_audit.plugins.filter.tomcat_cis_audit import 
     tomcat_instance_evidence,
 )
 
-SHOW = {"stdout_lines": ["ActiveState=active", "MainPID=42", "Environment="]}
-PATHS = {"base": "/var/lib/tomcat10", "home": "/usr/share/tomcat10"}
+HOME = "/opt/tomcat/apache-tomcat-10.1.60"
+BASE = "/opt/tomcat/app1"
+PATHS = {"base": BASE, "home": HOME}
+
+
+def _candidate(unit="tomcat-app1.service", exec_=(), environment=None, pid=None):
+    return {
+        "unit": unit,
+        "running": pid is not None,
+        "pid": pid,
+        "exec": list(exec_),
+        "environment": environment or {},
+    }
 
 
 def _slurped(data):
@@ -32,15 +43,21 @@ def _jar(server_info, manifest_version="10.1.60"):
     return _slurped(buffer.getvalue())
 
 
-def _version(catalina_jar):
-    evidence = tomcat_instance_evidence(
-        "tomcat10.service", SHOW, PATHS, {"msg": "skipped"}, catalina_jar
+def _evidence(candidate=None, paths=PATHS, catalina_jar=None):
+    return tomcat_instance_evidence(
+        candidate or _candidate(),
+        paths,
+        {"msg": "skipped"},
+        catalina_jar or {"skipped": True},
     )
-    return evidence["product_version"]
+
+
+def _version(catalina_jar):
+    return _evidence(catalina_jar=catalina_jar)["product_version"]
 
 
 def test_version_from_the_jar_manifest():
-    assert _version(_jar("Apache Tomcat/10.1.60 (Debian)")) == "10.1.60"
+    assert _version(_jar("Apache Tomcat/10.1.60")) == "10.1.60"
 
 
 def test_version_survives_cis_2_1_server_info_override():
@@ -61,18 +78,64 @@ def test_paths_from_the_running_jvm_win_over_unit_environment():
     cmdline = _slurped(
         b"/usr/bin/java\0-Dcatalina.base=/srv/a\0-Dcatalina.home=/opt/tomcat\0start\0"
     )
-    show = {"stdout_lines": ["Environment=CATALINA_BASE=/x CATALINA_HOME=/y"]}
+    candidate = _candidate(environment={"CATALINA_BASE": "/x", "CATALINA_HOME": "/y"})
 
-    assert tomcat_catalina_paths(show, cmdline) == {
+    assert tomcat_catalina_paths(candidate, cmdline) == {
         "base": "/srv/a",
         "home": "/opt/tomcat",
     }
 
 
 def test_stopped_unit_paths_come_from_its_environment():
-    show = {"stdout_lines": ["Environment=CATALINA_HOME=/opt/tomcat JAVA_OPTS=-Dx=1"]}
+    candidate = _candidate(environment={"CATALINA_HOME": "/opt/tomcat"})
 
-    paths = tomcat_catalina_paths(show, {"skipped": True})
+    paths = tomcat_catalina_paths(candidate, {"skipped": True})
 
     # Tomcat defaults CATALINA_BASE to CATALINA_HOME.
     assert paths == {"base": "/opt/tomcat", "home": "/opt/tomcat"}
+
+
+def test_stopped_unit_paths_come_from_jvm_arguments_in_exec_start():
+    candidate = _candidate(
+        exec_=["/usr/bin/java", "-Dcatalina.base=/srv/shop", "-Dcatalina.home=/srv/t"]
+    )
+
+    paths = tomcat_catalina_paths(candidate, {"skipped": True})
+
+    assert paths == {"base": "/srv/shop", "home": "/srv/t"}
+
+
+def test_stopped_unit_home_is_its_launcher_scripts_install():
+    candidate = _candidate(exec_=[f"{HOME}/bin/catalina.sh", "run"])
+
+    paths = tomcat_catalina_paths(candidate, {"skipped": True})
+
+    assert paths == {"base": HOME, "home": HOME}
+
+
+def test_instance_is_named_by_its_unit():
+    evidence = _evidence()
+
+    assert evidence["name"] == evidence["unit"] == "tomcat-app1.service"
+    assert evidence["path"] == f"{BASE}/conf/server.xml"
+
+
+def test_instance_without_unit_is_named_by_catalina_base():
+    evidence = _evidence(_candidate(unit=None, pid=812))
+
+    assert evidence["name"] == BASE
+    assert evidence["unit"] is None
+    assert evidence["running"] is True
+
+
+def test_stopped_instance_is_not_running():
+    assert _evidence(_candidate(pid=None))["running"] is False
+
+
+def test_instance_without_paths_is_named_by_its_jvm():
+    evidence = _evidence(
+        _candidate(unit=None, pid=812), paths={"base": None, "home": None}
+    )
+
+    assert evidence["name"] == "pid 812"
+    assert evidence["path"] is None

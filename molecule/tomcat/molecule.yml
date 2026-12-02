@@ -5,13 +5,28 @@ dependency:
 driver:
   name: podman
 platforms:
-  # Suffix set by make (per checkout); hostname stays bare.
-  - name: debian12${CIS_AUDIT_MOLECULE_SUFFIX}
-    hostname: debian12
-    image: docker.io/geerlingguy/docker-debian12-ansible@sha256:3c6f29de33ebcb75659cd29c037eaa5840a70a6a93c60ec701c1e8db822076a9
-    command: /lib/systemd/systemd
+  # Suffix set by make (per checkout); hostname stays bare. Images are built
+  # from base_image (the default scenario's Dockerfile.j2), tagged apart
+  # from that scenario's: the packages differ. RHEL 8 and 10 ship no
+  # `tomcat` package; prepare.yml installs tarballs.
+  - name: rhel8${CIS_AUDIT_MOLECULE_SUFFIX}
+    hostname: rhel8
+    image: cis-audit/tomcat-rhel8
+    dockerfile: ../default/Dockerfile.j2
+    base_image: registry.access.redhat.com/ubi8/ubi-init@sha256:27d71dffc34e5e8b3736db09627bce034153ec2fbbca5f6fe5a687646d2b535e
+    packages: [python3.12, procps-ng, java-21-openjdk-headless, tar, gzip]
+    command: /sbin/init
     systemd: always
-    pre_build_image: true
+    pre_build_image: false
+  - name: rhel10${CIS_AUDIT_MOLECULE_SUFFIX}
+    hostname: rhel10
+    image: cis-audit/tomcat-rhel10
+    dockerfile: ../default/Dockerfile.j2
+    base_image: registry.access.redhat.com/ubi10/ubi-init@sha256:1938686cb8d7a2a69440d55f5e7b9b5efb61eea460a654879e69abf54b5b9faa
+    packages: [procps-ng, java-21-openjdk-headless, tar, gzip]
+    command: /sbin/init
+    systemd: always
+    pre_build_image: false
 provisioner:
   name: ansible
   inventory:
@@ -20,11 +35,13 @@ provisioner:
         # podman exec already runs as root; sudo inside the container fails
         # PAM account checks on GitHub runners.
         ansible_become: false
+        # Python 3.12 is the only target interpreter in spec (DESIGN.md).
+        ansible_python_interpreter: /usr/bin/python3.12
         tomcat_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports"
         # Set to save collected bundles as pytest fixtures:
         # `make fixtures-tomcat`
         tomcat_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
-        # Fixtures are named after the bare platform (debian12.json). The regex
+        # Fixtures are named after the bare platform (rhel10.json). The regex
         # end anchor is doubled: Molecule interpolates this file.
         tomcat_cis_audit_bundle_dump_name: "{{ inventory_hostname | regex_replace(lookup('ansible.builtin.env', 'CIS_AUDIT_MOLECULE_SUFFIX') ~ '$$', '') }}"
 verifier:
