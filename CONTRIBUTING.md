@@ -1,9 +1,5 @@
 # Contributing
 
-Worktree agents land their own work: rebase onto `origin/main`, run
-`make check`, then fast-forward push with `git push origin HEAD:main`.
-Standing authorization while `CONTRIBUTING.md` says to commit directly to `main`.
-
 ## History
 
 `main` has linear history. No merge commits.
