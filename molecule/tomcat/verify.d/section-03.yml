@@ -1,0 +1,26 @@
+---
+# Stock <Server port="8005" shutdown="SHUTDOWN">; the Tomcat 9 instance
+# listens on 8015. 3.1 is Level 1, so both reports carry it;
+# the check run waives it on tomcat-app1.service (files/waivers.yml).
+- name: Assert section 3 on every instance
+  vars:
+    records: "{{ molecule_report.records | selectattr('control_id', 'eq', '3.1') | list }}"
+    app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | first }}"
+    app2: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | first }}"
+    tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | first }}"
+    # Converge first, then the waived check-mode run.
+    waived: "{{ molecule_report_index == 1 }}"
+  ansible.builtin.assert:
+    that:
+      - app1.status == ('WAIVED' if waived else 'FAIL')
+      - (app1.waiver.expiration_date == '2099-12-31') if waived else (app1.waiver is none)
+      - app2.status == 'FAIL'
+      - tomcat9.status == 'FAIL'
+      - records | map(attribute='evidence.shutdown') | unique | list == ['SHUTDOWN']
+      - app1.evidence.port == '8005'
+      - tomcat9.evidence.port == '8015'
+  loop: "{{ [molecule_converge_report, molecule_check_report] }}"
+  loop_control:
+    loop_var: molecule_report
+    index_var: molecule_report_index
+    label: "{{ molecule_report.run_id }}"

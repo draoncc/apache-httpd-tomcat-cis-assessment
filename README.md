@@ -13,6 +13,9 @@ guarantee and flagged `OUT OF SPEC` in every report. See [DESIGN.md](DESIGN.md).
   - `plugins/`: shared control-node plugins
   - HTTPD controls: one CIS section per file, `plugins/plugin_utils/httpd_controls/section<N>.py`
     with its defaults in `roles/httpd_cis_audit/defaults/main/section<N>.yml`
+  - Tomcat controls: likewise, `plugins/plugin_utils/tomcat_controls/section<N>.py`
+    (`TOMCAT_9` and `TOMCAT_10_1` tuples) with its defaults in
+    `roles/tomcat_cis_audit/defaults/main/section<N>.yml`
 - `playbooks/httpd.yml`, `playbooks/tomcat.yml`
 - `molecule/`: container integration scenarios
 - `tests/unit/`: pytest; `fixtures/` holds evidence bundles saved by Molecule
