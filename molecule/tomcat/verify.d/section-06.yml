@@ -1,0 +1,44 @@
+---
+# Stock plain HTTP connector on every instance; app2 adds a compliant TLS
+# connector on 8444 with a placeholder keystore (prepare.yml). 6.1 is
+# Level 2: the converge report only.
+- name: Assert section 6 statuses per instance
+  vars:
+    records: "{{ molecule_converge_report.records | selectattr('control_id', 'match', '6\\.') | list }}"
+    statuses: >-
+      {{ dict(records | selectattr('instance', 'eq', molecule_instance)
+           | map(attribute='control_id') | zip(records | selectattr('instance', 'eq', molecule_instance)
+           | map(attribute='status'))) }}
+    tls: "{{ molecule_instance == 'tomcat-app2.service' }}"
+  ansible.builtin.assert:
+    that:
+      - statuses['6.1'] == ('PASS' if tls else 'FAIL')
+      - statuses['6.2'] == 'FAIL'
+      - statuses['6.3'] == 'PASS'
+      - statuses['6.4'] == 'PASS'
+      - statuses['6.5'] == ('PASS' if tls else 'NA')
+  loop: [tomcat-app1.service, tomcat-app2.service, /opt/tomcat9]
+  loop_control:
+    loop_var: molecule_instance
+
+- name: Assert the keystore is reported by metadata, its password masked
+  vars:
+    report: "{{ molecule_report }}"
+    ssl_enabled: >-
+      {{ report.records | selectattr('control_id', 'eq', '6.2')
+         | selectattr('instance', 'eq', 'tomcat-app2.service') | first }}
+    tls: "{{ ssl_enabled.evidence.connectors | selectattr('port', 'eq', '8444') | first }}"
+  ansible.builtin.assert:
+    that:
+      - tls.keystores | length == 1
+      - tls.keystores[0].attribute == 'certificateKeystoreFile'
+      - tls.keystores[0].path == '/opt/tomcat/app2/conf/app2.p12'
+      - (tls.keystores[0].owner, tls.keystores[0].group, tls.keystores[0].mode) == ('root', 'root', '0600')
+      - "'Molecule-Keyst0re' not in report | to_json"
+      - "'placeholder' not in report | to_json"
+      - report.records | selectattr('control_id', 'eq', '6.1') | list | length == (0 if molecule_report_index == 1 else 3)
+  loop: "{{ [molecule_converge_report, molecule_check_report] }}"
+  loop_control:
+    loop_var: molecule_report
+    index_var: molecule_report_index
+    label: "{{ molecule_report.run_id }}"

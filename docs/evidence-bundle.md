@@ -155,6 +155,7 @@ their condition holds; the bundle has no loaded-module or define list.
 | `running` | Unit `ActiveState` is `active` or `reloading`; always `true` for a JVM outside a unit. |
 | `product_version` | `Implementation-Version` of `<catalina_home>/lib/catalina.jar`'s manifest, else its `ServerInfo.properties` `server.info` (CIS 2.1–2.3 remediation rewrites the latter); read on the control node, `null` when unreadable. Only the version enters the bundle, not the jar. |
 | `files.<path>` | `server.xml`: UTF-8 `content`, or `error` (slurp's `file is not readable` reports as ERROR "insufficient privilege"). |
+| `keystores.<path>` | Key, certificate, keystore and truststore files `server.xml` names (`keystoreFile`, `truststoreFile`, `certificateKeystoreFile`, `certificateKeyFile`, ...; relative to `catalina_base`, `${catalina.base}` / `${catalina.home}` expanded), stat'ed, never read: `owner`, `group`, `mode`, or `error` (`file not found`). Optional: reported as `not collected` (section 6 evidence only). |
 
 `product_version` selects the benchmark: 9 → Tomcat 9 v1.2.0, 10.1 → Tomcat
 10.1 v1.0.0, 11 → 10.1 with `benchmark_mismatch: true`; 7 / 8.x / 10.0 get

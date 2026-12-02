@@ -40,3 +40,22 @@
       {{ tomcat_cis_audit_instances + [tomcat_cis_audit_candidate | local.cis_audit.tomcat_instance_evidence(
            tomcat_cis_audit_paths, tomcat_cis_audit_server_xml, tomcat_cis_audit_catalina_jar)] }}
   no_log: true  # raw config must not reach logs
+
+# Key and keystore files server.xml names (CIS section 6): metadata only,
+# never their content.
+- name: Stat key and keystore files of {{ tomcat_cis_audit_label }}
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop: "{{ tomcat_cis_audit_server_xml | local.cis_audit.tomcat_keystore_paths(tomcat_cis_audit_paths) }}"
+  register: tomcat_cis_audit_keystore_stats
+  failed_when: false
+
+- name: Add key file metadata to the evidence bundle {{ tomcat_cis_audit_label }}
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_instances: >-
+      {{ tomcat_cis_audit_instances[:-1] + [tomcat_cis_audit_instances[-1] | combine(
+           {'keystores': tomcat_cis_audit_keystore_stats | local.cis_audit.tomcat_keystore_metadata})] }}
+  no_log: true  # raw config must not reach logs
