@@ -3,6 +3,24 @@
 Seam 1: `evaluate(bundle, policy, waivers, run)` in pytest (`tests/unit/`).
 Seam 2: Molecule container scenarios (`molecule/`). VM suite: opt-in.
 
+## Read-only snapshot
+
+Each scenario's verify step snapshots the target before and after a second
+audit (`molecule/default/snapshot.py`, shared by every scenario) and fails
+on any difference. A difference is an audit write until shown to be noise
+the audit did not cause. Proven noise is exempted here, one entry each, and
+in exactly one place in code:
+
+| Exemption | Why | Where |
+| --- | --- | --- |
+| `/proc`, `/sys`, `/dev`, `/run` | Kernel and runtime state | `EXCLUDE`, snapshot.py |
+| `/var/log/journal` | Logs every command run on the host | `EXCLUDE` |
+| `/tmp/hsperfdata_tomcat` | Running JVM's live performance counters | `EXCLUDE` |
+| snapshot.py's own temp dir | Copied in by `ansible.builtin.script` | `EXCLUDE` |
+| `*.sqlite-shm` content | SQLite WAL index any reader rewrites (RHEL 10 rpmdb on `rpm -qf`) | `_reader_scratch`, snapshot.py |
+| `__db.*` content | Berkeley DB environment regions any reader rewrites (RHEL 8 `/var/lib/rpm` on `rpm -qf`) | `_reader_scratch` |
+| `dnf-makecache.timer`, `systemd-tmpfiles-clean.timer` | Fire on a schedule mid-run | masked in `molecule/default/Dockerfile.j2` |
+
 ## Not container-testable
 
 A container shares the host kernel's MAC state and has no confined Apache

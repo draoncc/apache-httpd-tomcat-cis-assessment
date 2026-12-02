@@ -1,7 +1,8 @@
 """Print a JSON snapshot of the target's file tree and service states.
 
 Run before and after the audit; the two must be identical. Runs on the
-target's Python (3.12).
+target's Python (3.12). Each exemption below is listed, with its reason, in
+docs/testing.md (Read-only snapshot); add new ones there too.
 """
 
 import hashlib
@@ -10,9 +11,6 @@ import os
 import stat
 import subprocess
 
-# Kernel/runtime filesystems, this script's own temp dir, the journal,
-# which logs every command run on the host, and the running JVM's live
-# performance counters (Debian tomcat10 runs as user tomcat).
 EXCLUDE = {
     "/proc",
     "/sys",
@@ -25,8 +23,7 @@ EXCLUDE = {
 
 
 def _reader_scratch(path):
-    """SQLite WAL index (RHEL 10 rpmdb.sqlite-shm) or Berkeley DB
-    environment region (RHEL 8 /var/lib/rpm/__db.00N)."""
+    """Database scratch any reader rewrites; the databases are still hashed."""
     name = os.path.basename(path)
     return name.endswith(".sqlite-shm") or name.startswith("__db.")
 
@@ -37,8 +34,6 @@ def _entry(path):
     if stat.S_ISLNK(st.st_mode):
         entry["target"] = os.readlink(path)
     elif stat.S_ISREG(st.st_mode) and not _reader_scratch(path):
-        # Database readers rewrite these, e.g. `rpm -qf`; the databases
-        # themselves are still hashed.
         with open(path, "rb") as f:
             entry["sha256"] = hashlib.sha256(f.read()).hexdigest()
     return entry
