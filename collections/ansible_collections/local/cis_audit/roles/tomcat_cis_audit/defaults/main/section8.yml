@@ -1,0 +1,11 @@
+---
+# CIS section 8: Configure Catalina Policy.
+tomcat_cis_audit_rule_8_1: true
+
+# CIS 8.1: packages conf/catalina.properties package.access must list.
+tomcat_cis_audit_package_access:
+  - sun.
+  - org.apache.catalina.
+  - org.apache.coyote.
+  - org.apache.jasper.
+  - org.apache.tomcat.
