@@ -1,0 +1,17 @@
+---
+# CIS section 7: Establish and Protect Logging Facilities.
+tomcat_cis_audit_rule_7_1: true
+tomcat_cis_audit_rule_7_2: true
+tomcat_cis_audit_rule_7_3: true
+tomcat_cis_audit_rule_7_4: true
+tomcat_cis_audit_rule_7_5: true
+tomcat_cis_audit_rule_7_6: true
+
+# CIS 7.5: fields every AccessLogValve pattern in an application's
+# META-INF/context.xml must log (`common` / `combined` expand).
+tomcat_cis_audit_access_log_pattern_fields: ["%t", "%U", "%a", "%A", "%m", "%p", "%q", "%s"]
+
+# CIS 7.6: owner and group of every logging.properties file handler
+# directory, which must also be o-rwx.
+tomcat_cis_audit_log_dir_owner: tomcat_admin
+tomcat_cis_audit_log_dir_group: tomcat

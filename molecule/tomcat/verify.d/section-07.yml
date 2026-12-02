@@ -1,0 +1,21 @@
+---
+# app1 has no applications; Tomcat 9 keeps the stock webapps (docs,
+# examples, host-manager, manager, ROOT), none with logging.properties or
+# an AccessLogValve of its own. Stock logs dirs are root-owned.
+- name: Assert section 7 on every instance
+  vars:
+    records: "{{ molecule_converge_report.records | selectattr('control_id', 'match', '7\\.') | list }}"
+    app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | items2dict('control_id', 'status') }}"
+    tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | items2dict('control_id', 'status') }}"
+    tomcat9_7_6: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '7.6') | first }}"
+  ansible.builtin.assert:
+    that:
+      - app1['7.1'] == 'NA'
+      - app1['7.2'] == 'PASS'
+      - app1['7.6'] == 'FAIL'
+      - tomcat9['7.1'] == 'FAIL'
+      - tomcat9['7.3'] == 'FAIL'
+      - tomcat9['7.4'] == 'MANUAL'
+      - tomcat9['7.5'] == 'FAIL'
+      - tomcat9_7_6.evidence.dirs | map(attribute='dir') | list == ['/opt/tomcat9/logs']
+      - tomcat9_7_6.evidence.dirs[0].owner == 'root'
