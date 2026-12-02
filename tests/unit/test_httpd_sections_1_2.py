@@ -21,7 +21,9 @@ def _bundle(modules=MINIMAL):
         "host": {
             "name": "web1",
             "os_family": "RedHat",
-            "os_version": "9.6",
+            "distribution": "RedHat",
+            "os_version": "10.1",
+            "python_version": "3.12.11",
             "commands": {
                 "enabled_services": {
                     "rc": 0,
@@ -42,14 +44,14 @@ def _bundle(modules=MINIMAL):
                 "commands": {
                     "version": {
                         "rc": 0,
-                        "stdout": "Server version: Apache/2.4.62 (Rocky Linux)\n"
+                        "stdout": "Server version: Apache/2.4.62 (Red Hat Enterprise Linux)\n"
                         "Server built:   Oct 14 2026 00:00:00\n",
                         "stderr": "",
                     },
                     "package": {
                         "argv": ["rpm", "-qf", "/usr/sbin/httpd"],
                         "rc": 0,
-                        "stdout": "httpd-2.4.62-1.el9.x86_64\n",
+                        "stdout": "httpd-2.4.62-4.el10.x86_64\n",
                         "stderr": "",
                     },
                     "dump_includes": {
@@ -186,9 +188,9 @@ def test_binary_origin_is_evidence_for_installation_review():
 
     assert record["evidence"] == {
         "binary": "/usr/sbin/httpd",
-        "server_version": "Apache/2.4.62 (Rocky Linux)",
+        "server_version": "Apache/2.4.62 (Red Hat Enterprise Linux)",
         "package_query": "rpm -qf /usr/sbin/httpd",
-        "package": "httpd-2.4.62-1.el9.x86_64",
+        "package": "httpd-2.4.62-4.el10.x86_64",
     }
 
 

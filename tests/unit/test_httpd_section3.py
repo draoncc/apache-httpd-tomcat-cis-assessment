@@ -29,7 +29,7 @@ def _failed(stderr, rc=1, stdout=""):
     return {"rc": rc, "stdout": stdout, "stderr": stderr}
 
 
-# Compliant Rocky 9 distro install; tests override one piece of evidence.
+# Compliant RHEL package install; tests override one piece of evidence.
 COMMANDS = {
     "run_cfg": _ok(RUN_CFG),
     "passwd": _ok("apache:x:48:48:Apache:/usr/share/httpd:/sbin/nologin"),
@@ -52,7 +52,13 @@ def _bundle(config="", login_defs="UID_MIN 1000\n", running=True, **commands):
     merged |= commands
     return {
         "schema_version": 1,
-        "host": {"name": "web1", "os_family": "RedHat", "os_version": "9.6"},
+        "host": {
+            "name": "web1",
+            "os_family": "RedHat",
+            "distribution": "RedHat",
+            "os_version": "10.1",
+            "python_version": "3.12.11",
+        },
         "instances": [
             {
                 "name": "httpd.service",
