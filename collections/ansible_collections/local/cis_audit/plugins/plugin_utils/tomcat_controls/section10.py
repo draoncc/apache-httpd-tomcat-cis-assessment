@@ -1,0 +1,499 @@
+"""CIS section 10: Miscellaneous Configuration Settings."""
+
+import posixpath
+
+from .. import tomcat_config as config
+from ..report import Control, EvidenceError, Outcome
+from ._common import where
+
+POLICY_DEFAULTS = {
+    # CIS 10.9: longest Connector connectionTimeout, in ms (Tomcat's default).
+    "connection_timeout": 60000,
+    # CIS 10.10: largest Connector maxHttpHeaderSize, in bytes.
+    "max_http_header_size": 8192,
+    # CIS 10.13: applications allowed to run privileged ("unless it is
+    # required as for the manager application").
+    "privileged_apps": ["manager", "host-manager"],
+    # CIS 10.17: OS users SecurityListener must refuse, and the least
+    # restrictive umask it may accept (its defaults).
+    "security_listener_checked_os_users": ["root"],
+    "security_listener_minimum_umask": "0007",
+}
+
+REMOTE_ADDR_VALVES = (
+    "org.apache.catalina.valves.RemoteAddrValve",
+    "org.apache.catalina.valves.RemoteCIDRValve",
+)
+MEMORY_LEAK_LISTENER = "org.apache.catalina.core.JreMemoryLeakPreventionListener"
+SECURITY_LISTENER = "org.apache.catalina.security.SecurityListener"
+MANAGER = "manager"
+
+
+def _is_ajp(connector):
+    return "ajp" in (connector.get("protocol") or "").lower()
+
+
+def _connectors(instance):
+    return list(instance.server_xml.getroot().iter("Connector"))
+
+
+def _remote_addr_valves(tree, path):
+    return [
+        config.where(path, v) | {"allow": v.get("allow"), "deny": v.get("deny")}
+        for v in config.elements(tree, "Valve")
+        if v.get("className") in REMOTE_ADDR_VALVES
+    ]
+
+
+def _admin_restricted(instance):
+    valves = _remote_addr_valves(instance.server_xml, instance.evidence["path"])
+    allowing = [v for v in valves if v["allow"]]
+    evidence = {"valves": valves}
+    if not allowing:
+        return Outcome("FAIL", evidence, "No RemoteAddrValve allow list in server.xml")
+    return Outcome("PASS", evidence, "RemoteAddrValve restricts access in server.xml")
+
+
+def _manager_files(instance, kind):
+    """Manager application config files of `kind` that were collected."""
+    files = instance.evidence.get("files", {})
+    paths = [config.app_path(instance, MANAGER, kind)] if kind != "descriptor" else []
+    if kind in ("context", "descriptor"):
+        paths += [
+            p
+            for p in config.descriptors(instance)
+            if posixpath.basename(p) == f"{MANAGER}.xml"
+        ]
+    return [p for p in paths if p in files]
+
+
+def _manager_restricted(instance):
+    valves = [
+        valve
+        for path in _manager_files(instance, "context")
+        for valve in _remote_addr_valves(config.xml(instance, path), path)
+    ]
+    return Outcome(
+        "MANUAL",
+        {"files": _manager_files(instance, "context"), "valves": valves},
+        "Check the manager's RemoteAddrValve allows only hosts that need it",
+    )
+
+
+def _manager_web_values(instance, name):
+    values = []
+    for path in _manager_files(instance, "web"):
+        for element in config.elements(config.xml(instance, path), name):
+            values.append((element.text or "").strip())
+    return values
+
+
+def _manager_ssl(instance):
+    return Outcome(
+        "MANUAL",
+        {
+            "files": _manager_files(instance, "web"),
+            "transport_guarantee": _manager_web_values(instance, "transport-guarantee"),
+        },
+        "Check the manager's transport-guarantee is CONFIDENTIAL",
+    )
+
+
+def _manager_renamed(instance):
+    base = instance.evidence["catalina_base"]
+    present = [
+        posixpath.join(base, "webapps", app)
+        for app in config.webapps(instance)
+        if app == MANAGER
+    ] + _manager_files(instance, "descriptor")
+    return Outcome(
+        "MANUAL",
+        {"present": present},
+        "Check the manager application is renamed",
+    )
+
+
+def _manager_digest(instance):
+    realms = [
+        where(instance, r)
+        | {
+            "className": r.get("className"),
+            "digest": r.get("digest"),
+            "credential_handlers": [
+                {"className": h.get("className"), "algorithm": h.get("algorithm")}
+                for h in r.iter("CredentialHandler")
+            ],
+        }
+        for r in instance.server_xml.getroot().iter("Realm")
+    ]
+    return Outcome(
+        "MANUAL",
+        {
+            "auth_method": _manager_web_values(instance, "auth-method"),
+            "realms": realms,
+        },
+        "Check manager passwords are stored as digests",
+    )
+
+
+def _partition(instance):
+    hosts = instance.server_xml.getroot().iter("Host")
+    return Outcome(
+        "MANUAL",
+        {
+            "catalina_base": instance.evidence.get("catalina_base"),
+            "catalina_home": instance.evidence.get("catalina_home"),
+            "app_bases": [h.get("appBase", "webapps") for h in hosts],
+        },
+        "Check web content is on a separate partition from Tomcat system files",
+    )
+
+
+def _jvm_properties(*names):
+    def check(instance):
+        args = config.jvm_args(instance)
+        found = dict.fromkeys(names)
+        for arg in args or []:
+            name, _, value = arg.removeprefix("-D").partition("=")
+            if arg.startswith("-D") and name in found:
+                found[name] = value
+        return Outcome(
+            "MANUAL",
+            {"running": instance.evidence.get("running"), "properties": found}
+            if args is not None
+            else {"running": instance.evidence.get("running"), "properties": None},
+            "Check the startup script sets " + ", ".join(f"-D{n}" for n in names),
+        )
+
+    return check
+
+
+def _int(connector, attribute, default, instance):
+    value = connector.get(attribute)
+    if value is None:
+        return default
+    try:
+        return int(value.strip())
+    except ValueError as exc:
+        raise EvidenceError(
+            f"{instance.evidence['path']}:{connector.sourceline}: "
+            f"{attribute}={value!r} is not a number"
+        ) from exc
+
+
+def _connector_limit(attribute, key, http_default, ajp_default):
+    """Every Connector's `attribute` (default by protocol) within the policy
+    limit; non-positive means unlimited. `ajp_default` None: AJP has none."""
+
+    def check(instance):
+        limit = instance.policy[key]
+        connectors = []
+        for c in _connectors(instance):
+            if _is_ajp(c) and ajp_default is None:
+                continue
+            default = ajp_default if _is_ajp(c) else http_default
+            value = _int(c, attribute, default, instance)
+            connectors.append(
+                where(instance, c)
+                | {
+                    "port": c.get("port"),
+                    "protocol": c.get("protocol"),
+                    attribute: value,
+                    "ok": 0 < value <= limit,
+                }
+            )
+        evidence = {"limit": limit, "connectors": connectors}
+        if not all(c["ok"] for c in connectors):
+            return Outcome("FAIL", evidence, f"Connector {attribute} above {limit}")
+        return Outcome("PASS", evidence, f"Every Connector {attribute} within {limit}")
+
+    return check
+
+
+def _force_ssl(instance):
+    path = config.conf_path(instance, "web.xml")
+    guarantees = [
+        config.where(path, e) | {"value": (e.text or "").strip()}
+        for e in config.elements(config.xml(instance, path), "transport-guarantee")
+    ]
+    evidence = {"transport_guarantee": guarantees}
+    if not any(g["value"] == "CONFIDENTIAL" for g in guarantees):
+        return Outcome("FAIL", evidence, "conf/web.xml does not force CONFIDENTIAL")
+    return Outcome(
+        "PASS", evidence, "conf/web.xml sets transport-guarantee CONFIDENTIAL"
+    )
+
+
+def _app_of(instance, path):
+    """Application a context file belongs to; None for conf/context.xml."""
+    if path == config.conf_path(instance, "context.xml"):
+        return None
+    if path.endswith("/META-INF/context.xml"):
+        return posixpath.basename(posixpath.dirname(posixpath.dirname(path)))
+    return posixpath.basename(path).removesuffix(".xml")
+
+
+def _context_attribute(attribute, elements=("Context",), allowed=None):
+    def check(instance):
+        exempt = instance.policy[allowed] if allowed else []
+        on = []
+        for path in config.context_files(instance):
+            if _app_of(instance, path) in exempt:
+                continue
+            tree = config.xml(instance, path)
+            for name in elements:
+                for e in config.elements(tree, name):
+                    if config.is_true(e.get(attribute)):
+                        on.append(config.where(path, e) | {attribute: e.get(attribute)})
+        evidence = {"files": config.context_files(instance), "on": on}
+        if exempt:
+            evidence["exempt"] = exempt
+        if on:
+            return Outcome("FAIL", evidence, f"{attribute} is true in a context")
+        return Outcome("PASS", evidence, f"{attribute} is not true in any context")
+
+    return check
+
+
+def _enable_lookups(instance):
+    connectors = [
+        where(instance, c)
+        | {"port": c.get("port"), "enableLookups": c.get("enableLookups")}
+        for c in _connectors(instance)
+    ]
+    on = [c for c in connectors if config.is_true(c["enableLookups"])]
+    evidence = {"connectors": connectors}
+    if on:
+        return Outcome("FAIL", evidence, "Connector with enableLookups true")
+    return Outcome("PASS", evidence, "No Connector resolves hosts")
+
+
+def _server_listeners(instance, class_name):
+    return [
+        listener
+        for listener in instance.server_xml.getroot().findall("Listener")
+        if listener.get("className") == class_name
+    ]
+
+
+def _memory_leak_listener(instance):
+    found = _server_listeners(instance, MEMORY_LEAK_LISTENER)
+    evidence = {"listeners": [where(instance, x) for x in found]}
+    if not found:
+        return Outcome("FAIL", evidence, "No JreMemoryLeakPreventionListener")
+    return Outcome("PASS", evidence, "JreMemoryLeakPreventionListener present")
+
+
+def _security_listener(instance):
+    users = [u.lower() for u in instance.policy["security_listener_checked_os_users"]]
+    umask = int(instance.policy["security_listener_minimum_umask"], 8)
+    listeners = []
+    for x in _server_listeners(instance, SECURITY_LISTENER):
+        checked = x.get("checkedOsUsers", "root")
+        minimum = x.get("minimumUmask", "0007")
+        try:
+            strict = int(minimum, 8) & umask == umask
+        except ValueError:
+            strict = False
+        listed = {u.strip().lower() for u in checked.split(",")}
+        listeners.append(
+            where(instance, x)
+            | {
+                "checkedOsUsers": checked,
+                "minimumUmask": minimum,
+                "ok": strict and set(users) <= listed,
+            }
+        )
+    evidence = {
+        "expected": {
+            "checkedOsUsers": instance.policy["security_listener_checked_os_users"],
+            "minimumUmask": instance.policy["security_listener_minimum_umask"],
+        },
+        "listeners": listeners,
+    }
+    if not any(x["ok"] for x in listeners):
+        return Outcome("FAIL", evidence, "No SecurityListener with expected settings")
+    return Outcome("PASS", evidence, "SecurityListener set with expected settings")
+
+
+def _logged(instance, app):
+    paths = [config.conf_path(instance, "context.xml")]
+    paths += [p for p in config.context_files(instance) if _app_of(instance, p) == app]
+    for path in dict.fromkeys(paths):
+        tree = config.xml(instance, path, required=False)
+        if tree is not None and config.is_true(
+            tree.getroot().get("logEffectiveWebXml")
+        ):
+            return True
+    return False
+
+
+def _web_xml_settings(instance):
+    apps = []
+    for app in sorted(config.webapps(instance)):
+        tree = config.xml(instance, config.app_path(instance, app, "web"), False)
+        complete = tree is not None and config.is_true(
+            tree.getroot().get("metadata-complete")
+        )
+        apps.append(
+            {
+                "app": app,
+                "metadata_complete": complete,
+                "log_effective_web_xml": _logged(instance, app),
+            }
+        )
+    if not apps:
+        return Outcome("NA", None, "No application deployed")
+    evidence = {"apps": [a for a in apps if not all(a.values())] or apps}
+    if not all(a["metadata_complete"] and a["log_effective_web_xml"] for a in apps):
+        return Outcome(
+            "FAIL",
+            evidence,
+            "Application without metadata-complete or logEffectiveWebXml",
+        )
+    return Outcome("PASS", evidence, "Every application complete and logged")
+
+
+def _controls():
+    return (
+        Control(
+            "10.1",
+            "Ensure Web content directory is on a separate partition from the "
+            "Tomcat system files",
+            1,
+            False,
+            10,
+            _partition,
+        ),
+        Control(
+            "10.2",
+            "Restrict access to the web administration application",
+            1,
+            True,
+            10,
+            _admin_restricted,
+        ),
+        Control(
+            "10.3", "Restrict manager application", 2, False, 10, _manager_restricted
+        ),
+        Control(
+            "10.4",
+            "Force SSL when accessing the manager application via HTTP",
+            1,
+            False,
+            10,
+            _manager_ssl,
+        ),
+        Control(
+            "10.5", "Rename the manager application", 2, False, 10, _manager_renamed
+        ),
+        Control(
+            "10.6",
+            "Enable strict servlet Compliance",
+            2,
+            False,
+            10,
+            _jvm_properties("org.apache.catalina.STRICT_SERVLET_COMPLIANCE"),
+        ),
+        Control(
+            "10.7",
+            "Turn off session facade recycling",
+            1,
+            False,
+            10,
+            _jvm_properties("org.apache.catalina.connector.RECYCLE_FACADES"),
+        ),
+        Control(
+            "10.8",
+            "Do not allow additional path delimiters",
+            2,
+            False,
+            10,
+            _jvm_properties(
+                "org.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH",
+                "org.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH",
+            ),
+        ),
+        Control(
+            "10.9",
+            "Configure connectionTimeout",
+            2,
+            True,
+            10,
+            # AJP connectors default to no timeout (-1).
+            _connector_limit("connectionTimeout", "connection_timeout", 60000, -1),
+        ),
+        Control(
+            "10.10",
+            "Configure maxHttpHeaderSize",
+            2,
+            True,
+            10,
+            _connector_limit("maxHttpHeaderSize", "max_http_header_size", 8192, None),
+        ),
+        Control("10.11", "Force SSL for all applications", 2, True, 10, _force_ssl),
+        Control(
+            "10.12",
+            "Do not allow symbolic linking",
+            1,
+            True,
+            10,
+            _context_attribute("allowLinking", ("Context", "Resources")),
+        ),
+        Control(
+            "10.13",
+            "Do not run applications as privileged",
+            1,
+            True,
+            10,
+            _context_attribute("privileged", allowed="privileged_apps"),
+        ),
+        Control(
+            "10.14",
+            "Do not allow cross context requests",
+            1,
+            True,
+            10,
+            _context_attribute("crossContext"),
+        ),
+        Control(
+            "10.15",
+            "Do not resolve hosts on logging valves",
+            2,
+            True,
+            10,
+            _enable_lookups,
+        ),
+        Control(
+            "10.16", "Enable memory leak listener", 1, True, 10, _memory_leak_listener
+        ),
+        Control(
+            "10.17",
+            "Setting Security Lifecycle Listener",
+            1,
+            True,
+            10,
+            _security_listener,
+        ),
+        Control(
+            "10.18",
+            "Use the logEffectiveWebXml and metadata-complete settings for "
+            "deploying applications in production",
+            1,
+            True,
+            10,
+            _web_xml_settings,
+        ),
+        Control(
+            "10.19",
+            "Ensure Manager Application Passwords are Encrypted",
+            1,
+            False,
+            10,
+            _manager_digest,
+        ),
+    )
+
+
+TOMCAT_9 = _controls()
+TOMCAT_10_1 = _controls()

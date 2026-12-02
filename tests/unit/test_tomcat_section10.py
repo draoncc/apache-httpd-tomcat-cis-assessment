@@ -1,0 +1,364 @@
+"""CIS Tomcat section 10: Miscellaneous Configuration Settings."""
+
+import pytest
+from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
+    evaluate,
+)
+from collected import PLATFORMS
+from policy import only_tomcat
+from tomcat_bundle import BASE, RUN, control_record, server_xml, tomcat_collected
+from tomcat_config_bundle import CONF, app_file, config_bundle
+
+MEMORY_LEAK = (
+    '<Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener"/>'
+)
+SECURITY = '<Listener className="org.apache.catalina.security.SecurityListener" {}/>'
+WEB_APP = (
+    '<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" {attrs}>{body}</web-app>'
+)
+CONFIDENTIAL = (
+    "<security-constraint><user-data-constraint>"
+    "<transport-guarantee>CONFIDENTIAL</transport-guarantee>"
+    "</user-data-constraint></security-constraint>"
+)
+
+
+def _server(connectors="", host="", listeners=""):
+    return server_xml(
+        "k3Jx9q2Lw",
+        f"  {listeners}\n"
+        f'  <Service name="Catalina">\n    {connectors}\n'
+        '    <Engine name="Catalina" defaultHost="localhost">\n'
+        f'      <Host name="localhost" appBase="webapps">{host}</Host>\n'
+        "    </Engine>\n  </Service>\n",
+    )
+
+
+def _web(attrs="", body=""):
+    return WEB_APP.format(attrs=attrs, body=body)
+
+
+def _record(bundle, control_id, policy=None):
+    report = evaluate(bundle, only_tomcat(control_id) | (policy or {}), [], RUN)
+    return control_record(report, control_id)
+
+
+def _status(bundle, control_id, policy=None):
+    return _record(bundle, control_id, policy)["status"]
+
+
+# 10.2 Restrict access to the web administration application
+
+
+def test_remote_addr_valve_in_server_xml_passes():
+    valve = '<Valve className="org.apache.catalina.valves.RemoteAddrValve" allow="127\\.0\\.0\\.1"/>'
+
+    assert _status(config_bundle(_server(host=valve)), "10.2") == "PASS"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "",
+        '<!-- <Valve className="org.apache.catalina.valves.RemoteAddrValve" allow="x"/> -->',
+    ],
+)
+def test_no_remote_addr_valve_fails(host):
+    assert _status(config_bundle(_server(host=host)), "10.2") == "FAIL"
+
+
+# 10.9 Configure connectionTimeout / 10.10 Configure maxHttpHeaderSize
+
+
+@pytest.mark.parametrize(
+    ("connector", "status"),
+    [
+        ('<Connector port="8080" connectionTimeout="20000"/>', "PASS"),
+        ('<Connector port="8080"/>', "PASS"),  # default 60000
+        ('<Connector port="8080" connectionTimeout="120000"/>', "FAIL"),
+        ('<Connector port="8080" connectionTimeout="-1"/>', "FAIL"),
+        ('<Connector port="8009" protocol="AJP/1.3"/>', "FAIL"),  # AJP: -1
+    ],
+)
+def test_connection_timeout(connector, status):
+    assert _status(config_bundle(_server(connector)), "10.9") == status
+
+
+def test_connection_timeout_limit_is_policy():
+    bundle = config_bundle(_server('<Connector connectionTimeout="120000"/>'))
+
+    assert _status(bundle, "10.9", {"connection_timeout": 120000}) == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("connector", "status"),
+    [
+        ('<Connector port="8080" maxHttpHeaderSize="8192"/>', "PASS"),
+        ('<Connector port="8080"/>', "PASS"),  # default 8192
+        ('<Connector port="8009" protocol="AJP/1.3"/>', "PASS"),  # no such attribute
+        ('<Connector port="8080" maxHttpHeaderSize="65536"/>', "FAIL"),
+    ],
+)
+def test_max_http_header_size(connector, status):
+    assert _status(config_bundle(_server(connector)), "10.10") == status
+
+
+def test_non_numeric_connector_value_is_an_error():
+    bundle = config_bundle(_server('<Connector connectionTimeout="soon"/>'))
+
+    assert _status(bundle, "10.9") == "ERROR"
+
+
+# 10.11 Force SSL for all applications
+
+
+def test_confidential_transport_in_conf_web_xml_passes():
+    bundle = config_bundle(conf={"web.xml": _web(body=CONFIDENTIAL)})
+
+    assert _status(bundle, "10.11") == "PASS"
+
+
+def test_no_confidential_transport_fails():
+    none = CONFIDENTIAL.replace("CONFIDENTIAL", "NONE")
+
+    assert _status(config_bundle(conf={"web.xml": _web(body=none)}), "10.11") == "FAIL"
+
+
+# 10.12-10.14 context.xml attributes
+
+
+@pytest.mark.parametrize(
+    ("control_id", "bad"),
+    [
+        ("10.12", '<Context><Resources allowLinking="true"/></Context>'),
+        ("10.12", '<Context allowLinking="True"/>'),
+        ("10.13", '<Context privileged="true"/>'),
+        ("10.14", '<Context crossContext="true"/>'),
+    ],
+)
+def test_context_attribute_on_fails(control_id, bad):
+    bundle = config_bundle(apps={"shop": {"context": bad}})
+
+    record = _record(bundle, control_id)
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["on"][0]["file"] == app_file("shop", "context")
+
+
+@pytest.mark.parametrize("control_id", ["10.12", "10.13", "10.14"])
+def test_context_attribute_off_or_absent_passes(control_id):
+    good = '<Context allowLinking="false" crossContext="false"/>'
+    bundle = config_bundle(apps={"shop": {"context": good}})
+
+    assert _status(bundle, control_id) == "PASS"
+
+
+def test_context_descriptors_are_judged_too():
+    descriptor = f"{CONF}/Catalina/localhost/shop.xml"
+    bundle = config_bundle(
+        files={descriptor: {"content": '<Context crossContext="true"/>'}}
+    )
+
+    record = _record(bundle, "10.14")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["on"][0]["file"] == descriptor
+
+
+def test_manager_may_run_privileged_by_policy():
+    privileged = '<Context privileged="true"/>'
+    bundle = config_bundle(apps={"manager": {"context": privileged}})
+
+    assert _status(bundle, "10.13") == "PASS"
+    assert _status(bundle, "10.13", {"privileged_apps": []}) == "FAIL"
+
+
+def test_global_context_is_never_allowed_privileged():
+    bundle = config_bundle(conf={"context.xml": '<Context privileged="true"/>'})
+
+    assert _status(bundle, "10.13") == "FAIL"
+
+
+# 10.15 Do not resolve hosts on logging valves
+
+
+@pytest.mark.parametrize(
+    ("connector", "status"),
+    [
+        ('<Connector port="8080"/>', "PASS"),
+        ('<Connector port="8080" enableLookups="false"/>', "PASS"),
+        ('<Connector port="8080" enableLookups="true"/>', "FAIL"),
+    ],
+)
+def test_enable_lookups(connector, status):
+    assert _status(config_bundle(_server(connector)), "10.15") == status
+
+
+# 10.16 Enable memory leak listener
+
+
+def test_memory_leak_listener_present_passes():
+    assert _status(config_bundle(_server(listeners=MEMORY_LEAK)), "10.16") == "PASS"
+
+
+def test_memory_leak_listener_commented_out_fails():
+    server = _server(listeners=f"<!-- {MEMORY_LEAK} -->")
+
+    assert _status(config_bundle(server), "10.16") == "FAIL"
+
+
+# 10.17 Setting Security Lifecycle Listener
+
+
+@pytest.mark.parametrize(
+    ("attributes", "status"),
+    [
+        ('checkedOsUsers="root,bob" minimumUmask="0007"', "PASS"),
+        ("", "PASS"),  # defaults: root, 0007
+        ('minimumUmask="0077"', "PASS"),  # stricter
+        ('minimumUmask="0002"', "FAIL"),
+        ('checkedOsUsers="bob"', "FAIL"),
+    ],
+)
+def test_security_listener(attributes, status):
+    server = _server(listeners=SECURITY.format(attributes))
+
+    assert _status(config_bundle(server), "10.17") == status
+
+
+def test_no_security_listener_fails():
+    assert _status(config_bundle(_server()), "10.17") == "FAIL"
+
+
+def test_security_listener_expectations_are_policy():
+    server = _server(listeners=SECURITY.format('checkedOsUsers="bob"'))
+    policy = {"security_listener_checked_os_users": ["bob"]}
+
+    assert _status(config_bundle(server), "10.17", policy) == "PASS"
+
+
+# 10.18 logEffectiveWebXml and metadata-complete
+
+
+def test_every_application_complete_and_logged_passes():
+    bundle = config_bundle(
+        apps={
+            "shop": {
+                "web": _web('metadata-complete="true"'),
+                "context": '<Context logEffectiveWebXml="true"/>',
+            }
+        }
+    )
+
+    assert _status(bundle, "10.18") == "PASS"
+
+
+def test_global_log_effective_web_xml_counts():
+    bundle = config_bundle(
+        conf={"context.xml": '<Context logEffectiveWebXml="true"/>'},
+        apps={"shop": {"web": _web('metadata-complete="true"')}},
+    )
+
+    assert _status(bundle, "10.18") == "PASS"
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        {"context": '<Context logEffectiveWebXml="true"/>'},  # no web.xml
+        {"web": _web('metadata-complete="true"')},  # not logged
+        {"web": _web(), "context": '<Context logEffectiveWebXml="true"/>'},
+    ],
+)
+def test_application_incomplete_or_not_logged_fails(own):
+    record = _record(config_bundle(apps={"shop": own}), "10.18")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["apps"][0]["app"] == "shop"
+
+
+def test_no_applications_is_not_applicable_for_10_18():
+    assert _status(config_bundle(), "10.18") == "NA"
+
+
+# Manual controls carry evidence
+
+
+def test_strict_servlet_flags_are_manual_evidence():
+    args = [
+        "java",
+        "-Dorg.apache.catalina.STRICT_SERVLET_COMPLIANCE=true",
+        "-Dorg.apache.catalina.connector.RECYCLE_FACADES=true",
+        "-Dorg.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH=false",
+        "-Dpassword=s3cret",
+    ]
+    bundle = config_bundle(jvm_args=args)
+
+    for control_id, expected in [
+        ("10.6", {"org.apache.catalina.STRICT_SERVLET_COMPLIANCE": "true"}),
+        ("10.7", {"org.apache.catalina.connector.RECYCLE_FACADES": "true"}),
+        (
+            "10.8",
+            {
+                "org.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH": "false",
+                "org.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH": None,
+            },
+        ),
+    ]:
+        record = _record(bundle, control_id)
+        assert record["status"] == "MANUAL"
+        assert record["evidence"]["properties"] == expected
+
+
+def test_manager_evidence_is_manual():
+    web = _web(
+        body=CONFIDENTIAL + "<login-config><auth-method>BASIC</auth-method>"
+        "</login-config>"
+    )
+    context = (
+        '<Context privileged="true"><Valve className='
+        '"org.apache.catalina.valves.RemoteAddrValve" allow="127\\.\\d+"/></Context>'
+    )
+    bundle = config_bundle(apps={"manager": {"web": web, "context": context}})
+
+    restrict = _record(bundle, "10.3")
+    ssl = _record(bundle, "10.4")
+    rename = _record(bundle, "10.5")
+    digest = _record(bundle, "10.19")
+
+    assert {r["status"] for r in (restrict, ssl, rename, digest)} == {"MANUAL"}
+    assert restrict["evidence"]["valves"][0]["allow"] == "127\\.\\d+"
+    assert ssl["evidence"]["transport_guarantee"] == ["CONFIDENTIAL"]
+    assert rename["evidence"]["present"] == [f"{BASE}/webapps/manager"]
+    assert digest["evidence"]["auth_method"] == ["BASIC"]
+
+
+def test_partition_evidence_is_manual():
+    record = _record(config_bundle(_server()), "10.1")
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["app_bases"] == ["webapps"]
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_stock_config(platform):
+    report = evaluate(tomcat_collected(platform), {}, [], RUN)
+    status = {r["control_id"]: r["status"] for r in report["records"]}
+
+    assert status["10.9"] == "PASS"  # connectionTimeout="20000"
+    assert status["10.15"] == "PASS"
+    assert status["10.16"] == "PASS"
+    assert status["10.2"] == "FAIL"
+    assert status["10.11"] == "FAIL"
+    assert status["10.17"] == "FAIL"  # commented out
+    assert status["10.18"] == "NA"  # app1 has no applications
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_stock_tomcat9_applications(platform):
+    report = evaluate(tomcat_collected(platform, "/opt/tomcat9"), {}, [], RUN)
+    status = {r["control_id"]: r["status"] for r in report["records"]}
+
+    # Stock manager and host-manager run privileged: allowed by policy.
+    assert status["10.13"] == "PASS"
+    assert status["10.18"] == "FAIL"

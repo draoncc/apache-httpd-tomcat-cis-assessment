@@ -1,0 +1,37 @@
+---
+# CIS section 10: Miscellaneous Configuration Settings.
+tomcat_cis_audit_rule_10_1: true
+tomcat_cis_audit_rule_10_2: true
+tomcat_cis_audit_rule_10_3: true
+tomcat_cis_audit_rule_10_4: true
+tomcat_cis_audit_rule_10_5: true
+tomcat_cis_audit_rule_10_6: true
+tomcat_cis_audit_rule_10_7: true
+tomcat_cis_audit_rule_10_8: true
+tomcat_cis_audit_rule_10_9: true
+tomcat_cis_audit_rule_10_10: true
+tomcat_cis_audit_rule_10_11: true
+tomcat_cis_audit_rule_10_12: true
+tomcat_cis_audit_rule_10_13: true
+tomcat_cis_audit_rule_10_14: true
+tomcat_cis_audit_rule_10_15: true
+tomcat_cis_audit_rule_10_16: true
+tomcat_cis_audit_rule_10_17: true
+tomcat_cis_audit_rule_10_18: true
+tomcat_cis_audit_rule_10_19: true
+
+# CIS 10.9: longest Connector connectionTimeout allowed, in ms (Tomcat's
+# default; AJP connectors default to none).
+tomcat_cis_audit_connection_timeout: 60000
+
+# CIS 10.10: largest Connector maxHttpHeaderSize allowed, in bytes.
+tomcat_cis_audit_max_http_header_size: 8192
+
+# CIS 10.13: applications allowed privileged="true" (by webapps directory
+# or context descriptor name).
+tomcat_cis_audit_privileged_apps: [manager, host-manager]
+
+# CIS 10.17: OS users the SecurityListener must refuse (checkedOsUsers),
+# and the least restrictive minimumUmask it may accept.
+tomcat_cis_audit_security_listener_checked_os_users: [root]
+tomcat_cis_audit_security_listener_minimum_umask: "0007"
