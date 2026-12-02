@@ -5,11 +5,12 @@ dependency:
 driver:
   name: podman
 platforms:
-  # Suffix set by make (per checkout); hostname stays bare. Images are built
+  # Names carry the scenario (-tomcat), so scenarios run in parallel, and a
+  # suffix set by make (per checkout); hostname stays bare. Images are built
   # from base_image (the default scenario's Dockerfile.j2), tagged apart
   # from that scenario's: the packages differ. RHEL 8 and 10 ship no
   # `tomcat` package; prepare.yml installs tarballs.
-  - name: rhel8${CIS_AUDIT_MOLECULE_SUFFIX}
+  - name: rhel8-tomcat${CIS_AUDIT_MOLECULE_SUFFIX}
     hostname: rhel8
     image: cis-audit/tomcat-rhel8
     dockerfile: ../default/Dockerfile.j2
@@ -18,7 +19,7 @@ platforms:
     command: /sbin/init
     systemd: always
     pre_build_image: false
-  - name: rhel10${CIS_AUDIT_MOLECULE_SUFFIX}
+  - name: rhel10-tomcat${CIS_AUDIT_MOLECULE_SUFFIX}
     hostname: rhel10
     image: cis-audit/tomcat-rhel10
     dockerfile: ../default/Dockerfile.j2
@@ -43,7 +44,9 @@ provisioner:
         tomcat_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
         # Fixtures are named after the bare platform (rhel10.json). The regex
         # end anchor is doubled: Molecule interpolates this file.
-        tomcat_cis_audit_bundle_dump_name: "{{ inventory_hostname | regex_replace(lookup('ansible.builtin.env', 'CIS_AUDIT_MOLECULE_SUFFIX') ~ '$$', '') }}"
+        tomcat_cis_audit_bundle_dump_name: >-
+          {{ inventory_hostname
+             | regex_replace('-tomcat' ~ lookup('ansible.builtin.env', 'CIS_AUDIT_MOLECULE_SUFFIX') ~ '$$', '') }}
 verifier:
   name: ansible
 scenario:
