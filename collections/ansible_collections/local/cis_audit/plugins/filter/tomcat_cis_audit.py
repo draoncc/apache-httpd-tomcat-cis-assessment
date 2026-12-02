@@ -9,6 +9,7 @@ import zipfile
 
 from ansible.utils.unsafe_proxy import wrap_var
 from ansible_collections.local.cis_audit.plugins.plugin_utils import (
+    tomcat_config,
     tomcat_discovery,
     tomcat_keystores,
 )
@@ -181,6 +182,72 @@ def tomcat_keystore_metadata(stats):
     }
 
 
+def tomcat_config_paths(paths, webapps, conf):
+    """Config files to read beside server.xml (CIS 7-10), from `find`
+    results over <CATALINA_BASE>/webapps and <CATALINA_BASE>/conf."""
+    return tomcat_config.config_paths(paths["base"], webapps, conf)
+
+
+def _slurped_texts(config):
+    """{path: text} of the files a slurp loop read."""
+    texts = {}
+    for result in config.get("results", []):
+        entry = _file(result)
+        if "content" in entry:
+            texts[result["item"]] = entry["content"]
+    return texts
+
+
+def tomcat_log_dirs(paths, config):
+    """Log directories of every file handler in the slurped logging.properties."""
+    return wrap_var(
+        tomcat_config.log_dirs(paths["base"], paths["home"], _slurped_texts(config))
+    )
+
+
+def _stat(result):
+    if "stat" not in result:
+        return {"error": result.get("msg", "not inspected")}
+    found = result["stat"]
+    if not found.get("exists"):
+        return {"exists": False}
+    return {
+        "exists": True,
+        "isdir": found.get("isdir"),
+        "owner": found.get("pw_name"),
+        "group": found.get("gr_name"),
+        "mode": found.get("mode"),
+    }
+
+
+def _webapps(found):
+    if found.get("skipped_paths") or "files" not in found:
+        return None
+    return sorted(posixpath.basename(f["path"]) for f in found["files"])
+
+
+def tomcat_config_evidence(instance, webapps, config, stats, cmdline):
+    """`instance` plus the config beside server.xml (bundle schema v1):
+    config files, application names, log directory metadata, JVM arguments.
+
+    Wrapped unsafe: config content must never be templated.
+    """
+    args = _decoded(cmdline)
+    files = dict(instance["files"])
+    files |= {r["item"]: _file(r) for r in config.get("results", [])}
+    return wrap_var(
+        instance
+        | {
+            "files": files,
+            "webapps": _webapps(webapps),
+            "stats": {r["item"]: _stat(r) for r in stats.get("results", [])},
+            "jvm_args": args.decode("utf-8", "replace").rstrip("\0").split("\0")
+            if args
+            else None,
+        }
+    )
+
+
 def tomcat_policy_var_names(names):
     """Role vars that make up the evaluator policy: profile, toggles, thresholds.
 
@@ -226,10 +293,13 @@ class FilterModule:
         return {
             "tomcat_candidates": tomcat_candidates,
             "tomcat_catalina_paths": tomcat_catalina_paths,
+            "tomcat_config_evidence": tomcat_config_evidence,
             "tomcat_config_files": tomcat_config_files,
+            "tomcat_config_paths": tomcat_config_paths,
             "tomcat_instance_evidence": tomcat_instance_evidence,
             "tomcat_keystore_metadata": tomcat_keystore_metadata,
             "tomcat_keystore_paths": tomcat_keystore_paths,
+            "tomcat_log_dirs": tomcat_log_dirs,
             "tomcat_permission_evidence": tomcat_permission_evidence,
             "tomcat_permission_paths": tomcat_permission_paths,
             "tomcat_policy_var_names": tomcat_policy_var_names,

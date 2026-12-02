@@ -145,3 +145,7 @@
       {{ tomcat_cis_audit_instances[:-1] + [tomcat_cis_audit_instances[-1] | combine(
            {'keystores': tomcat_cis_audit_keystore_stats | local.cis_audit.tomcat_keystore_metadata})] }}
   no_log: true  # raw config must not reach logs
+
+- name: Collect config beside server.xml of {{ tomcat_cis_audit_label }}
+  ansible.builtin.include_tasks: collect_config.yml
+  when: tomcat_cis_audit_paths.base is not none
