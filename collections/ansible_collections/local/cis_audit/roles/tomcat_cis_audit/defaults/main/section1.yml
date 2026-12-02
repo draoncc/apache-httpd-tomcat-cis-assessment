@@ -1,0 +1,3 @@
+---
+# CIS section 1: Remove Extraneous Resources.
+tomcat_cis_audit_rule_1_2: true

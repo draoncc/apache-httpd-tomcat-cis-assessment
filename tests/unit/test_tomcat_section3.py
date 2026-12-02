@@ -67,3 +67,34 @@ def test_collected_stock_config_fails(platform):
         "shutdown": "SHUTDOWN",
     }
     assert not record["out_of_spec"]
+
+
+def _port_record(port):
+    config = server_xml("k3Jx9q2Lw").replace('port="8005"', f'port="{port}"')
+    return control_record(evaluate(instance_bundle(config), {}, [], RUN), "3.2")
+
+
+def test_disabled_shutdown_port_passes():
+    assert _port_record("-1")["status"] == "PASS"
+
+
+def test_enabled_shutdown_port_fails():
+    record = _port_record("8005")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["port"] == "8005"
+
+
+def test_unset_shutdown_port_fails_with_the_default():
+    record = control_record(
+        evaluate(instance_bundle('<Server shutdown="x"/>'), {}, [], RUN), "3.2"
+    )
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["default"] == "8005"
+
+
+def test_unparseable_server_xml_is_an_error():
+    record = control_record(evaluate(instance_bundle("<Server"), {}, [], RUN), "3.2")
+
+    assert record["status"] == "ERROR"

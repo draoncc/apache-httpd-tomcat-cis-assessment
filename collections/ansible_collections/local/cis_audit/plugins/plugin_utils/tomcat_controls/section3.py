@@ -4,6 +4,7 @@ from ..report import Control, Outcome
 from ._common import where
 
 DEFAULT_SHUTDOWN = "SHUTDOWN"
+DEFAULT_PORT = "8005"
 
 
 def _shutdown_command(instance):
@@ -32,5 +33,30 @@ def _shutdown_control():
     )
 
 
-TOMCAT_9 = (_shutdown_control(),)
-TOMCAT_10_1 = (_shutdown_control(),)
+def _shutdown_port(instance):
+    server = instance.server_xml.getroot()
+    port = server.get("port")
+    evidence = where(instance, server) | {"port": port}
+    if port is None:
+        evidence["default"] = DEFAULT_PORT
+        return Outcome(
+            "FAIL", evidence, f"Server port not set; default is {DEFAULT_PORT}"
+        )
+    if port.strip() == "-1":
+        return Outcome("PASS", evidence, "Server shutdown port is disabled (-1)")
+    return Outcome("FAIL", evidence, f"Server shutdown port is {port}, not -1")
+
+
+def _port_control():
+    return Control(
+        id="3.2",
+        title="Disable the Shutdown port",
+        level=2,
+        automated=True,
+        section=3,
+        check=_shutdown_port,
+    )
+
+
+TOMCAT_9 = (_shutdown_control(), _port_control())
+TOMCAT_10_1 = (_shutdown_control(), _port_control())
