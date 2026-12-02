@@ -9,7 +9,6 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils import (
 
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = ROOT / "collections/ansible_collections/local/cis_audit/roles"
-HTTPD_DEFAULTS = ROLES / "httpd_cis_audit/defaults/main"
 
 # (role, benchmark index, controls evaluated against it)
 CATALOGS = [
@@ -90,18 +89,38 @@ def test_every_benchmark_section_has_a_toggle_default(role):
     assert _toggles(role, "section") == sections
 
 
-@pytest.mark.parametrize(
-    "module", httpd_controls.SECTIONS, ids=lambda m: m.__name__.split(".")[-1]
-)
-def test_section_keeps_its_controls_and_defaults_in_its_own_files(module):
+def _section(role, module, controls, policy):
+    name = f"{role.split('_')[0]}-{module.__name__.rsplit('.', 1)[1]}"
+    return pytest.param(role, module, controls, policy, id=name)
+
+
+# (role, section module, its controls in every benchmark, its policy)
+SECTIONS = [
+    *(
+        _section("httpd_cis_audit", m, m.CONTROLS, getattr(m, "POLICY_DEFAULTS", {}))
+        for m in httpd_controls.SECTIONS
+    ),
+    *(
+        _section(
+            "tomcat_cis_audit",
+            m,
+            m.TOMCAT_9 + m.TOMCAT_10_1,
+            getattr(m, "POLICY_DEFAULTS", {}),
+        )
+        for m in tomcat_controls.SECTIONS
+    ),
+]
+
+
+@pytest.mark.parametrize(("role", "module", "controls", "policy"), SECTIONS)
+def test_section_keeps_its_controls_and_defaults_in_its_own_files(
+    role, module, controls, policy
+):
     # Parallel section work edits only section<N>.py and section<N>.yml.
     number = int(module.__name__.rsplit("section", 1)[1])
-    rules = {f"httpd_cis_audit_rule_{c.id.replace('.', '_')}" for c in module.CONTROLS}
-    thresholds = {
-        f"httpd_cis_audit_{k}" for k in getattr(module, "POLICY_DEFAULTS", {})
-    }
+    rules = {f"{role}_rule_{c.id.replace('.', '_')}" for c in controls}
+    thresholds = {f"{role}_{k}" for k in policy}
+    defaults = ROLES / role / "defaults/main" / f"section{number}.yml"
 
-    assert {c.section for c in module.CONTROLS} == {number}
-    assert set(_defaults_file(HTTPD_DEFAULTS / f"section{number}.yml")) == (
-        rules | thresholds
-    )
+    assert {c.section for c in controls} == {number}
+    assert set(_defaults_file(defaults)) == rules | thresholds

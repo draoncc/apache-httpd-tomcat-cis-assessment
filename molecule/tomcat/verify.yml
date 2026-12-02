@@ -49,18 +49,18 @@
       ansible.builtin.assert:
         that: molecule_report_files.files | length == 2
 
-    - name: Assert one 3.1 record per instance, each discovered its own way
+    # 3.1 is the probe: every instance has a server.xml, so a 3.1 record.
+    - name: Assert one record per instance, each discovered its own way
       vars:
         report: "{{ lookup('ansible.builtin.file', item.path) | from_json }}"
         records: "{{ report.records | selectattr('control_id', 'eq', '3.1') | list }}"
         app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | first }}"
         app2: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | first }}"
         tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | first }}"
-        # Run ids sort by time: converge first, then the waived check-mode run.
-        waived: "{{ index == 1 }}"
       ansible.builtin.assert:
         that:
           - item.path is search('/\d{8}T\d{6}Z/tomcat/')
+          - records | length == 3
           # Two CATALINA_BASEs sharing one CATALINA_HOME, each with a unit.
           - app1.instance_path == '/opt/tomcat/app1/conf/server.xml'
           - app2.instance_path == '/opt/tomcat/app2/conf/server.xml'
@@ -76,22 +76,13 @@
           - tomcat9.product_version is match('9\.0\.')
           - tomcat9.benchmark_title == 'CIS Apache Tomcat 9 Benchmark'
           - tomcat9.benchmark_version == 'v1.2.0'
-          - records | selectattr('benchmark_mismatch') | list == []
-          # Stock <Server port="8005" shutdown="SHUTDOWN">; Tomcat 9 moved to 8015.
-          - app1.status == ('WAIVED' if waived else 'FAIL')
-          - (app1.waiver.expiration_date == '2099-12-31') if waived else (app1.waiver is none)
-          - app2.status == 'FAIL'
-          - tomcat9.status == 'FAIL'
-          - records | map(attribute='evidence.shutdown') | unique | list == ['SHUTDOWN']
-          - app1.evidence.port == '8005'
-          - tomcat9.evidence.port == '8015'
-          - records | selectattr('out_of_spec') | list == []
+          - report.records | selectattr('benchmark_mismatch') | list == []
+          - report.records | selectattr('out_of_spec') | list == []
           - report.summary.out_of_spec_reasons == []
           # Raw config never reaches the control node's disk.
           - "'<Connector' not in report | to_json"
       loop: "{{ molecule_report_files.files | sort(attribute='path') }}"
       loop_control:
-        index_var: index
         label: "{{ item.path }}"
 
     - name: Assert HTML report beside each JSON and a run index linking it
@@ -118,3 +109,20 @@
           - molecule_reports_by_run[0].levels == [1, 2]
           - molecule_reports_by_run[1].levels == [1]
           - molecule_reports_by_run[1].records | map(attribute='level') | unique | list == [1]
+
+    # Run ids sort by time: converge first, then the check-mode run above.
+    # Section checks select records by instance: the host carries three.
+    - name: Load converge and check-mode reports for the section checks
+      vars:
+        molecule_report_paths: "{{ molecule_report_files.files | map(attribute='path') | sort }}"
+        molecule_reports: "{{ query('ansible.builtin.file', *molecule_report_paths) | map('from_json') | list }}"
+      ansible.builtin.set_fact:
+        molecule_converge_report: "{{ molecule_reports[0] }}"
+        molecule_check_report: "{{ molecule_reports[1] }}"
+
+    # One file per CIS section (or group): new sections add a file here.
+    - name: Assert per-section results
+      ansible.builtin.include_tasks: "{{ molecule_section_file }}"
+      loop: "{{ query('ansible.builtin.fileglob', molecule_scenario ~ '/verify.d/*.yml') | sort }}"
+      loop_control:
+        loop_var: molecule_section_file

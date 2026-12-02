@@ -1,6 +1,7 @@
-"""CIS Apache Tomcat 9 v1.2.0 and 10.1 v1.0.0 controls."""
+"""CIS section 3: Protect the Shutdown Port."""
 
-from .report import Control, Outcome
+from ..report import Control, Outcome
+from ._common import where
 
 DEFAULT_SHUTDOWN = "SHUTDOWN"
 
@@ -8,9 +9,7 @@ DEFAULT_SHUTDOWN = "SHUTDOWN"
 def _shutdown_command(instance):
     server = instance.server_xml.getroot()
     shutdown = server.get("shutdown")
-    evidence = {
-        "file": instance.evidence["path"],
-        "line": server.sourceline,
+    evidence = where(instance, server) | {
         "port": server.get("port"),
         "shutdown": shutdown,
     }
