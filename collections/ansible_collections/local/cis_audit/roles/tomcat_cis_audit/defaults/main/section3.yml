@@ -1,3 +1,4 @@
 ---
 # CIS section 3: Protect the Shutdown Port.
 tomcat_cis_audit_rule_3_1: true
+tomcat_cis_audit_rule_3_2: true
