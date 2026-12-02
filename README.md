@@ -2,7 +2,8 @@
 
 Read-only Ansible audit of Apache HTTPD and Tomcat installations against CIS Benchmarks.
 
-See [DESIGN.md](DESIGN.md).
+In spec: targets running **RHEL 8.10** or **RHEL 10**, with **ansible-core 2.16.x** and
+**Python 3.12.x**. See [DESIGN.md](DESIGN.md).
 
 ## Layout
 
@@ -71,7 +72,7 @@ non-compliant virtual host fails the control. Conditional containers
 
 Section 3 (permissions and ownership) audits the account each instance runs
 as: the `User`/`Group` httpd resolves (`httpd -t -D DUMP_RUN_CFG`). Where
-httpd can't resolve them on its own (e.g. Debian's `${APACHE_RUN_USER}`), set
+httpd can't resolve them on its own (e.g. `User` set from an environment variable), set
 `httpd_cis_audit_service_user` / `httpd_cis_audit_service_group`. Shadow
 entries and root-only paths need `become`; without it those controls report
 `ERROR` (insufficient privilege), never `FAIL`.

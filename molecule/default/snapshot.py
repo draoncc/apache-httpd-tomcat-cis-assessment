@@ -1,7 +1,7 @@
 """Print a JSON snapshot of the target's file tree and service states.
 
 Run before and after the audit; the two must be identical. Runs on the
-target's Python (3.6+).
+target's Python (3.12).
 """
 
 import hashlib

@@ -1,6 +1,6 @@
 ---
 # Thin discovery: systemd unit files named httpd*/apache2*, templates
-# skipped. Process-based and Debian layouts follow in #7.
+# skipped. Process-based discovery follows in #7.
 - name: List HTTPD systemd units
   ansible.builtin.command:
     argv: [systemctl, list-unit-files, --type=service, --no-legend, --plain, "httpd*", "apache2*"]

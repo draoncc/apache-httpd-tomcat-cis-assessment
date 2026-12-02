@@ -26,8 +26,8 @@ httpd_cis_audit_section12: true
 
 # Service account of every instance on the host (section 3; read by
 # collection). Empty: the User/Group httpd resolves (`httpd -t -D
-# DUMP_RUN_CFG`). Set when httpd can't resolve them alone, e.g. Debian's
-# ${APACHE_RUN_USER} from envvars.
+# DUMP_RUN_CFG`). Set when httpd can't resolve them alone, e.g. a
+# User/Group set from an environment variable.
 httpd_cis_audit_service_user: ""
 httpd_cis_audit_service_group: ""
 
