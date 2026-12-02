@@ -8,12 +8,12 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 - CIS PDFs supplied by the user under `benchmarks/` are the source of truth; each result records the exact benchmark version. (Q23)
 - Tomcat 7, 8.x, 10.0 → reported as EOL finding, not audited. Tomcat 11 → audited against 10.1 controls with `benchmark_mismatch: true`. (Q2, Q28)
 - Level 1 + Level 2, selected with `l1` / `l2` tags; evaluation runs on the control node, so the tags set the evaluated levels and each result records its level. (Q5)
-- Target OSes: RHEL, CentOS, Oracle Linux, SLES, Debian — all with systemd.
+- Target OSes in spec: **RHEL 8.10** and **RHEL 10** only (systemd, SELinux). Other distros and RHEL versions are out of spec.
 
 ## Execution
 - Push mode over SSH from a desktop control node, run manually, `become: true`. (Q4, Q9, Q10)
 - Control node: NixOS WSL with a pinned `flake.nix` dev shell (ansible-core, Python, lxml); `requirements.txt` as fallback. (Q19)
-- Target baseline: Python ≥ 3.6, **ansible-core 2.16** pinned. RHEL/CentOS 7 (Python 2.7) is a known gap. (Q11)
+- Toolchain in use: **ansible-core 2.16.x** and **Python 3.12.x** only, on the control node and as the target interpreter. Other versions are out of spec. (Q11)
 - One-off runs, but every result carries run timestamp and benchmark version. (Q13)
 - Playbook succeeds whenever the audit completes; task failures mean only "could not audit". Console prints per-host PASS/FAIL/MANUAL/WAIVED counts. (Q29)
 - Checks needing root that can't run → `ERROR (insufficient privilege)`, never `FAIL`. (Q10)
@@ -23,7 +23,7 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 - One repo, a local collection with roles `httpd_cis_audit`, `tomcat_cis_audit` and shared plugins (waivers, result schema, redaction, JSON/HTML rendering). Variable namespaces `httpd_cis_audit_*` / `tomcat_cis_audit_*` (role-name prefix, enforced by ansible-lint `var-naming[no-role-prefix]`). (Q24)
 - **Engine: native Ansible evidence collection + control-node evaluation.** Targets only run read-only `stat` / `slurp` / `command` (e.g. `httpd -M`, `httpd -S`, `httpd -t -D DUMP_INCLUDES`, `server.xml`, `web.xml`, file modes). Python filter plugins on the control node judge each control. No binaries left on targets. (Q17)
 - Build on **ansible-lockdown** conventions: section toggles (`*_cis_audit_section<N>`), per-control enable variables. Borrow check logic from `ansible-lockdown/APACHE-2.4-CIS` (MIT, stale since 2020, remediation-only) where it still matches the current benchmark, with MIT attribution. Tomcat written fresh (lockdown has only a Tomcat 9 STIG role). (Q8, Q16)
-- **Discovery** from running systemd units and processes (`ExecStart`, `-Dcatalina.base`, `httpd -V` / `-f`), not package names; covers distro packages, tarballs under `/opt`, multiple instances per host. Each instance audited separately. (Q3)
+- **Discovery** from running systemd units and processes (`ExecStart`, `-Dcatalina.base`, `httpd -V` / `-f`), not package names; covers RHEL packages (`httpd`), tarballs under `/opt` (Tomcat: RHEL 8 and 10 ship no `tomcat` package), multiple instances per host. Each instance audited separately. (Q3)
 - Instance identity: systemd unit name, falling back to config path; both recorded. (Q20)
 - Host with nothing discovered → one `NA` record. Installed-but-stopped instances audited from config with `running: false`. (Q21)
 
@@ -41,8 +41,8 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 
 ## Testing
 - **Unit**: pytest on evaluator plugins with a compliant and a non-compliant fixture config per control. (Q26)
-- **Container integration**: Molecule + Podman, systemd-enabled images: Rocky 9, Oracle Linux 8, CentOS Stream 9, openSUSE Leap 15.6 (SLES stand-in), Debian 12. Scenarios: distro-package install, and tarball Tomcat under `/opt` with two instances. RHEL 9 ships no `tomcat` package, so RHEL family uses tarballs. Controls not testable in containers are flagged in test docs. (Q26, Q27)
-- **VM suite (opt-in, `molecule test -s vm`)**: Vagrant + libvirt on KVM inside WSL (fallback: Hyper-V via delegated driver). Covers the flagged controls plus one full end-to-end run per distro family. (Q30, Q31)
+- **Container integration**: Molecule + Podman, systemd-enabled images for RHEL 8.10 and RHEL 10 (UBI init images), Python 3.12. Scenarios: package `httpd` install, and tarball Tomcat under `/opt` with two instances (RHEL 8 and 10 ship no `tomcat` package). Controls not testable in containers are flagged in test docs. (Q26, Q27)
+- **VM suite (opt-in, `molecule test -s vm`)**: Vagrant + libvirt on KVM inside WSL (fallback: Hyper-V via delegated driver). Covers the flagged controls plus one full end-to-end run on RHEL 8.10 and on RHEL 10. (Q30, Q31)
 - **CI**: `ansible-lint`, `ruff`, pytest, container scenarios. `make check` runs the same locally. VM suite stays local. (Q32)
 
 ## Next steps

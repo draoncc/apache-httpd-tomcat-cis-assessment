@@ -19,8 +19,8 @@ checks just that they are reported. The VM suite covers them.
 | 12.2 | Ensure the Apache AppArmor Profile Is Configured Properly | Loaded profiles |
 | 12.3 | Ensure Apache AppArmor Profile is in Enforce Mode | Process labels |
 
-Section 11 is NA on Debian/Suse hosts, section 12 on RedHat hosts
-(`MAC_SYSTEMS` in `plugin_utils/httpd_mac.py`).
+Section 12 is NA on RedHat hosts, so on the in-spec RHEL 8.10 / 10 hosts
+(`MAC_SYSTEMS` in `plugin_utils/httpd_mac.py`); section 11 is NA elsewhere.
 
 ## Proven at seam 1 only
 
