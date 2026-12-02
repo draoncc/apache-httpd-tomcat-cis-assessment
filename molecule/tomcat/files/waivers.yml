@@ -1,4 +1,4 @@
 ---
-"3.1@tomcat10.service":
-  justification: Shutdown port disabled (port="-1") by the Debian package
+"3.1@tomcat-app1.service":
+  justification: Exercises waivers in Molecule; stock shutdown command kept
   expiration_date: 2099-12-31

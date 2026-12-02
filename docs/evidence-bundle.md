@@ -148,12 +148,13 @@ their condition holds; the bundle has no loaded-module or define list.
 | Field | Meaning |
 | --- | --- |
 | `host` | As for HTTPD, without `commands`. |
-| `name`, `unit` | systemd unit name. |
-| `catalina_base`, `catalina_home` | `-Dcatalina.base` / `-Dcatalina.home` of the unit's running JVM (`/proc/<MainPID>/cmdline`), else `CATALINA_BASE` / `CATALINA_HOME` from the unit's `Environment`. Either one defaults to the other. |
+| `name` | Instance name: `unit`, else `catalina_base`, else `pid <n>`. |
+| `unit` | systemd unit whose `ExecStart` runs a Tomcat JVM (`org.apache.catalina.startup.Bootstrap`) or `catalina.sh` / `startup.sh`, or whose `Environment` sets `CATALINA_BASE` / `CATALINA_HOME`; any name. `null` for a Tomcat JVM outside any unit (found in `ps`). |
+| `catalina_base`, `catalina_home` | `-Dcatalina.base` / `-Dcatalina.home` of the running JVM (`/proc/<pid>/cmdline`), else `CATALINA_BASE` / `CATALINA_HOME` from the unit's `Environment`, else `-D` arguments in its `ExecStart`, else the install its `bin/catalina.sh` belongs to. Either one defaults to the other. |
 | `path` | `<catalina_base>/conf/server.xml`, or `null` when no base was found. |
-| `running` | Unit `ActiveState` is `active`. |
+| `running` | Unit `ActiveState` is `active` or `reloading`; always `true` for a JVM outside a unit. |
 | `product_version` | `Implementation-Version` of `<catalina_home>/lib/catalina.jar`'s manifest, else its `ServerInfo.properties` `server.info` (CIS 2.1–2.3 remediation rewrites the latter); read on the control node, `null` when unreadable. Only the version enters the bundle, not the jar. |
-| `files.<path>` | `server.xml`: UTF-8 `content`, or `error`. |
+| `files.<path>` | `server.xml`: UTF-8 `content`, or `error` (slurp's `file is not readable` reports as ERROR "insufficient privilege"). |
 
 `product_version` selects the benchmark: 9 → Tomcat 9 v1.2.0, 10.1 → Tomcat
 10.1 v1.0.0, 11 → 10.1 with `benchmark_mismatch: true`; 7 / 8.x / 10.0 get

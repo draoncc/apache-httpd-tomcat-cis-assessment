@@ -14,8 +14,10 @@
           - --tags=l1
           - "--extra-vars={{ {'tomcat_cis_audit_waiver_files': [molecule_scenario ~ '/files/waivers.yml']} | to_json }}"
           - --inventory={{ molecule_ephemeral }}/inventory
-          - --limit={{ inventory_hostname }}
           - "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}/playbooks/tomcat.yml"
+      # One run for all hosts: per-host runs starting in the same second
+      # would share a run directory and overwrite each other's index.
+      run_once: true
       delegate_to: localhost
       changed_when: false
 
@@ -47,30 +49,45 @@
       ansible.builtin.assert:
         that: molecule_report_files.files | length == 2
 
-    - name: Assert reports on 3.1 for the distro tomcat10
+    - name: Assert one 3.1 record per instance, each discovered its own way
       vars:
         report: "{{ lookup('ansible.builtin.file', item.path) | from_json }}"
-        record: "{{ report.records | selectattr('control_id', 'eq', '3.1') | first }}"
+        records: "{{ report.records | selectattr('control_id', 'eq', '3.1') | list }}"
+        app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | first }}"
+        app2: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | first }}"
+        tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | first }}"
         # Run ids sort by time: converge first, then the waived check-mode run.
         waived: "{{ index == 1 }}"
       ansible.builtin.assert:
         that:
           - item.path is search('/\d{8}T\d{6}Z/tomcat/')
-          - record.benchmark_title == 'CIS Apache Tomcat 10.1 Benchmark'
-          - record.benchmark_version == 'v1.0.0'
-          - not record.benchmark_mismatch
-          - record.instance == 'tomcat10.service'
-          - record.instance_path == '/var/lib/tomcat10/conf/server.xml'
-          - record.running
-          - record.product_version is match('10\.1\.')
-          # Debian ships <Server port="-1" shutdown="SHUTDOWN">
-          - record.status == ('WAIVED' if waived else 'FAIL')
-          - record.evidence.shutdown == 'SHUTDOWN'
-          - record.evidence.port == '-1'
-          - (record.waiver.expiration_date == '2099-12-31') if waived else (record.waiver is none)
-          # Debian 12 is out of spec (audited, flagged) until #16 moves to RHEL.
-          - record.out_of_spec
-          - report.summary.out_of_spec_reasons[0] is match('os: Debian 12')
+          - records | length == 3
+          # Two CATALINA_BASEs sharing one CATALINA_HOME, each with a unit.
+          - app1.instance_path == '/opt/tomcat/app1/conf/server.xml'
+          - app2.instance_path == '/opt/tomcat/app2/conf/server.xml'
+          - app1.running
+          - not app2.running
+          - app1.product_version is match('10\.1\.')
+          - app2.product_version is match('10\.1\.')
+          - app1.benchmark_title == 'CIS Apache Tomcat 10.1 Benchmark'
+          - app1.benchmark_version == 'v1.0.0'
+          # No unit: found via its JVM, named by its CATALINA_BASE.
+          - tomcat9.instance_path == '/opt/tomcat9/conf/server.xml'
+          - tomcat9.running
+          - tomcat9.product_version is match('9\.0\.')
+          - tomcat9.benchmark_title == 'CIS Apache Tomcat 9 Benchmark'
+          - tomcat9.benchmark_version == 'v1.2.0'
+          - records | selectattr('benchmark_mismatch') | list == []
+          # Stock <Server port="8005" shutdown="SHUTDOWN">; Tomcat 9 moved to 8015.
+          - app1.status == ('WAIVED' if waived else 'FAIL')
+          - (app1.waiver.expiration_date == '2099-12-31') if waived else (app1.waiver is none)
+          - app2.status == 'FAIL'
+          - tomcat9.status == 'FAIL'
+          - records | map(attribute='evidence.shutdown') | unique | list == ['SHUTDOWN']
+          - app1.evidence.port == '8005'
+          - tomcat9.evidence.port == '8015'
+          - records | selectattr('out_of_spec') | list == []
+          - report.summary.out_of_spec_reasons == []
           # Raw config never reaches the control node's disk.
           - "'<Connector' not in report | to_json"
       loop: "{{ molecule_report_files.files | sort(attribute='path') }}"

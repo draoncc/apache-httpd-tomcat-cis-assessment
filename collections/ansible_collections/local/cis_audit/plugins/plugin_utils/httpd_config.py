@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from functools import cached_property
 
+from .posix import privilege
 from .report import EvidenceError
 
 _MODULE = re.compile(r"^\s*(\w+) \((?:static|shared)\)\s*$")
@@ -80,7 +81,7 @@ def command(commands, key, ok_rcs=(0,)):
     if result.get("rc") not in ok_rcs:
         argv = " ".join(result.get("argv") or [key])
         raise EvidenceError(
-            _privilege(
+            privilege(
                 f"{argv} exited {result.get('rc')}: {result.get('stderr', '').strip()}"
             )
         )
@@ -147,13 +148,6 @@ def loaded_modules(output):
     return [m[1] for line in lines[1:] if (m := _MODULE.match(line))]
 
 
-def _privilege(reason):
-    # slurp says "file is not readable"; httpd says "(13)Permission denied".
-    if "not readable" in reason or "Permission denied" in reason:
-        return f"insufficient privilege: {reason}"
-    return reason
-
-
 def _include_forest(dump):
     """Top-level include nodes in effective order.
 
@@ -189,7 +183,7 @@ def _walk(node, files, scope):
     collected = files.get(path)
     if not collected or "content" not in collected:
         reason = (collected or {}).get("error", "not collected")
-        raise EvidenceError(f"{path}: {_privilege(reason)}")
+        raise EvidenceError(f"{path}: {privilege(reason)}")
     children = list(node["children"])
     open_ = []  # (name, line, Section or None when conditional)
 

@@ -27,8 +27,7 @@ only (`DESIGN.md`). No branches, fallbacks or compatibility shims for other
 distros, OS families, RHEL releases, Python or Ansible versions, and no
 tests of audit behaviour on them. Out-of-spec hosts are only flagged
 (`out_of_spec`), never accommodated; tests of that flag are the one
-exception. The Debian Tomcat scenario and fixture are a tracked breach
-until #16 moves them to RHEL.
+exception.
 
 ## Tests outlive new controls, instances and platforms
 

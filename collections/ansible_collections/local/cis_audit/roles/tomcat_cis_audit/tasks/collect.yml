@@ -1,28 +1,23 @@
 ---
-- name: Show unit {{ tomcat_cis_audit_unit }}
-  ansible.builtin.command:
-    argv: [systemctl, show, "{{ tomcat_cis_audit_unit }}", "--property=ActiveState,MainPID,Environment"]
-  register: tomcat_cis_audit_show
-  changed_when: false
-  check_mode: false
+# Every step tolerates failure: missing or unreadable evidence makes the
+# instance's controls ERROR, never FAIL, and never aborts the host.
 
 # The JVM's -Dcatalina.base / -Dcatalina.home; NUL-separated, so arguments
-# with spaces survive. A stopped unit falls back to its Environment.
-- name: Read process arguments of {{ tomcat_cis_audit_unit }}
-  vars:
-    tomcat_cis_audit_pid: "{{ tomcat_cis_audit_show.stdout | regex_search('(?m)^MainPID=(\\d+)$', '\\1') | first }}"
+# with spaces survive. A stopped unit falls back to its Environment and
+# ExecStart.
+- name: Read JVM arguments of {{ tomcat_cis_audit_label }}
   ansible.builtin.slurp:
-    src: /proc/{{ tomcat_cis_audit_pid }}/cmdline
-  when: tomcat_cis_audit_pid | int > 0
+    src: /proc/{{ tomcat_cis_audit_candidate.pid }}/cmdline
+  when: tomcat_cis_audit_candidate.pid is not none
   register: tomcat_cis_audit_cmdline
   failed_when: false
 
-- name: Locate CATALINA_BASE and CATALINA_HOME of {{ tomcat_cis_audit_unit }}
+- name: Locate CATALINA_BASE and CATALINA_HOME of {{ tomcat_cis_audit_label }}
   ansible.builtin.set_fact:
-    tomcat_cis_audit_paths: "{{ tomcat_cis_audit_show | local.cis_audit.tomcat_catalina_paths(tomcat_cis_audit_cmdline) }}"
+    tomcat_cis_audit_paths: "{{ tomcat_cis_audit_candidate | local.cis_audit.tomcat_catalina_paths(tomcat_cis_audit_cmdline) }}"
 
 # Unreadable files are evidence too (ERROR, never FAIL).
-- name: Read server.xml of {{ tomcat_cis_audit_unit }}
+- name: Read server.xml of {{ tomcat_cis_audit_label }}
   ansible.builtin.slurp:
     src: "{{ tomcat_cis_audit_paths.base }}/conf/server.xml"
   when: tomcat_cis_audit_paths.base is not none
@@ -31,7 +26,7 @@
   no_log: true
 
 # Version from the ServerInfo.properties inside it, read on the control node.
-- name: Read catalina.jar of {{ tomcat_cis_audit_unit }}
+- name: Read catalina.jar of {{ tomcat_cis_audit_label }}
   ansible.builtin.slurp:
     src: "{{ tomcat_cis_audit_paths.home }}/lib/catalina.jar"
   when: tomcat_cis_audit_paths.home is not none
@@ -39,10 +34,9 @@
   failed_when: false
   no_log: true
 
-- name: Add to the evidence bundle {{ tomcat_cis_audit_unit }}
+- name: Add to the evidence bundle {{ tomcat_cis_audit_label }}
   ansible.builtin.set_fact:
     tomcat_cis_audit_instances: >-
-      {{ tomcat_cis_audit_instances + [tomcat_cis_audit_unit | local.cis_audit.tomcat_instance_evidence(
-           tomcat_cis_audit_show, tomcat_cis_audit_paths,
-           tomcat_cis_audit_server_xml, tomcat_cis_audit_catalina_jar)] }}
+      {{ tomcat_cis_audit_instances + [tomcat_cis_audit_candidate | local.cis_audit.tomcat_instance_evidence(
+           tomcat_cis_audit_paths, tomcat_cis_audit_server_xml, tomcat_cis_audit_catalina_jar)] }}
   no_log: true  # raw config must not reach logs

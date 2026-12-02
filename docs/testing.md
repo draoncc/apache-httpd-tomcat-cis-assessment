@@ -15,7 +15,6 @@ in exactly one place in code:
 | --- | --- | --- |
 | `/proc`, `/sys`, `/dev`, `/run` | Kernel and runtime state | `EXCLUDE`, snapshot.py |
 | `/var/log/journal` | Logs every command run on the host | `EXCLUDE` |
-| `/tmp/hsperfdata_tomcat` | Running JVM's live performance counters | `EXCLUDE` |
 | snapshot.py's own temp dir | Copied in by `ansible.builtin.script` | `EXCLUDE` |
 | `*.sqlite-shm` content | SQLite WAL index any reader rewrites (RHEL 10 rpmdb on `rpm -qf`) | `_reader_scratch`, snapshot.py |
 | `__db.*` content | Berkeley DB environment regions any reader rewrites (RHEL 8 `/var/lib/rpm` on `rpm -qf`) | `_reader_scratch` |

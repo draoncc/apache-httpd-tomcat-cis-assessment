@@ -7,6 +7,7 @@ from functools import cached_property
 
 from lxml import etree
 
+from .posix import privilege
 from .redaction import Redactor, is_secret_name
 from .report import (
     LEVELS,
@@ -45,9 +46,8 @@ class Instance:
         path = self.evidence["path"]
         collected = self.evidence["files"].get(path)
         if not collected or "content" not in collected:
-            raise EvidenceError(
-                f"{path}: {(collected or {}).get('error', 'not collected')}"
-            )
+            reason = (collected or {}).get("error", "not collected")
+            raise EvidenceError(f"{path}: {privilege(reason)}")
         try:
             return etree.ElementTree(
                 etree.fromstring(collected["content"].encode(), _PARSER)
