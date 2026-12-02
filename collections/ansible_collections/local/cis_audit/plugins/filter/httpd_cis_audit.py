@@ -10,11 +10,13 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils import (
     httpd_discovery as discovery,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
+    Instance,
     collection_targets,
     evaluate,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_controls import (
     POLICY_DEFAULTS,
+    section7,
 )
 
 _DEFINE = re.compile(r'-D (?P<name>\w+)="(?P<value>[^"]*)"')
@@ -164,9 +166,28 @@ def httpd_logging_evidence(instance, log_paths, logrotate):
     )
 
 
+def httpd_tls_files(instance):
+    """Key and certificate files to inspect for section 7 (metadata only)."""
+    return wrap_var(section7.tls_files(Instance(instance, policy={}, host={})))
+
+
+def httpd_tls_evidence(instance, key_files, certificates_with_keys):
+    """Instance evidence plus section 7 command results; skipped ones are
+    left out."""
+    commands = {
+        key: _command(result)
+        for key, result in (
+            ("key_files", key_files),
+            ("certificates_with_keys", certificates_with_keys),
+        )
+        if not result.get("skipped")
+    }
+    return wrap_var(instance | {"commands": dict(instance["commands"]) | commands})
+
+
 def _coerce(key, value):
     # `-e httpd_cis_audit_allowed_modules=proxy_module,proxy_http_module`.
-    if key.endswith("_modules"):
+    if isinstance(POLICY_DEFAULTS.get(key), list):
         if isinstance(value, str):
             return [m.strip() for m in value.split(",") if m.strip()]
         return value
@@ -226,5 +247,7 @@ class FilterModule:
             "httpd_audit_targets": httpd_audit_targets,
             "httpd_permission_evidence": httpd_permission_evidence,
             "httpd_logging_evidence": httpd_logging_evidence,
+            "httpd_tls_files": httpd_tls_files,
+            "httpd_tls_evidence": httpd_tls_evidence,
             "httpd_report": httpd_report,
         }

@@ -1,0 +1,51 @@
+---
+# The httpd package with mod_ssl: ssl.conf's <VirtualHost _default_:443> is
+# the one TLS context. Its key is reported by metadata only.
+- name: Assert section 7 on the distro httpd
+  vars:
+    records: "{{ molecule_report.records | selectattr('control_id', 'match', '7\\.') | list }}"
+    statuses: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
+    keys: "{{ records | selectattr('control_id', 'eq', '7.3') | map(attribute='evidence') | first }}"
+    protocols: "{{ records | selectattr('control_id', 'eq', '7.4') | map(attribute='evidence') | first }}"
+  ansible.builtin.assert:
+    that:
+      - statuses['7.1'] == 'PASS'
+      - records | rejectattr('automated') | map(attribute='status') | unique | list == ['MANUAL']
+      - protocols.contexts | map(attribute='context') | list == ['<VirtualHost _default_:443>']
+      - keys.contexts[0].SSLCertificateKeyFile[0].path == '/etc/pki/tls/private/localhost.key'
+      - keys.contexts[0].SSLCertificateKeyFile[0].owner == 'root'
+      - "keys.contexts[0].SSLCertificateFile == [{'path': '/etc/pki/tls/certs/localhost.crt', 'private_key': false}]"
+    fail_msg: "{{ statuses | to_json }} {{ keys | to_json }}"
+  loop: "{{ [molecule_converge_report, molecule_check_report] }}"
+  loop_control:
+    loop_var: molecule_report
+    label: "{{ molecule_report.run_id }}"
+
+- name: Read the private key to prove it never reaches a report
+  ansible.builtin.slurp:
+    src: /etc/pki/tls/private/localhost.key
+  register: molecule_private_key
+  no_log: true
+
+- name: Find every report and index of both runs
+  ansible.builtin.find:
+    paths: "{{ molecule_reports }}"
+    patterns: ["*.json", "*.html"]
+    recurse: true
+  register: molecule_all_reports
+  delegate_to: localhost
+
+- name: Assert no key material in any report
+  vars:
+    key_lines: >-
+      {{ (molecule_private_key.content | b64decode).splitlines()
+         | reject('match', '^(-----|$)') | list }}
+    reports: "{{ molecule_all_reports.files | map(attribute='path') | list }}"
+    text: "{{ query('ansible.builtin.file', *reports) | join(' ') }}"
+  ansible.builtin.assert:
+    that:
+      - key_lines | length > 0
+      - reports | length >= 4  # JSON and HTML, converge and check runs
+      - key_lines | select('in', text) | list == []
+    quiet: true
+  no_log: true

@@ -99,6 +99,39 @@
            httpd_cis_audit_run_cfg, httpd_cis_audit_slurped) }}
   no_log: true  # raw config must not reach logs
 
+# Section 7: key and certificate files by metadata only; their content
+# never leaves the target (grep -l prints only file names).
+- name: Derive TLS files of {{ httpd_cis_audit_label }}
+  ansible.builtin.set_fact:
+    httpd_cis_audit_tls_files: "{{ httpd_cis_audit_instance | local.cis_audit.httpd_tls_files }}"
+
+- name: Stat private key files of {{ httpd_cis_audit_label }}
+  ansible.builtin.command:
+    argv: >-
+      {{ ['find', '-L'] + httpd_cis_audit_tls_files.key_files
+         + ['-maxdepth', '0', '-printf', '%u\t%g\t%m\t%y\t%p\n'] }}
+  when: httpd_cis_audit_tls_files.key_files | length > 0
+  register: httpd_cis_audit_key_files
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: List certificate files holding a private key of {{ httpd_cis_audit_label }}
+  ansible.builtin.command:
+    argv: "{{ ['grep', '-l', '-e', 'PRIVATE KEY', '--'] + httpd_cis_audit_tls_files.certificate_files }}"
+  when: httpd_cis_audit_tls_files.certificate_files | length > 0
+  register: httpd_cis_audit_certificates_with_keys
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Add TLS file metadata of {{ httpd_cis_audit_label }}
+  ansible.builtin.set_fact:
+    httpd_cis_audit_instance: >-
+      {{ httpd_cis_audit_instance | local.cis_audit.httpd_tls_evidence(
+           httpd_cis_audit_key_files, httpd_cis_audit_certificates_with_keys) }}
+  no_log: true  # raw config must not reach logs
+
 # Section 3: service account and file metadata. Underivable targets are
 # skipped; their controls report ERROR.
 - name: Derive permission audit targets of {{ httpd_cis_audit_label }}
