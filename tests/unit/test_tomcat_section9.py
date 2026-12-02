@@ -1,0 +1,105 @@
+"""CIS Tomcat section 9: Application Deployment.
+
+Tomcat 9 numbers its controls 9.1 (Security Manager), 9.2, 9.3; Tomcat 10.1
+has no Security Manager control, so autoDeploy and deployOnStartup are 9.1
+and 9.2 there.
+"""
+
+import pytest
+from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
+    evaluate,
+)
+from collected import PLATFORMS
+from policy import only_tomcat
+from tomcat_bundle import RUN, control_record, server_xml, tomcat_collected
+from tomcat_config_bundle import CONF, config_bundle
+
+# (control id per version, Host attribute)
+DEPLOY = [
+    ("9.0.98", "9.2", "autoDeploy"),
+    ("10.1.60", "9.1", "autoDeploy"),
+    ("9.0.98", "9.3", "deployOnStartup"),
+    ("10.1.60", "9.2", "deployOnStartup"),
+]
+
+
+def _hosts(*attributes):
+    hosts = "".join(
+        f'      <Host name="h{i}" appBase="webapps" {a}/>\n'
+        for i, a in enumerate(attributes)
+    )
+    return server_xml(
+        "k3Jx9q2Lw",
+        f'  <Service name="Catalina">\n    <Engine name="Catalina" '
+        f'defaultHost="h0">\n{hosts}    </Engine>\n  </Service>\n',
+    )
+
+
+def _record(bundle, control_id):
+    report = evaluate(bundle, only_tomcat(control_id), [], RUN)
+    return control_record(report, control_id)
+
+
+@pytest.mark.parametrize(("version", "control_id", "attribute"), DEPLOY)
+def test_deployment_off_on_every_host_passes(version, control_id, attribute):
+    bundle = config_bundle(_hosts(f'{attribute}="false"'), version=version)
+
+    assert _record(bundle, control_id)["status"] == "PASS"
+
+
+@pytest.mark.parametrize(("version", "control_id", "attribute"), DEPLOY)
+@pytest.mark.parametrize("value", ["", '{}="true"', '{}="TRUE"'])
+def test_deployment_on_or_default_fails(version, control_id, attribute, value):
+    server = _hosts(f'{attribute}="false"', value.format(attribute))
+
+    record = _record(config_bundle(server, version=version), control_id)
+
+    assert record["status"] == "FAIL"
+    [host] = [h for h in record["evidence"]["hosts"] if h["name"] == "h1"]
+    assert host[attribute] == ("true" if not value else value.split('"')[1])
+
+
+def test_malformed_server_xml_is_an_error():
+    assert _record(config_bundle("<Server>"), "9.1")["status"] == "ERROR"
+
+
+def test_tomcat9_security_manager_is_manual_with_jvm_evidence():
+    args = [
+        "/usr/bin/java",
+        "-Djava.security.manager",
+        f"-Djava.security.policy=={CONF}/catalina.policy",
+        "-Djavax.net.ssl.keyStorePassword=s3cret",
+        "org.apache.catalina.startup.Bootstrap",
+        "start",
+    ]
+    bundle = config_bundle(jvm_args=args, version="9.0.98")
+
+    record = _record(bundle, "9.1")
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["jvm_args"] == args[1:3]
+    assert record["evidence"]["catalina_policy"] == f"{CONF}/catalina.policy"
+
+
+def test_tomcat10_has_no_security_manager_control():
+    report = evaluate(config_bundle(version="10.1.60"), {}, [], RUN)
+
+    assert control_record(report, "9.1")["title"].startswith("Disabling auto")
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_stock_hosts_deploy_automatically(platform):
+    report = evaluate(tomcat_collected(platform), {}, [], RUN)
+
+    assert control_record(report, "9.1")["status"] == "FAIL"
+    assert control_record(report, "9.2")["status"] == "FAIL"
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_tomcat9_runs_without_security_manager(platform):
+    report = evaluate(tomcat_collected(platform, "/opt/tomcat9"), {}, [], RUN)
+
+    record = control_record(report, "9.1")
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["jvm_args"] == []
+    assert control_record(report, "9.3")["status"] == "FAIL"

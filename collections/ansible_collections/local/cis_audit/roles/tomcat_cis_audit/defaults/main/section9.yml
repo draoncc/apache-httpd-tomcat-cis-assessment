@@ -1,0 +1,7 @@
+---
+# CIS section 9: Application Deployment. Tomcat 9: 9.1 Security Manager,
+# 9.2 autoDeploy, 9.3 deployOnStartup; Tomcat 10.1: 9.1 autoDeploy,
+# 9.2 deployOnStartup.
+tomcat_cis_audit_rule_9_1: true
+tomcat_cis_audit_rule_9_2: true
+tomcat_cis_audit_rule_9_3: true
