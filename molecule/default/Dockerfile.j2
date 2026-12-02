@@ -1,6 +1,5 @@
 # UBI init images (systemd) plus the platform's `packages` (Python 3.12 on
-# RHEL 8). The makecache and tmpfiles-clean timers would change the target
-# mid-audit and trip verify.yml's read-only snapshot.
+# RHEL 8). Masked timers: snapshot exemptions, see docs/testing.md.
 FROM {{ item.base_image }}
 
 RUN dnf -y install {{ item.packages | join(' ') }} \
