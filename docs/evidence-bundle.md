@@ -156,6 +156,9 @@ their condition holds; the bundle has no loaded-module or define list.
 | `product_version` | `Implementation-Version` of `<catalina_home>/lib/catalina.jar`'s manifest, else its `ServerInfo.properties` `server.info` (CIS 2.1–2.3 remediation rewrites the latter); read on the control node, `null` when unreadable. Only the version enters the bundle, not the jar. |
 | `files.<path>` | `server.xml`: UTF-8 `content`, or `error` (slurp's `file is not readable` reports as ERROR "insufficient privilege"). |
 | `keystores.<path>` | Key, certificate, keystore and truststore files `server.xml` names (`keystoreFile`, `truststoreFile`, `certificateKeystoreFile`, `certificateKeyFile`, ...; relative to `catalina_base`, `${catalina.base}` / `${catalina.home}` expanded), stat'ed, never read: `owner`, `group`, `mode`, or `error` (`file not found`). Optional: reported as `not collected` (section 6 evidence only). |
+| `files.<path>` (sections 1-3) | `<catalina_base>/conf/web.xml` (CIS 2.5, 2.6); `lib/org/apache/catalina/util/ServerInfo.properties` under `catalina_base` then `catalina_home`, which override the jar's in class loader order (CIS 2.1-2.3; `error: file not found` is normal); `WEB-INF/web.xml` of each directory in `<catalina_base>/webapps` (CIS 2.6; not found: the application has none and is not judged). |
+| `server_info` | `ServerInfo.properties` keys from `catalina.jar` (`server.info`, `server.number`, `server.built`; CIS 2.1-2.3), `null` when the jar is unreadable. |
+| `commands.webapps` | `find <catalina_base>/webapps <catalina_home>/webapps -mindepth 1 -maxdepth 1 -printf ...` (CIS 1.1, 2.6), same line format and errors as the HTTPD `find` listings. |
 
 `product_version` selects the benchmark: 9 → Tomcat 9 v1.2.0, 10.1 → Tomcat
 10.1 v1.0.0, 11 → 10.1 with `benchmark_mismatch: true`; 7 / 8.x / 10.0 get

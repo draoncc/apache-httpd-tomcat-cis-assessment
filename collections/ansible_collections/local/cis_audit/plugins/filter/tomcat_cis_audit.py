@@ -21,6 +21,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_controls import (
     POLICY_DEFAULTS,
+    section2,
 )
 
 _MANIFEST = "META-INF/MANIFEST.MF"
@@ -71,31 +72,76 @@ def _jar_entry(jar, name):
         return ""
 
 
-def _product_version(catalina_jar):
-    """Version of catalina.jar: its manifest's Implementation-Version, else
-    server.info. CIS 2.1-2.3 remediation rewrites ServerInfo.properties in
-    the jar, so server.info alone would hide the version on hardened hosts.
-    """
+def _jar_entries(catalina_jar):
+    """(manifest, ServerInfo.properties) text of catalina.jar, or None."""
     data = _decoded(catalina_jar)
     if data is None:
         return None
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as jar:
-            manifest = _jar_entry(jar, _MANIFEST)
-            info = _jar_entry(jar, _SERVER_INFO)
+            return _jar_entry(jar, _MANIFEST), _jar_entry(jar, _SERVER_INFO)
     except zipfile.BadZipFile:
         return None
+
+
+def _product_version(entries):
+    """Version of catalina.jar: its manifest's Implementation-Version, else
+    server.info. CIS 2.1-2.3 remediation rewrites ServerInfo.properties in
+    the jar, so server.info alone would hide the version on hardened hosts.
+    """
+    if entries is None:
+        return None
+    manifest, info = entries
     found = _MANIFEST_VERSION.search(manifest) or _SERVER_INFO_VERSION.search(info)
     return found["version"] if found else None
 
 
-def tomcat_instance_evidence(candidate, paths, server_xml, catalina_jar):
+def _command(result):
+    return {
+        "argv": result.get("cmd"),
+        "rc": result.get("rc"),
+        "stdout": result.get("stdout", ""),
+        "stderr": result.get("stderr") or result.get("msg", ""),
+    }
+
+
+def tomcat_config_files(paths, webapps):
+    """Files read for sections 1-3 besides server.xml: conf/web.xml, the
+    ServerInfo.properties overrides, and each CATALINA_BASE application's
+    WEB-INF/web.xml (`webapps`: the registered webapps listing)."""
+    base = paths["base"]
+    if base is None:
+        return []
+    appbase = posixpath.join(base, "webapps")
+    apps = [
+        fields[4]
+        for fields in (
+            ln.split("\t", 4) for ln in webapps.get("stdout", "").splitlines()
+        )
+        if len(fields) == 5
+        and fields[3] == "d"
+        and posixpath.dirname(fields[4]) == appbase
+    ]
+    return [
+        posixpath.join(base, "conf", "web.xml"),
+        *section2.server_info_overrides(base, paths["home"]),
+        *(posixpath.join(app, "WEB-INF", "web.xml") for app in apps),
+    ]
+
+
+def tomcat_instance_evidence(
+    candidate, paths, server_xml, catalina_jar, files=(), commands=None
+):
     """One evidence bundle instance (schema v1) from registered task results.
 
+    `files`: slurp loop results keyed by their `item` (the path);
+    `commands`: command results by key. Skipped ones are left out.
     Wrapped unsafe: config content must never be templated.
     """
     base = paths["base"]
     path = posixpath.join(base, "conf", "server.xml") if base else None
+    entries = _jar_entries(catalina_jar)
+    collected = {r["item"]: _file(r) for r in files if not r.get("skipped")}
     return wrap_var(
         {
             "name": tomcat_discovery.instance_name(candidate, base),
@@ -104,8 +150,14 @@ def tomcat_instance_evidence(candidate, paths, server_xml, catalina_jar):
             "catalina_base": base,
             "catalina_home": paths["home"],
             "running": candidate["running"],
-            "product_version": _product_version(catalina_jar),
-            "files": {path: _file(server_xml)} if path else {},
+            "product_version": _product_version(entries),
+            "server_info": section2.properties(entries[1]) if entries else None,
+            "files": ({path: _file(server_xml)} if path else {}) | collected,
+            "commands": {
+                key: _command(result)
+                for key, result in (commands or {}).items()
+                if not result.get("skipped")
+            },
         }
     )
 
@@ -148,6 +200,7 @@ class FilterModule:
         return {
             "tomcat_candidates": tomcat_candidates,
             "tomcat_catalina_paths": tomcat_catalina_paths,
+            "tomcat_config_files": tomcat_config_files,
             "tomcat_instance_evidence": tomcat_instance_evidence,
             "tomcat_keystore_metadata": tomcat_keystore_metadata,
             "tomcat_keystore_paths": tomcat_keystore_paths,

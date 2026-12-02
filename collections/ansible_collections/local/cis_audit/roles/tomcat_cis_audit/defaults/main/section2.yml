@@ -1,4 +1,9 @@
 ---
 # CIS section 2: Limit Server Platform Information Leaks.
+tomcat_cis_audit_rule_2_1: true
+tomcat_cis_audit_rule_2_2: true
+tomcat_cis_audit_rule_2_3: true
 tomcat_cis_audit_rule_2_4: true
+tomcat_cis_audit_rule_2_5: true
+tomcat_cis_audit_rule_2_6: true
 tomcat_cis_audit_rule_2_7: true

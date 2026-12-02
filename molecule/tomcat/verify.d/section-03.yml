@@ -24,3 +24,15 @@
     loop_var: molecule_report
     index_var: molecule_report_index
     label: "{{ molecule_report.run_id }}"
+
+# 3.2 is Level 2: converge report only. Stock shutdown port is enabled.
+- name: Assert 3.2 on every instance
+  vars:
+    records: "{{ molecule_converge_report.records | selectattr('control_id', 'eq', '3.2') | list }}"
+    tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | first }}"
+  ansible.builtin.assert:
+    that:
+      - records | length == 3
+      - records | map(attribute='status') | unique | list == ['FAIL']
+      - tomcat9.evidence.port == '8015'
+      - molecule_check_report.records | selectattr('control_id', 'eq', '3.2') | list == []

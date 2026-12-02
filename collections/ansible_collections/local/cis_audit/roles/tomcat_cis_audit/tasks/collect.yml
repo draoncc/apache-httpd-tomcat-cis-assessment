@@ -34,11 +34,37 @@
   failed_when: false
   no_log: true
 
+# CIS 1.1, 2.6: entries of both webapps directories; a missing one is
+# evidence too.
+- name: List webapps of {{ tomcat_cis_audit_label }}
+  ansible.builtin.command:
+    argv: >-
+      {{ ['find'] + ([tomcat_cis_audit_paths.base, tomcat_cis_audit_paths.home] | unique
+                     | map('regex_replace', '$', '/webapps') | list)
+         + ['-mindepth', '1', '-maxdepth', '1', '-printf', '%u\t%g\t%m\t%y\t%p\n'] }}
+  when: tomcat_cis_audit_paths.base is not none
+  register: tomcat_cis_audit_webapps
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# CIS 2.1-2.3, 2.5, 2.6: conf/web.xml, ServerInfo.properties overrides,
+# each application's WEB-INF/web.xml (see tomcat_config_files).
+- name: Read config files of {{ tomcat_cis_audit_label }}
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_config_files(tomcat_cis_audit_webapps) }}"
+  register: tomcat_cis_audit_config_files
+  failed_when: false
+  no_log: true
+
 - name: Add to the evidence bundle {{ tomcat_cis_audit_label }}
   ansible.builtin.set_fact:
     tomcat_cis_audit_instances: >-
       {{ tomcat_cis_audit_instances + [tomcat_cis_audit_candidate | local.cis_audit.tomcat_instance_evidence(
-           tomcat_cis_audit_paths, tomcat_cis_audit_server_xml, tomcat_cis_audit_catalina_jar)] }}
+           tomcat_cis_audit_paths, tomcat_cis_audit_server_xml, tomcat_cis_audit_catalina_jar,
+           files=tomcat_cis_audit_config_files.results | default([]),
+           commands={'webapps': tomcat_cis_audit_webapps})] }}
   no_log: true  # raw config must not reach logs
 
 # Key and keystore files server.xml names (CIS section 6): metadata only,

@@ -7,6 +7,7 @@ import zipfile
 import pytest
 from ansible_collections.local.cis_audit.plugins.filter.tomcat_cis_audit import (
     tomcat_catalina_paths,
+    tomcat_config_files,
     tomcat_instance_evidence,
 )
 
@@ -139,3 +140,85 @@ def test_instance_without_paths_is_named_by_its_jvm():
 
     assert evidence["name"] == "pid 812"
     assert evidence["path"] is None
+
+
+def test_server_info_properties_come_from_the_jar():
+    evidence = _evidence(catalina_jar=_jar("SomeWebServer"))
+
+    assert evidence["server_info"] == {
+        "server.info": "SomeWebServer",
+        "server.number": "10.1.60.0",
+    }
+
+
+@pytest.mark.parametrize("result", [{"msg": "Permission denied"}, _slurped(b"no zip")])
+def test_unreadable_jar_has_no_server_info(result):
+    assert _evidence(catalina_jar=result)["server_info"] is None
+
+
+def test_extra_files_are_keyed_by_path_and_skipped_ones_left_out():
+    web_xml = f"{BASE}/conf/web.xml"
+    missing = f"{BASE}/webapps/shop/WEB-INF/web.xml"
+
+    evidence = tomcat_instance_evidence(
+        _candidate(),
+        PATHS,
+        {"msg": "skipped"},
+        {"skipped": True},
+        files=[
+            _slurped(b"<web-app/>") | {"item": web_xml},
+            {"msg": f"file not found: {missing}", "item": missing},
+            {"skipped": True, "item": "/never"},
+        ],
+    )
+
+    assert evidence["files"][web_xml] == {"content": "<web-app/>"}
+    assert evidence["files"][missing] == {"error": f"file not found: {missing}"}
+    assert "/never" not in evidence["files"]
+
+
+def test_config_files_cover_web_xml_server_info_and_base_applications():
+    listing = (
+        f"root\troot\t755\td\t{BASE}/webapps/shop\n"
+        f"root\troot\t644\tf\t{BASE}/webapps/api.war\n"
+        f"root\troot\t755\td\t{HOME}/webapps/docs\n"
+    )
+
+    files = tomcat_config_files(PATHS, {"stdout": listing})
+
+    assert files == [
+        f"{BASE}/conf/web.xml",
+        f"{BASE}/lib/org/apache/catalina/util/ServerInfo.properties",
+        f"{HOME}/lib/org/apache/catalina/util/ServerInfo.properties",
+        f"{BASE}/webapps/shop/WEB-INF/web.xml",
+    ]
+
+
+def test_no_config_files_without_catalina_base():
+    assert tomcat_config_files({"base": None, "home": None}, {"skipped": True}) == []
+
+
+def test_commands_keep_argv_rc_and_output_and_skipped_ones_left_out():
+    found = {
+        "cmd": ["find", f"{BASE}/webapps"],
+        "rc": 1,
+        "stdout": "",
+        "stderr": "find: 'x': No such file or directory",
+    }
+
+    evidence = tomcat_instance_evidence(
+        _candidate(),
+        PATHS,
+        {"msg": "skipped"},
+        {"skipped": True},
+        commands={"webapps": found, "other": {"skipped": True}},
+    )
+
+    assert evidence["commands"] == {
+        "webapps": {
+            "argv": ["find", f"{BASE}/webapps"],
+            "rc": 1,
+            "stdout": "",
+            "stderr": "find: 'x': No such file or directory",
+        }
+    }
