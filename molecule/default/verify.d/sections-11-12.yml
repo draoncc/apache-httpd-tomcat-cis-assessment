@@ -1,6 +1,6 @@
 ---
-# Sections 11-12 are proven at seam 1 and in the VM suite (docs/testing.md):
-# a container shares the host kernel's MAC state. Only the wiring is checked.
+# Section 11 is proven at seam 1 and in the VM suite (docs/testing.md): a
+# container shares the host kernel's MAC state. Only the wiring is checked.
 - name: Assert MAC controls are reported; AppArmor is NA on RHEL
   vars:
     mac_records: "{{ molecule_converge_report.records | selectattr('control_id', 'match', '1[12]\\.') | list }}"
