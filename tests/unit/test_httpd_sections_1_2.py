@@ -1,14 +1,11 @@
 """CIS HTTPD sections 1-2: planning and installation, loaded modules."""
 
-import json
-from pathlib import Path
-
 import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
+from collected import PLATFORMS, collected
 
-FIXTURES = Path(__file__).parent / "fixtures" / "httpd"
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
 MINIMAL = ("core_module", "so_module", "http_module", "log_config_module")
@@ -252,10 +249,9 @@ def test_loaded_auth_and_ldap_modules_are_evidence_for_auth_review():
     }
 
 
-def test_collected_rocky9_default_modules():
-    bundle = json.loads((FIXTURES / "rocky9.json").read_text())
-
-    report = evaluate(bundle, {}, [], RUN)
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_default_modules(platform):
+    report = evaluate(collected(platform), {}, [], RUN)
 
     assert _record(report, "2.2")["status"] == "PASS"
     assert "dav_module" in _record(report, "2.3")["evidence"]["disallowed"]

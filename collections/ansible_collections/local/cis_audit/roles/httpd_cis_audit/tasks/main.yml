@@ -1,5 +1,5 @@
 ---
-# Targets run only read-only modules (command, slurp); commands set
+# Targets run only read-only modules (command, slurp, stat); commands set
 # check_mode: false because they change nothing and must run under --check.
 - name: Fix run metadata once per play
   ansible.builtin.set_fact:
@@ -16,9 +16,12 @@
 
 - name: Collect evidence per instance
   ansible.builtin.include_tasks: collect.yml
-  loop: "{{ httpd_cis_audit_units }}"
+  loop: "{{ httpd_cis_audit_candidates }}"
   loop_control:
-    loop_var: httpd_cis_audit_unit
+    loop_var: httpd_cis_audit_candidate
+    label: "{{ httpd_cis_audit_label }}"
+  vars:
+    httpd_cis_audit_label: "{{ httpd_cis_audit_candidate.unit or 'pid ' ~ httpd_cis_audit_candidate.pid }}"
 
 - name: Evaluate and report
   ansible.builtin.import_tasks: report.yml

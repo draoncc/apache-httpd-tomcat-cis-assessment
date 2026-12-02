@@ -1,7 +1,6 @@
 import copy
 import datetime
 import json
-from pathlib import Path
 
 import pytest
 from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
@@ -11,9 +10,9 @@ from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
+from collected import PLATFORMS, collected
 from policy import only
 
-FIXTURES = Path(__file__).parent / "fixtures" / "httpd"
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
 INCLUDED = "/etc/httpd/conf.d/security.conf"
@@ -234,22 +233,20 @@ def test_host_without_instances_gets_one_na_record():
     assert report["summary"]["status"]["NA"] == 1
 
 
-def _collected(name):
-    """Bundle saved by Molecule (CIS_AUDIT_BUNDLE_DUMP_DIR)."""
-    return json.loads((FIXTURES / f"{name}.json").read_text())
-
-
-def test_collected_rocky9_default_config_fails():
-    record = _record(evaluate(_collected("rocky9"), {}, [], RUN), "8.1")
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_default_config_fails(platform):
+    record = _record(evaluate(collected(platform), {}, [], RUN), "8.1")
 
     assert record["status"] == "FAIL"
     assert record["evidence"] == {"ServerTokens": None, "default": "Full"}
 
 
-def test_collected_rocky9_with_server_tokens_prod_passes():
-    bundle = copy.deepcopy(_collected("rocky9"))
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_with_server_tokens_prod_passes(platform):
+    bundle = copy.deepcopy(collected(platform))
     welcome = bundle["instances"][0]["files"]["/etc/httpd/conf.d/welcome.conf"]
-    welcome["content"] += "ServerTokens Prod\n"
+    # RHEL 8's welcome.conf has no trailing newline.
+    welcome["content"] += "\nServerTokens Prod\n"
 
     record = _record(evaluate(bundle, {}, [], RUN), "8.1")
 
@@ -275,8 +272,9 @@ SECTIONS_8_TO_10 = (
 )
 
 
-def test_collected_rocky9_default_config_sections_8_to_10():
-    report = evaluate(_collected("rocky9"), only(*SECTIONS_8_TO_10), [], RUN)
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_default_config_sections_8_to_10(platform):
+    report = evaluate(collected(platform), only(*SECTIONS_8_TO_10), [], RUN)
 
     statuses = {r["control_id"]: r["status"] for r in report["records"]}
     assert statuses == {
@@ -297,8 +295,9 @@ def test_collected_rocky9_default_config_sections_8_to_10():
     }
 
 
-def test_report_carries_no_raw_config_content():
-    report = evaluate(_collected("rocky9"), {}, [], RUN)
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_report_carries_no_raw_config_content(platform):
+    report = evaluate(collected(platform, instance=None), {}, [], RUN)
 
     assert "ServerRoot" not in json.dumps(report)
 
@@ -586,7 +585,7 @@ def test_server_signature_enabled_fails(config):
 
 
 def test_default_content_is_manual_with_icons_access_as_evidence():
-    record = _record(evaluate(_collected("rocky9"), {}, [], RUN), "8.3")
+    record = _record(evaluate(collected("rhel10"), {}, [], RUN), "8.3")
 
     assert record["status"] == "MANUAL"
     autoindex = "/etc/httpd/conf.d/autoindex.conf"
@@ -734,7 +733,7 @@ def test_keepalive_timeout_over_limit_fails(config, policy):
 
 @pytest.mark.parametrize(("control_id", "limit"), [("9.5", 40), ("9.6", 20)])
 def test_request_read_timeout_is_manual_with_module_and_directives(control_id, limit):
-    bundle = copy.deepcopy(_collected("rocky9"))
+    bundle = copy.deepcopy(collected("rhel10"))
     conf = bundle["instances"][0]["files"][CONF]
     conf["content"] += "RequestReadTimeout header=20-40,MinRate=500 body=20\n"
     line = conf["content"].count("\n")
@@ -748,7 +747,7 @@ def test_request_read_timeout_is_manual_with_module_and_directives(control_id, l
         ],
         "reqtimeout_module": {
             "file": "/etc/httpd/conf.modules.d/00-base.conf",
-            "line": 49,
+            "line": 50,
         },
         "max": limit,
     }
@@ -887,3 +886,75 @@ def test_request_limits_are_policy(control_id, policy_key):
     report = evaluate(_bundle(f"{name} 50\n"), {policy_key: 49}, [], RUN)
 
     assert _record(report, control_id)["status"] == "FAIL"
+
+
+def test_host_without_instances_says_no_instances_discovered():
+    bundle = _bundle("") | {"instances": []}
+
+    [record] = evaluate(bundle, {}, [], RUN)["records"]
+
+    assert record["message"] == "No instances discovered"
+
+
+PRE = "/etc/httpd/pre.conf"
+POST = "/etc/httpd/post.conf"
+
+
+def _command_line_includes(pre, main, post):
+    """Dump for `-C 'Include pre.conf'` and `-c 'Include post.conf'` args."""
+    bundle = _bundle(main)
+    instance = bundle["instances"][0]
+    instance["commands"]["dump_includes"]["stdout"] = (
+        "Included configuration files:\n"
+        f"    (2) {PRE}\n"
+        f"  (3) {CONF}\n"
+        f"    (2) {INCLUDED}\n"
+        f"    (1) {POST}\n"
+    )
+    instance["files"] |= {
+        PRE: {"content": pre},
+        INCLUDED: {"content": ""},
+        POST: {"content": post},
+    }
+    return bundle
+
+
+@pytest.mark.parametrize(
+    ("pre", "main", "post", "status"),
+    [
+        ("ServerTokens Prod\n", "Listen 80\nInclude x\n", "", "PASS"),
+        ("ServerTokens Prod\n", "Listen 80\nInclude x\nServerTokens OS\n", "", "FAIL"),
+        ("", "ServerTokens OS\nInclude x\n", "ServerTokens Prod\n", "PASS"),
+    ],
+)
+def test_command_line_includes_keep_effective_order(pre, main, post, status):
+    report = evaluate(_command_line_includes(pre, main, post), {}, [], RUN)
+
+    assert _record(report, "8.1")["status"] == status
+
+
+def test_unreadable_file_is_error_for_insufficient_privilege():
+    bundle = _bundle("Include conf.d/*.conf\n", "ServerTokens Prod\n")
+    bundle["instances"][0]["files"][INCLUDED] = {
+        "error": f"file is not readable: {INCLUDED}"
+    }
+
+    record = _record(evaluate(bundle, {}, [], RUN), "8.1")
+
+    assert record["status"] == "ERROR"
+    assert "insufficient privilege" in record["message"]
+
+
+def test_denied_dump_is_error_for_insufficient_privilege():
+    bundle = _bundle("ServerTokens Prod\n")
+    bundle["instances"][0]["commands"]["dump_includes"] = {
+        "rc": 1,
+        "stdout": "",
+        "stderr": f"httpd: could not open document config file {CONF}: "
+        "(13)Permission denied",
+    }
+
+    record = _record(evaluate(bundle, {}, [], RUN), "8.1")
+
+    assert record["status"] == "ERROR"
+    assert "insufficient privilege" in record["message"]

@@ -2,11 +2,13 @@
 
 import base64
 import binascii
-import posixpath
 import re
 
 from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.utils.unsafe_proxy import wrap_var
+from ansible_collections.local.cis_audit.plugins.plugin_utils import (
+    httpd_discovery as discovery,
+)
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     collection_targets,
     evaluate,
@@ -47,26 +49,45 @@ def _file(result):
         return {"error": f"undecodable content: {exc}"}
 
 
+def httpd_launch(candidate, cmdline, exe, siblings):
+    """Launch argv from the slurped cmdline, stat-ed exe and sibling stats.
+
+    Skipped or failed results (no master, no privilege) fall back to
+    ExecStart, then to sibling binaries.
+    """
+    argv = None
+    if "content" in cmdline:
+        raw = base64.b64decode(cmdline["content"]).decode("utf-8", "replace")
+        argv = [a for a in raw.split("\0") if a] or None
+    target = exe.get("stat", {}).get("lnk_source")
+    existing = [
+        r["item"]
+        for r in siblings.get("results", [])
+        if r.get("stat", {}).get("exists")
+    ]
+    return discovery.launch(candidate, argv, target, existing)
+
+
 def httpd_instance_evidence(
-    unit, show, binary, version, dump, modules, package, run_cfg, slurped
+    candidate, launch, version, dump, modules, package, run_cfg, slurped
 ):
     """One evidence bundle instance (schema v1) from registered task results.
 
     Wrapped unsafe: config content must never be templated.
     """
-    props = dict(line.split("=", 1) for line in show["stdout_lines"] if "=" in line)
     defines = dict(_DEFINE.findall(version["stdout"]))
-    config = posixpath.join(
-        defines.get("HTTPD_ROOT", "/"), defines.get("SERVER_CONFIG_FILE", "")
+    config = discovery.config_path(
+        launch["args"], defines.get("HTTPD_ROOT"), defines.get("SERVER_CONFIG_FILE")
     )
     found = _VERSION.search(version["stdout"])
     return wrap_var(
         {
-            "name": unit,
-            "unit": unit,
+            "name": discovery.instance_name(candidate, config),
+            "unit": candidate["unit"],
             "path": config,
-            "binary": binary,
-            "running": props.get("ActiveState") == "active",
+            "binary": launch["binary"],
+            "args": launch["args"],
+            "running": candidate["running"],
             "product_version": found["version"] if found else None,
             "commands": {
                 "version": _command(version),
@@ -182,6 +203,10 @@ class FilterModule:
     def filters(self):
         return {
             "httpd_host_commands": httpd_host_commands,
+            # `systemctl show` and `ps` stdout in, candidate instances out.
+            "httpd_candidates": discovery.candidates,
+            "httpd_launch_siblings": discovery.launch_siblings,
+            "httpd_launch": httpd_launch,
             "httpd_instance_evidence": httpd_instance_evidence,
             "httpd_policy_var_names": httpd_policy_var_names,
             "httpd_audit_targets": httpd_audit_targets,

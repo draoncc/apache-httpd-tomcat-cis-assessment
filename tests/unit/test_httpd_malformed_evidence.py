@@ -1,19 +1,16 @@
 """Every control turns malformed evidence into a status, never an exception."""
 
 import copy
-import json
-from pathlib import Path
 
 import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.report import STATUSES
+from collected import collected
 
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
-COLLECTED = json.loads(
-    (Path(__file__).parent / "fixtures" / "httpd" / "rocky9.json").read_text()
-)
+COLLECTED = collected("rhel10")
 
 MALFORMED = {
     "missing": None,

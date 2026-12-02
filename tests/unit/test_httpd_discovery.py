@@ -1,0 +1,276 @@
+"""Discovery filters, fed task results as recorded on RHEL 8.10 / 10."""
+
+import base64
+
+import pytest
+from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
+    FilterModule,
+    httpd_instance_evidence,
+    httpd_launch,
+)
+
+FILTERS = FilterModule().filters()
+httpd_candidates = FILTERS["httpd_candidates"]
+httpd_launch_siblings = FILTERS["httpd_launch_siblings"]
+
+
+def _show(*blocks):
+    """`systemctl show` stdout for units given as property dicts."""
+    return "\n\n".join(
+        "\n".join(f"{k}={v}" for k, v in block.items()) for block in blocks
+    )
+
+
+def _exec(argv):
+    path = argv.split()[0]
+    return (
+        f"{{ path={path} ; argv[]={argv} ; ignore_errors=no ; "
+        "start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
+    )
+
+
+def _unit(name, argv, state="inactive", pid=0):
+    return {"Id": name, "ActiveState": state, "MainPID": pid, "ExecStart": _exec(argv)}
+
+
+SSHD = _unit("sshd.service", "/usr/sbin/sshd -D $OPTIONS", "active", 40)
+HTCACHECLEAN = _unit("htcacheclean.service", "/usr/sbin/htcacheclean -d 15")
+HTTPD = _unit("httpd.service", "/usr/sbin/httpd $OPTIONS -DFOREGROUND", "active", 701)
+APACHECTL = _unit("web.service", "/usr/sbin/apachectl start")
+WEB2 = _unit(
+    "web2.service", "/opt/web2/bin/httpd -DFOREGROUND -f /opt/web2/conf/httpd.conf"
+)
+
+PS = """\
+      1       0 /usr/lib/systemd/systemd
+     40       1 /usr/sbin/sshd -D
+    701       1 /usr/sbin/httpd -DFOREGROUND
+    702     701 /usr/sbin/httpd -DFOREGROUND
+    703     701 /usr/sbin/httpd -DFOREGROUND
+    128       1 /opt/web3/bin/httpd -f /opt/web3/conf/httpd.conf -k start
+    130     128 /opt/web3/bin/httpd -f /opt/web3/conf/httpd.conf -k start
+    900       1 /usr/bin/httpdump --all
+"""
+
+
+def test_units_running_httpd_or_apachectl_are_candidates():
+    show = _show(SSHD, HTCACHECLEAN, HTTPD, WEB2, APACHECTL)
+
+    found = httpd_candidates(show, "")
+
+    assert [c["unit"] for c in found] == [
+        "httpd.service",
+        "web2.service",
+        "web.service",
+    ]
+
+
+def test_unit_candidate_records_state_main_pid_and_exec_start():
+    [httpd, web2] = httpd_candidates(_show(HTTPD, WEB2), PS)[:2]
+
+    assert httpd == {
+        "unit": "httpd.service",
+        "running": True,
+        "pid": 701,
+        "exec": ["/usr/sbin/httpd", "$OPTIONS", "-DFOREGROUND"],
+    }
+    assert web2["running"] is False
+    assert web2["pid"] is None
+
+
+def test_master_process_outside_any_unit_is_a_candidate():
+    found = httpd_candidates(_show(SSHD, HTTPD), PS)
+
+    assert found[1:] == [
+        {
+            "unit": None,
+            "running": True,
+            "pid": 128,
+            "exec": [
+                "/opt/web3/bin/httpd",
+                "-f",
+                "/opt/web3/conf/httpd.conf",
+                "-k",
+                "start",
+            ],
+        }
+    ]
+
+
+def test_no_units_or_processes_gives_no_candidates():
+    assert httpd_candidates(_show(SSHD), "      1       0 /sbin/init\n") == []
+
+
+@pytest.mark.parametrize("state", ["reloading", "activating", "deactivating"])
+def test_unit_claims_its_master_in_any_state(state):
+    show = _show(HTTPD | {"ActiveState": state})
+
+    found = httpd_candidates(show, PS)
+
+    assert [c["unit"] for c in found] == ["httpd.service", None]
+    assert found[0]["pid"] == 701
+
+
+def test_reloading_unit_is_running():
+    [found] = httpd_candidates(_show(HTTPD | {"ActiveState": "reloading"}), "")
+
+    assert found["running"] is True
+
+
+def _cmdline(*argv):
+    return {"content": base64.b64encode(("\0".join(argv) + "\0").encode()).decode()}
+
+
+SKIPPED = {"skipped": True}
+
+
+def _stat(path, exists=True):
+    return {"item": path, "stat": {"exists": exists}}
+
+
+def test_running_instance_launches_with_its_master_argv_minus_k():
+    candidate = httpd_candidates(_show(HTTPD), "")[0]
+    cmdline = _cmdline(
+        "/usr/sbin/httpd",
+        "-C",
+        "Include /etc/httpd/pre.conf",
+        "-f",
+        "/etc/httpd/conf/alt.conf",
+        "-DFOREGROUND",
+        "-k",
+        "start",
+    )
+
+    launch = httpd_launch(candidate, cmdline, SKIPPED, {"results": []})
+
+    assert launch["binary"] == "/usr/sbin/httpd"
+    assert launch["args"] == [
+        "-C",
+        "Include /etc/httpd/pre.conf",
+        "-f",
+        "/etc/httpd/conf/alt.conf",
+        "-DFOREGROUND",
+    ]
+    assert launch["argv"] == ["/usr/sbin/httpd", *launch["args"]]
+
+
+def test_relative_argv0_resolves_through_proc_exe():
+    candidate = httpd_candidates("", "    10     1 httpd -f /srv/conf/httpd.conf\n")[0]
+    exe = {"stat": {"exists": True, "lnk_source": "/srv/bin/httpd"}}
+
+    launch = httpd_launch(
+        candidate, _cmdline("httpd", "-f", "/srv/conf/httpd.conf"), exe, {}
+    )
+
+    assert launch["binary"] == "/srv/bin/httpd"
+
+
+def test_stopped_unit_launches_its_exec_start_without_unexpanded_variables():
+    candidate = httpd_candidates(_show(HTTPD | {"ActiveState": "inactive"}), "")[0]
+
+    launch = httpd_launch(candidate, SKIPPED, SKIPPED, {"results": []})
+
+    assert launch["argv"] == ["/usr/sbin/httpd", "-DFOREGROUND"]
+
+
+def test_unreadable_cmdline_falls_back_to_exec_start():
+    candidate = httpd_candidates(
+        _show(WEB2 | {"ActiveState": "active", "MainPID": 5}), ""
+    )[0]
+    denied = {"failed": True, "msg": "file is not readable: /proc/5/cmdline"}
+
+    launch = httpd_launch(candidate, denied, SKIPPED, {"results": []})
+
+    assert launch["binary"] == "/opt/web2/bin/httpd"
+
+
+def test_stopped_apachectl_unit_uses_the_httpd_beside_it():
+    candidate = httpd_candidates(_show(APACHECTL), "")[0]
+    [path] = httpd_launch_siblings(candidate)
+
+    launch = httpd_launch(candidate, SKIPPED, SKIPPED, {"results": [_stat(path)]})
+
+    assert path == "/usr/sbin/httpd"
+    assert launch["argv"] == ["/usr/sbin/httpd"]
+
+
+def test_missing_sibling_leaves_no_binary():
+    candidate = httpd_candidates(_show(APACHECTL), "")[0]
+    [path] = httpd_launch_siblings(candidate)
+
+    launch = httpd_launch(
+        candidate, SKIPPED, SKIPPED, {"results": [_stat(path, False)]}
+    )
+
+    assert launch["binary"] is None
+
+
+def test_server_binary_unit_needs_no_siblings():
+    candidate = httpd_candidates(_show(HTTPD), "")[0]
+
+    assert httpd_launch_siblings(candidate) == []
+
+
+def _command(stdout, rc=0, cmd=None):
+    return {"cmd": cmd or [], "rc": rc, "stdout": stdout, "stderr": ""}
+
+
+VERSION = """\
+Server version: Apache/2.4.63 (Red Hat Enterprise Linux)
+ -D HTTPD_ROOT="/etc/httpd"
+ -D SERVER_CONFIG_FILE="conf/httpd.conf"
+"""
+
+
+def _evidence(candidate, args=(), version=VERSION):
+    launch = {"binary": "/usr/sbin/httpd", "args": list(args)}
+    ok = _command("")
+    return httpd_instance_evidence(
+        candidate, launch, _command(version), ok, ok, ok, ok, {"results": []}
+    )
+
+
+def test_process_without_resolvable_config_is_named_by_pid():
+    candidate = httpd_candidates("", PS)[1]
+
+    evidence = _evidence(candidate, version="")  # -V failed
+
+    assert evidence["name"] == "pid 128"
+    assert evidence["path"] is None
+
+
+def test_unit_instance_is_named_by_unit():
+    candidate = httpd_candidates(_show(HTTPD), "")[0]
+
+    evidence = _evidence(candidate)
+
+    assert evidence["name"] == "httpd.service"
+    assert evidence["unit"] == "httpd.service"
+    assert evidence["path"] == "/etc/httpd/conf/httpd.conf"
+    assert evidence["running"] is True
+    assert evidence["product_version"] == "2.4.63"
+
+
+def test_process_instance_is_named_by_config_path():
+    candidate = httpd_candidates("", PS)[1]
+
+    evidence = _evidence(candidate, ["-f", "/opt/web3/conf/httpd.conf"])
+
+    assert evidence["name"] == "/opt/web3/conf/httpd.conf"
+    assert evidence["unit"] is None
+    assert evidence["path"] == "/opt/web3/conf/httpd.conf"
+
+
+@pytest.mark.parametrize(
+    ("args", "path"),
+    [
+        (["-d", "/srv/www"], "/srv/www/conf/httpd.conf"),
+        (["-d", "/srv/www", "-f", "my.conf"], "/srv/www/my.conf"),
+        (["-f", "conf/web.conf"], "/etc/httpd/conf/web.conf"),
+        (["-fconf/web.conf"], "/etc/httpd/conf/web.conf"),
+    ],
+)
+def test_config_path_honours_server_root_and_config_args(args, path):
+    candidate = httpd_candidates(_show(HTTPD), "")[0]
+
+    assert _evidence(candidate, args)["path"] == path

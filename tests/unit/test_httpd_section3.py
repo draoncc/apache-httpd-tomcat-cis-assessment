@@ -1,14 +1,11 @@
 """CIS HTTPD section 3: principles, permissions, and ownership."""
 
-import json
-from pathlib import Path
-
 import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
+from collected import PLATFORMS, collected
 
-FIXTURES = Path(__file__).parent / "fixtures" / "httpd"
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
 RUN_CFG = """\
@@ -430,10 +427,9 @@ def test_unreadable_runtime_directory_errors_insufficient_privilege():
     + [("3.5", "PASS")]
     + [(c, "MANUAL") for c in MANUAL],
 )
-def test_collected_rocky9_distro_install(control_id, status):
-    bundle = json.loads((FIXTURES / "rocky9.json").read_text())
-
-    assert _status(bundle, control_id) == status
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_package_install(platform, control_id, status):
+    assert _status(collected(platform), control_id) == status
 
 
 @pytest.mark.parametrize(
