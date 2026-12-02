@@ -7,15 +7,39 @@ from ansible.module_utils.parsing.convert_bool import boolean
 _TOGGLE = re.compile(r"section\d+|rule_\w+")
 
 
-def coerce_policy(policy, integers=()):
-    """Toggles as booleans, `integers` keys as ints; extra vars arrive as
-    strings (`-e httpd_cis_audit_section8=false`). Other keys (levels, vars
-    the evaluator ignores) pass through.
+def policy_var_names(names, prefix, thresholds):
+    """Role vars (`<prefix><key>`) that make up the evaluator policy:
+    profile, toggles, and the keys of `thresholds`."""
+    return [
+        name
+        for name in names
+        if name.startswith(prefix)
+        and (
+            (key := name.removeprefix(prefix)) == "levels"
+            or key in thresholds
+            or _TOGGLE.fullmatch(key)
+        )
+    ]
+
+
+def coerce_policy(policy, defaults=None):
+    """Toggles as booleans, `defaults` keys as their default's type; extra
+    vars arrive as strings (`-e tomcat_cis_audit_section8=false`). A list
+    default takes a comma-separated string. Other keys (levels, vars the
+    evaluator ignores) pass through.
     """
+    defaults = defaults or {}
 
     def coerce(key, value):
-        if key in integers:
-            return int(value)
+        if key in defaults:
+            default = defaults[key]
+            if isinstance(default, bool):
+                return boolean(value, strict=True)
+            if isinstance(default, int):
+                return int(value)
+            if isinstance(default, list) and isinstance(value, str):
+                return [v.strip() for v in value.split(",") if v.strip()]
+            return value
         if _TOGGLE.fullmatch(key):
             return boolean(value, strict=True)
         return value

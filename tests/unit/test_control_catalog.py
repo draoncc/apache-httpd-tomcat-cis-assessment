@@ -70,11 +70,17 @@ def test_every_control_has_a_rule_toggle_default(role):
     assert _toggles(role, "rule_") == {i.replace(".", "_"): True for i in ids}
 
 
-def test_every_httpd_policy_threshold_has_a_role_default():
-    defaults = _defaults("httpd_cis_audit")
-    thresholds = httpd_controls.POLICY_DEFAULTS
+@pytest.mark.parametrize(
+    ("role", "thresholds"),
+    [
+        ("httpd_cis_audit", httpd_controls.POLICY_DEFAULTS),
+        ("tomcat_cis_audit", tomcat_controls.POLICY_DEFAULTS),
+    ],
+)
+def test_every_policy_threshold_has_a_role_default(role, thresholds):
+    defaults = _defaults(role)
 
-    assert {k: defaults.get(f"httpd_cis_audit_{k}") for k in thresholds} == (thresholds)
+    assert {k: defaults.get(f"{role}_{k}") for k in thresholds} == thresholds
 
 
 @pytest.mark.parametrize("role", ROLE_NAMES)

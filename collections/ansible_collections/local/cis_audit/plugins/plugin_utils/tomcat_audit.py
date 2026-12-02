@@ -19,7 +19,12 @@ from .report import (
     record,
     select_controls,
 )
-from .tomcat_controls import DEFAULT_SHUTDOWN, TOMCAT_9, TOMCAT_10_1
+from .tomcat_controls import (
+    DEFAULT_SHUTDOWN,
+    POLICY_DEFAULTS,
+    TOMCAT_9,
+    TOMCAT_10_1,
+)
 from .waivers import Waivers
 
 BUNDLE_SCHEMA_VERSION = 1
@@ -38,8 +43,14 @@ _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=Fals
 class Instance:
     """What controls see of one discovered Tomcat instance."""
 
-    def __init__(self, evidence):
+    # Keyword-only: section issues extend this in parallel; names keep
+    # rebased call sites from silently swapping arguments.
+    def __init__(self, evidence, *, policy):
         self.evidence = evidence
+        # Thresholds checks read (`POLICY_DEFAULTS`); role vars win.
+        self.policy = POLICY_DEFAULTS | {
+            k: v for k, v in policy.items() if k in POLICY_DEFAULTS
+        }
 
     @cached_property
     def server_xml(self):
@@ -112,7 +123,8 @@ def evaluate(bundle, policy, waivers, run):
     """Host report for one evidence bundle.
 
     `policy` holds the role's policy variables without the role prefix,
-    e.g. `levels`, `section3`, `rule_3_1` (see `select_controls`).
+    e.g. `levels`, `section3`, `rule_3_1` (see `select_controls`), and
+    control thresholds (see `POLICY_DEFAULTS`).
     `waivers` is a list of parsed waiver files, merged in order.
     """
     if bundle.get("schema_version") != BUNDLE_SCHEMA_VERSION:
@@ -135,7 +147,7 @@ def evaluate(bundle, policy, waivers, run):
                 )
             )
             continue
-        instance = Instance(evidence)
+        instance = Instance(evidence, policy=policy)
         records += map(
             instance.redactor.redact_record,
             instance_records(
