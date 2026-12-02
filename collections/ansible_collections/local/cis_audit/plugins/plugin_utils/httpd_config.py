@@ -68,8 +68,8 @@ class Config:
 def config(instance):
     """Directives and sections in effective order, includes spliced in at their
     line with the scope enclosing the Include."""
-    root = _include_tree(command(instance["commands"], "dump_includes"))
-    return Config(tuple(_walk(root, instance["files"], ())))
+    roots = _include_forest(command(instance["commands"], "dump_includes"))
+    return Config(tuple(i for r in roots for i in _walk(r, instance["files"], ())))
 
 
 def command(commands, key, ok_rcs=(0,)):
@@ -80,7 +80,9 @@ def command(commands, key, ok_rcs=(0,)):
     if result.get("rc") not in ok_rcs:
         argv = " ".join(result.get("argv") or [key])
         raise EvidenceError(
-            f"{argv} exited {result.get('rc')}: {result.get('stderr', '').strip()}"
+            _privilege(
+                f"{argv} exited {result.get('rc')}: {result.get('stderr', '').strip()}"
+            )
         )
     return result
 
@@ -145,8 +147,21 @@ def loaded_modules(output):
     return [m[1] for line in lines[1:] if (m := _MODULE.match(line))]
 
 
-def _include_tree(dump):
-    root = None
+def _privilege(reason):
+    # slurp says "file is not readable"; httpd says "(13)Permission denied".
+    if "not readable" in reason or "Permission denied" in reason:
+        return f"insufficient privilege: {reason}"
+    return reason
+
+
+def _include_forest(dump):
+    """Top-level include nodes in effective order.
+
+    Usually one root, the main config. `-C`/`-c` command-line includes are
+    extra roots: listed before or after it, possibly at child indent, so a
+    line number lower than the previous sibling's also starts a new root.
+    """
+    roots = []
     stack = []  # (indent, node)
     for text in dump["stdout"].splitlines():
         match = _INCLUDE.match(text)
@@ -157,14 +172,16 @@ def _include_tree(dump):
         node = {"path": match["path"].strip(), "line": line, "children": []}
         while stack and stack[-1][0] >= indent:
             stack.pop()
-        if stack:
-            stack[-1][1]["children"].append(node)
+        siblings = stack[-1][1]["children"] if stack else []
+        if stack and not (siblings and line < siblings[-1]["line"]):
+            siblings.append(node)
         else:
-            root = node
+            roots.append(node)
+            stack.clear()
         stack.append((indent, node))
-    if root is None:
+    if not roots:
         raise EvidenceError("httpd -t -D DUMP_INCLUDES listed no files")
-    return root
+    return roots
 
 
 def _walk(node, files, scope):
@@ -172,7 +189,7 @@ def _walk(node, files, scope):
     collected = files.get(path)
     if not collected or "content" not in collected:
         reason = (collected or {}).get("error", "not collected")
-        raise EvidenceError(f"{path}: {reason}")
+        raise EvidenceError(f"{path}: {_privilege(reason)}")
     children = list(node["children"])
     open_ = []  # (name, line, Section or None when conditional)
 

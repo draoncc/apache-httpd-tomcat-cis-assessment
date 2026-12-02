@@ -41,7 +41,7 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 
 ## Testing
 - **Unit**: pytest on evaluator plugins with a compliant and a non-compliant fixture config per control. (Q26)
-- **Container integration**: Molecule + Podman, systemd-enabled images for RHEL 8.10 and RHEL 10 (UBI init images), Python 3.12. Scenarios: package `httpd` install, and tarball Tomcat under `/opt` with two instances (RHEL 8 and 10 ship no `tomcat` package). Controls not testable in containers are flagged in test docs. (Q26, Q27)
+- **Container integration**: Molecule + Podman, systemd-enabled images for RHEL 8.10 and RHEL 10 (UBI init images), Python 3.12. Scenarios: package `httpd` install beside two tarball-style `httpd` copies under `/opt` (one a stopped unit, one a process without a unit), and tarball Tomcat under `/opt` with two instances (RHEL 8 and 10 ship no `tomcat` package). Controls not testable in containers are flagged in test docs. (Q26, Q27)
 - **VM suite (opt-in, `molecule test -s vm`)**: Vagrant + libvirt on KVM inside WSL (fallback: Hyper-V via delegated driver). Covers the flagged controls plus one full end-to-end run on RHEL 8.10 and on RHEL 10. (Q30, Q31)
 - **CI**: `ansible-lint`, `ruff`, pytest, container scenarios. `make check` runs the same locally. VM suite stays local. (Q32)
 

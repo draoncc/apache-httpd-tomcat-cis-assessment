@@ -16,8 +16,10 @@
           - "--extra-vars={{ {'httpd_cis_audit_waiver_files': [molecule_scenario ~ '/files/waivers.yml']} | to_json }}"
           - --extra-vars=httpd_cis_audit_timeout_max=60
           - --inventory={{ molecule_ephemeral }}/inventory
-          - --limit={{ inventory_hostname }}
           - "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}/playbooks/httpd.yml"
+      # One run for all hosts: per-host runs starting in the same second
+      # would share a run directory and overwrite each other's index.
+      run_once: true
       delegate_to: localhost
       changed_when: false
 
@@ -49,26 +51,44 @@
       ansible.builtin.assert:
         that: molecule_report_files.files | length == 2
 
-    - name: Assert reports on 8.1 for the distro httpd
+    - name: Assert one record per instance and control, each discovered its own way
       vars:
         report: "{{ lookup('ansible.builtin.file', item.path) | from_json }}"
-        record: "{{ report.records | selectattr('control_id', 'eq', '8.1') | first }}"
+        tokens: "{{ report.records | selectattr('control_id', 'eq', '8.1') | list }}"
+        etags: "{{ report.records | selectattr('control_id', 'eq', '8.4') | list }}"
+        package: "{{ tokens | selectattr('instance', 'eq', 'httpd.service') | first }}"
+        web2: "{{ tokens | selectattr('instance', 'eq', 'web2.service') | first }}"
+        web3: "{{ tokens | selectattr('instance', 'eq', '/opt/web3/conf/httpd.conf') | first }}"
         # Run ids sort by time: converge first, then the waived check-mode run.
         waived: "{{ index == 1 }}"
       ansible.builtin.assert:
         that:
           - item.path is search('/\d{8}T\d{6}Z/httpd/')
-          - record.benchmark_title == 'CIS Apache HTTP Server 2.4 Benchmark'
-          - record.benchmark_version == 'v2.4.0'
-          - record.instance == 'httpd.service'
-          - record.instance_path == '/etc/httpd/conf/httpd.conf'
-          - record.running
-          # Rocky ships no ServerTokens: default Full
-          - record.status == ('WAIVED' if waived else 'FAIL')
-          - record.evidence.ServerTokens is none
-          - record.evidence.default == 'Full'
-          - report.summary.status.WAIVED == (1 if waived else 0)
-          - (record.waiver.expiration_date == '2099-12-31') if waived else (record.waiver is none)
+          - tokens | length == 3
+          - package.benchmark_title == 'CIS Apache HTTP Server 2.4 Benchmark'
+          - package.benchmark_version == 'v2.4.0'
+          - package.instance_path == '/etc/httpd/conf/httpd.conf'
+          - package.running
+          - package.product_version is match('2\.4\.\d+$')
+          # RHEL ships no ServerTokens: default Full
+          - package.status == ('WAIVED' if waived else 'FAIL')
+          - package.evidence.ServerTokens is none
+          - package.evidence.default == 'Full'
+          - (package.waiver.expiration_date == '2099-12-31') if waived else (package.waiver is none)
+          # Unit installed but stopped: audited from config.
+          - web2.instance_path == '/opt/web2/conf/httpd.conf'
+          - not web2.running
+          - web2.product_version == package.product_version
+          - web2.status == ('WAIVED' if waived else 'PASS')
+          # Process without a unit: named by its config path.
+          - web3.instance_path == '/opt/web3/conf/httpd.conf'
+          - web3.running
+          - web3.status == ('WAIVED' if waived else 'PASS')
+          - report.summary.status.WAIVED == (3 if waived else 0)
+          # Level 2 only in the converge run; includes walked for /opt instances.
+          - >-
+            waived or etags | selectattr('instance', 'search', 'web')
+            | map(attribute='status') | list == ['FAIL', 'FAIL']
           # Raw config never reaches the control node's disk.
           - "'ServerRoot' not in report | to_json"
       loop: "{{ molecule_report_files.files | sort(attribute='path') }}"
@@ -104,12 +124,18 @@
           - molecule_reports_by_run[1].records | map(attribute='level') | unique | list == [1]
 
     # Run ids sort by time: converge first, then the check-mode run above.
+    # Section checks see only the httpd package's instance.
     - name: Load converge and check-mode reports for the section checks
       vars:
         molecule_report_paths: "{{ molecule_report_files.files | map(attribute='path') | sort }}"
+        molecule_reports: "{{ query('ansible.builtin.file', *molecule_report_paths) | map('from_json') | list }}"
       ansible.builtin.set_fact:
-        molecule_converge_report: "{{ lookup('ansible.builtin.file', molecule_report_paths[0]) | from_json }}"
-        molecule_check_report: "{{ lookup('ansible.builtin.file', molecule_report_paths[1]) | from_json }}"
+        molecule_converge_report: >-
+          {{ molecule_reports[0] | combine({'records': molecule_reports[0].records
+             | selectattr('instance', 'eq', 'httpd.service') | list}) }}
+        molecule_check_report: >-
+          {{ molecule_reports[1] | combine({'records': molecule_reports[1].records
+             | selectattr('instance', 'eq', 'httpd.service') | list}) }}
 
     # One file per CIS section (or group): new sections add a file here.
     - name: Assert per-section results

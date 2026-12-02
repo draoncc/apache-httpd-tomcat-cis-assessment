@@ -24,14 +24,21 @@ EXCLUDE = {
 }
 
 
+def _reader_scratch(path):
+    """SQLite WAL index (RHEL 10 rpmdb.sqlite-shm) or Berkeley DB
+    environment region (RHEL 8 /var/lib/rpm/__db.00N)."""
+    name = os.path.basename(path)
+    return name.endswith(".sqlite-shm") or name.startswith("__db.")
+
+
 def _entry(path):
     st = os.lstat(path)
     entry = {"mode": oct(st.st_mode), "uid": st.st_uid, "gid": st.st_gid}
     if stat.S_ISLNK(st.st_mode):
         entry["target"] = os.readlink(path)
-    elif stat.S_ISREG(st.st_mode) and not path.endswith(".sqlite-shm"):
-        # SQLite readers rewrite the WAL index (-shm), e.g. `rpm -qf` on
-        # rpmdb.sqlite-shm; the database itself is still hashed.
+    elif stat.S_ISREG(st.st_mode) and not _reader_scratch(path):
+        # Database readers rewrite these, e.g. `rpm -qf`; the databases
+        # themselves are still hashed.
         with open(path, "rb") as f:
             entry["sha256"] = hashlib.sha256(f.read()).hexdigest()
     return entry

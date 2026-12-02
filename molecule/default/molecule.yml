@@ -5,13 +5,25 @@ dependency:
 driver:
   name: podman
 platforms:
-  # Suffix set by make (per checkout); hostname stays bare.
-  - name: rocky9${CIS_AUDIT_MOLECULE_SUFFIX}
-    hostname: rocky9
-    image: docker.io/geerlingguy/docker-rockylinux9-ansible@sha256:70123df1f8de8ed3c6801b8f3ed1c4935dfd55ffde380ee68dafd4a1d441f874
-    command: /usr/sbin/init
+  # Suffix set by make (per checkout); hostname stays bare. Images are built
+  # from base_image (Dockerfile.j2): a digest in `image` would break
+  # Molecule's molecule_local/<image> tag.
+  - name: rhel8${CIS_AUDIT_MOLECULE_SUFFIX}
+    hostname: rhel8
+    image: cis-audit/rhel8
+    base_image: registry.access.redhat.com/ubi8/ubi-init@sha256:27d71dffc34e5e8b3736db09627bce034153ec2fbbca5f6fe5a687646d2b535e
+    packages: [python3.12, procps-ng]
+    command: /sbin/init
     systemd: always
-    pre_build_image: true
+    pre_build_image: false
+  - name: rhel10${CIS_AUDIT_MOLECULE_SUFFIX}
+    hostname: rhel10
+    image: cis-audit/rhel10
+    base_image: registry.access.redhat.com/ubi10/ubi-init@sha256:1938686cb8d7a2a69440d55f5e7b9b5efb61eea460a654879e69abf54b5b9faa
+    packages: [procps-ng]
+    command: /sbin/init
+    systemd: always
+    pre_build_image: false
 provisioner:
   name: ansible
   inventory:
@@ -20,11 +32,13 @@ provisioner:
         # podman exec already runs as root; sudo inside the container fails
         # PAM account checks on GitHub runners.
         ansible_become: false
+        # Python 3.12 is the only target interpreter in spec (DESIGN.md).
+        ansible_python_interpreter: /usr/bin/python3.12
         httpd_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports"
         # Set to save collected bundles as pytest fixtures, e.g.
         # CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule
         httpd_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
-        # Fixtures are named after the bare platform (rocky9.json). The regex
+        # Fixtures are named after the bare platform (rhel10.json). The regex
         # end anchor is doubled: Molecule interpolates this file.
         httpd_cis_audit_bundle_dump_name: "{{ inventory_hostname | regex_replace(lookup('ansible.builtin.env', 'CIS_AUDIT_MOLECULE_SUFFIX') ~ '$$', '') }}"
 verifier:

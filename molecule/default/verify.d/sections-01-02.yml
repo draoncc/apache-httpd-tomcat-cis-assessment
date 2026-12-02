@@ -6,13 +6,14 @@
     evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
   ansible.builtin.assert:
     that:
-      # Rocky loads log_config and, by default, dav/status/autoindex/proxy.
+      # RHEL loads log_config and, by default, dav/status/autoindex/proxy.
       - status['2.2'] == 'PASS'
       - status['2.3'] == 'FAIL'
       - "'dav_module' in evidence['2.3'].disallowed"
       - status['2.6'] == 'FAIL'
       - status['1.2'] == 'MANUAL'
-      - "'dbus-broker.service' in evidence['1.2'].enabled_services"
+      # Enabled on both UBI 8 and UBI 10 init images.
+      - "'getty@.service' in evidence['1.2'].enabled_services"
       - status['1.3'] == 'MANUAL'
       - evidence['1.3'].package is search('^httpd')
       - status['2.1'] == 'MANUAL'

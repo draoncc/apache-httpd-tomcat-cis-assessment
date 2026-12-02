@@ -1,5 +1,5 @@
 ---
-# Rocky's default Timeout 60: FAIL at the CIS limit, PASS at the check run's
+# RHEL's default Timeout 60: FAIL at the CIS limit, PASS at the check run's
 # -e httpd_cis_audit_timeout_max=60 (proves string extra vars reach the
 # evaluator as ints).
 - name: Assert Timeout threshold policy reaches the evaluator

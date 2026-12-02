@@ -1,14 +1,11 @@
 """CIS HTTPD sections 4-5: scope-aware access control and features."""
 
-import json
-from pathlib import Path
-
 import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
+from collected import PLATFORMS, collected
 
-FIXTURES = Path(__file__).parent / "fixtures" / "httpd"
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
 
@@ -623,10 +620,9 @@ def test_policy_header_evidence_lists_header_directives(control_id, header):
     ("control_id", "status"),
     [("4.1", "PASS"), ("4.3", "PASS"), ("5.1", "FAIL"), ("5.10", "PASS")],
 )
-def test_collected_rocky9_default_config(control_id, status):
-    bundle = json.loads((FIXTURES / "rocky9.json").read_text())
-
-    report = evaluate(bundle, {}, [], RUN)
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_default_config(platform, control_id, status):
+    report = evaluate(collected(platform), {}, [], RUN)
 
     [record] = [r for r in report["records"] if r["control_id"] == control_id]
     assert record["status"] == status

@@ -31,6 +31,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
       "unit": "httpd.service",
       "path": "/etc/httpd/conf/httpd.conf",
       "binary": "/usr/sbin/httpd",
+      "args": ["-DFOREGROUND"],
       "running": true,
       "product_version": "2.4.62",
       "account": {"user": "apache", "group": "apache"},
@@ -56,19 +57,20 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `host.commands.<key>` | Host-wide read-only command output, same shape as `commands.<key>`: `enabled_services` (`systemctl list-unit-files --type=service --state=enabled`, CIS 1.2), `sestatus`, `semodule_list` (`semodule -l`), `getsebool` (`getsebool -a`), `aa_enabled` (`aa-status --enabled`), `aa_status` (`aa-status`), `ps` (`ps -e -o pid=,comm=,label=`). Optional: bundles without it make 1.2 and sections 11-12 `ERROR`. |
 | `instances` | One entry per discovered instance; empty when none found (report: one `NA` record). |
 | `name` | Instance identity: systemd unit, else config path. |
-| `unit` | systemd unit name, or `null`. |
-| `path` | Main config file: `HTTPD_ROOT` + `SERVER_CONFIG_FILE` from `httpd -V`. |
-| `binary` | Server binary, from the unit's `ExecStart`. |
-| `running` | Unit `ActiveState` is `active`. |
+| `unit` | systemd unit name, or `null` for a process outside any unit. |
+| `path` | Main config file: `-f` (else `SERVER_CONFIG_FILE`) under `-d` (else `HTTPD_ROOT`), from `args` and `httpd -V`. |
+| `binary` | Server binary: the running master's argv (`/proc/<pid>/cmdline`, `/proc/<pid>/exe`), else the unit's `ExecStart`, else the `httpd` beside its `apachectl` launcher. |
+| `args` | Server arguments replayed for `-V` and `-t`: the master's argv, else `ExecStart` without unexpanded `$VARS`; `-k <signal>` dropped. |
+| `running` | Unit `ActiveState` is `active`; always `true` for a process outside any unit. |
 | `product_version` | From `Server version: Apache/<v>` in `httpd -V`. |
 | `commands.<key>` | Read-only command output: `argv`, `rc`, `stdout`, `stderr`. A non-zero `rc` is evidence, not a collection failure. `rc` is `null` when the command could not start (e.g. not installed); `stderr` then holds the reason. |
 | `commands.modules` | `httpd -M`: loaded modules (section 2). |
-| `commands.package` | `rpm -qf` / `dpkg -S` on `binary` (CIS 1.3); `rc` 1 means not owned by a package. |
+| `commands.package` | `rpm -qf` on `binary` (CIS 1.3); `rc` 1 means not owned by a package. |
 | `commands.run_cfg` | `httpd -t -D DUMP_RUN_CFG`: ServerRoot, main DocumentRoot, User, Group, PidFile, Mutex, ScoreBoardFile as httpd resolves them (section 3). |
 | `account` | Service `user`/`group` looked up for section 3: `User`/`Group` from `run_cfg`, or `httpd_cis_audit_service_user`/`_group`. `null` when neither gives one. |
 | `commands.passwd`, `commands.group` | `getent passwd <user>`, `getent group <group>` (CIS 3.1, 3.2). |
 | `commands.shadow` | `getent shadow <user>` (CIS 3.3). The password hash is replaced by `REDACTED` before it enters the bundle; lock markers (`!`, `*`) are kept. Empty (`rc` 2) without root. |
-| `commands.workers` | `ps -o uid= --ppid <MainPID>`, only while running (CIS 3.1); `rc` 1 means no workers. |
+| `commands.workers` | `ps -o uid= --ppid <master pid>`, only while running (CIS 3.1); `rc` 1 means no workers. |
 | `commands.owners` | `find <ServerRoot> ( ! -user root -o ! -group root ) -printf ...` (CIS 3.4, 3.5). |
 | `commands.writable` | `find -L <ServerRoot> <DocumentRoots outside it> ! -type l -perm /022 -printf ...` (CIS 3.6, 3.11, 3.12). |
 | `commands.dirs` | `find -L <CoreDumpDirectory, lock, PidFile, ScoreBoardFile dirs> -maxdepth 0 -printf ...` (CIS 3.7-3.10). |
@@ -81,9 +83,26 @@ keep bundles small; each line is
 `Permission denied` in `stderr` makes the controls `ERROR` (insufficient
 privilege); `No such file or directory` marks that path missing.
 
-Controls that need missing or failed evidence report `ERROR`, never `FAIL`.
+Controls that need missing or failed evidence report `ERROR`, never `FAIL`;
+unreadable files and `Permission denied` from httpd say `insufficient privilege`.
+
+### Discovery
+
+Candidates (`plugin_utils/httpd_discovery.py`):
+
+1. Every service unit (unit files plus loaded template instances) whose
+   `ExecStart` runs an `httpd` binary (any name, any path) or `apachectl`.
+2. Every `httpd` master process (`ps`) that is no unit's `MainPID`, e.g. a
+   tarball started by hand.
+
+Known gaps: options set only in environment files (`$OPTIONS` in
+`/etc/sysconfig/httpd`) are not replayed for a stopped unit; tarballs
+neither running nor under a unit are not found.
 
 ### Effective config
+
+`-C`/`-c` command-line includes in the replayed `args` are walked before
+and after the main config.
 
 The evaluator splices each included file in at its `DUMP_INCLUDES` line,
 inside the sections (`<Directory>`, `<VirtualHost>`, `<Location>`,

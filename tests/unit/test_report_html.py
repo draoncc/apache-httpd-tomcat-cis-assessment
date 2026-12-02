@@ -1,7 +1,6 @@
 import json
 import re
 from html.parser import HTMLParser
-from pathlib import Path
 
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
@@ -10,14 +9,14 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.report_html import
     host_html,
     index_html,
 )
+from collected import collected
 from policy import only
 
-FIXTURES = Path(__file__).parent / "fixtures" / "httpd"
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 
 
-def _report(name="rocky9"):
-    bundle = json.loads((FIXTURES / f"{name}.json").read_text())
+def _report(name="rhel10"):
+    bundle = collected(name)
     second = bundle["instances"][0] | {"name": "httpd-b.service"}
     bundle["instances"].append(second)
     return evaluate(bundle, only("8.1"), [], RUN)
@@ -112,7 +111,7 @@ def test_header_shows_host_run_timestamp_and_benchmark():
     page = _parse(host_html(_report()))
 
     for value in (
-        "rocky9",
+        "rhel10",
         "2026-12-01T12:00:00Z",
         "CIS Apache HTTP Server 2.4 Benchmark",
         "v2.4.0",
@@ -138,7 +137,7 @@ def test_host_without_instances_renders_its_na_record():
 
     [row] = page.rows
     assert row["attrs"]["data-status"] == "NA"
-    assert "No HTTPD instance discovered" in row["text"]
+    assert "No instances discovered" in row["text"]
     assert "v2.4.0" in page.outside
 
 
@@ -186,10 +185,10 @@ def test_index_lists_every_host_with_counts_and_links():
     page = _parse(index_html([_report(), _na_report()]))
 
     [web, db] = page.rows
-    assert web["attrs"]["data-host"] == "rocky9"
+    assert web["attrs"]["data-host"] == "rhel10"
     assert db["attrs"]["data-host"] == "db1"
     assert web["text"].split() == [
-        "rocky9",
+        "rhel10",
         "0",
         "2",
         "0",
@@ -200,7 +199,7 @@ def test_index_lists_every_host_with_counts_and_links():
         "JSON",
     ]
     assert db["text"].split() == ["db1", "0", "0", "0", "1", "0", "0", "HTML", "JSON"]
-    assert page.links == ["rocky9.html", "rocky9.json", "db1.html", "db1.json"]
+    assert page.links == ["rhel10.html", "rhel10.json", "db1.html", "db1.json"]
 
 
 def test_index_shows_run_playbook_and_benchmark():

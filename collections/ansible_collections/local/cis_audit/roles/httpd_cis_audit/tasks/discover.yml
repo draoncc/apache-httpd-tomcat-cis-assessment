@@ -1,16 +1,42 @@
 ---
-# Thin discovery: systemd unit files named httpd*/apache2*, templates
-# skipped. Process-based discovery follows in #7.
-- name: List HTTPD systemd units
+# Candidates: every service unit whose ExecStart runs an HTTPD binary or
+# launcher (any name, any path), then HTTPD master processes outside those
+# units (e.g. a tarball started by hand). See plugin_utils/httpd_discovery.py.
+- name: List service unit files
   ansible.builtin.command:
-    argv: [systemctl, list-unit-files, --type=service, --no-legend, --plain, "httpd*", "apache2*"]
+    argv: [systemctl, list-unit-files, --type=service, --no-legend, --plain]
   register: httpd_cis_audit_unit_files
   changed_when: false
   check_mode: false
 
-- name: Record discovered units
+# Template instances (httpd@web.service) are listed only once loaded.
+- name: List loaded service units
+  ansible.builtin.command:
+    argv: [systemctl, list-units, --type=service, --all, --no-legend, --plain]
+  register: httpd_cis_audit_loaded_units
+  changed_when: false
+  check_mode: false
+
+- name: Show service units
+  ansible.builtin.command:
+    argv: >-
+      {{ ['systemctl', 'show', '--property=Id,ActiveState,MainPID,ExecStart']
+         + (httpd_cis_audit_unit_files.stdout_lines + httpd_cis_audit_loaded_units.stdout_lines)
+           | map('split') | map('first') | reject('search', '@\.service$') | unique | list }}
+  register: httpd_cis_audit_units_shown
+  changed_when: false
+  check_mode: false
+
+- name: List processes
+  ansible.builtin.command:
+    argv: [ps, -e, -o, "pid=,ppid=,args="]
+  register: httpd_cis_audit_ps
+  changed_when: false
+  check_mode: false
+
+- name: Record discovered candidates
   ansible.builtin.set_fact:
-    httpd_cis_audit_units: >-
-      {{ httpd_cis_audit_unit_files.stdout_lines
-         | map('split') | map('first') | reject('search', '@') | list }}
+    httpd_cis_audit_candidates: >-
+      {{ httpd_cis_audit_units_shown.stdout
+         | local.cis_audit.httpd_candidates(httpd_cis_audit_ps.stdout) }}
     httpd_cis_audit_instances: []

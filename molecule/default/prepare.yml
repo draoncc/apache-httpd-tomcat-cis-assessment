@@ -1,8 +1,18 @@
 ---
+# Three instances per host:
+# - httpd.service from the httpd package, running;
+# - web2: tarball-style copy under /opt with its own unit, installed but
+#   stopped (found via ExecStart);
+# - web3: tarball-style copy under /opt started by hand, no unit (found via
+#   its process and -f).
 - name: Prepare
   hosts: all
+  vars:
+    molecule_instances:
+      - {name: web2, port: 8082}
+      - {name: web3, port: 8083}
   tasks:
-    - name: Install distro httpd
+    - name: Install httpd
       ansible.builtin.dnf:
         name: httpd
         state: present
@@ -11,6 +21,64 @@
       ansible.builtin.systemd_service:
         name: httpd
         state: started
+
+    - name: Create tarball-style trees
+      ansible.builtin.file:
+        path: /opt/{{ item.0.name }}/{{ item.1 }}
+        state: directory
+        mode: "0755"
+      loop: "{{ molecule_instances | product(['bin', 'conf/conf.d', 'logs']) | list }}"
+
+    - name: Copy the httpd binary in, as a tarball would ship it
+      ansible.builtin.copy:
+        src: /usr/sbin/httpd
+        remote_src: true
+        dest: /opt/{{ item.name }}/bin/httpd
+        mode: "0755"
+      loop: "{{ molecule_instances }}"
+
+    - name: Link modules
+      ansible.builtin.file:
+        src: /usr/lib64/httpd/modules
+        dest: /opt/{{ item.name }}/modules
+        state: link
+      loop: "{{ molecule_instances }}"
+
+    - name: Write main config
+      ansible.builtin.template:
+        src: opt-httpd.conf.j2
+        dest: /opt/{{ molecule_instance.name }}/conf/httpd.conf
+        mode: "0644"
+      loop: "{{ molecule_instances }}"
+      loop_control:
+        loop_var: molecule_instance
+
+    - name: Write included config with inodes in ETag (8.4 fails)
+      ansible.builtin.copy:
+        content: "FileETag All\n"
+        dest: /opt/{{ item.name }}/conf/conf.d/etag.conf
+        mode: "0644"
+      loop: "{{ molecule_instances }}"
+
+    - name: Install web2 unit (left stopped)
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Tarball HTTPD web2
+
+          [Service]
+          ExecStart=/opt/web2/bin/httpd -DFOREGROUND -f /opt/web2/conf/httpd.conf
+        dest: /etc/systemd/system/web2.service
+        mode: "0644"
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Start web3 by hand
+      ansible.builtin.command:
+        argv: [/opt/web3/bin/httpd, -f, /opt/web3/conf/httpd.conf, -k, start]
+        creates: /opt/web3/logs/httpd.pid
 
     - name: Take pre-audit snapshot
       ansible.builtin.include_tasks: tasks/snapshot.yml

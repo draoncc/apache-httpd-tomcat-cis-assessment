@@ -223,6 +223,6 @@ def evaluate(bundle, policy, waivers, run):
             merged,
         )
     if not bundle["instances"]:
-        outcome = Outcome("NA", None, "No HTTPD instance discovered")
+        outcome = Outcome("NA", None, "No instances discovered")
         records.append(record(run, PLAYBOOK, BENCHMARK, host, None, None, outcome))
     return host_report(run, PLAYBOOK, host, levels, records)

@@ -1,0 +1,13 @@
+# Tarball-style instance under /opt/{{ molecule_instance.name }}.
+ServerRoot "/opt/{{ molecule_instance.name }}"
+Listen {{ molecule_instance.port }}
+LoadModule mpm_event_module modules/mod_mpm_event.so
+LoadModule unixd_module modules/mod_unixd.so
+LoadModule authz_core_module modules/mod_authz_core.so
+User apache
+Group apache
+ServerName localhost
+PidFile logs/httpd.pid
+ErrorLog logs/error_log
+ServerTokens Prod
+Include conf/conf.d/*.conf
