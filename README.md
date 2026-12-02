@@ -98,6 +98,22 @@ errors. 6.4 (manual) matches each log file, symlinks resolved, to its
 `/etc/logrotate.conf` / `/etc/logrotate.d` rule and shows its retention
 against `httpd_cis_audit_log_retention_days_min` (91, 13 weeks).
 
+### TLS (section 7)
+
+7.1 (mod_ssl/mod_nss loaded) is PASS/FAIL. The CIS PDF marks 7.2-7.12
+Manual, so they report `MANUAL`, each with a config check per TLS context:
+the main server with `SSLEngine on` and every `<VirtualHost>` with TLS on,
+which inherits the main server's settings it doesn't override. The
+evidence names each context, its effective setting and whether it is
+compliant with policy; the message names the contexts that aren't. Without
+a TLS context they report `NA` (7.9 excepted). Policy, in
+`defaults/main/section7.yml`: `httpd_cis_audit_tls_protocols_approved`
+(7.4), `_tls_weak_cipher_exclusions` (7.5), `_tls_medium_cipher_exclusions`
+(7.8), `_tls_cipher_suites_approved` (7.5/7.8/7.12, e.g. `PROFILE=SYSTEM`),
+`_hsts_max_age_min` (7.11). Private keys and certificates are reported by
+metadata only (path, owner, group, mode, whether a certificate file holds a
+private key); their content is never read off the target.
+
 Save collected bundles as fixtures: `make fixtures` (or `fixtures-httpd`,
 `fixtures-tomcat`).
 

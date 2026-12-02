@@ -13,9 +13,11 @@
       - {name: web3, port: 8083}
   tasks:
     # logrotate: as on a full RHEL install, for CIS 6.4.
-    - name: Install httpd and logrotate
+    # mod_ssl: its ssl.conf adds a TLS virtual host (section 7); the key and
+    # certificate are made on first start (httpd-init.service).
+    - name: Install httpd, logrotate and mod_ssl
       ansible.builtin.dnf:
-        name: [httpd, logrotate]
+        name: [httpd, logrotate, mod_ssl]
         state: present
 
     - name: Start httpd

@@ -77,6 +77,8 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `commands.writable` | `find -L <ServerRoot> <DocumentRoots outside it> ! -type l -perm /022 -printf ...` (CIS 3.6, 3.11, 3.12). |
 | `commands.dirs` | `find -L <CoreDumpDirectory, lock, PidFile, ScoreBoardFile dirs> -maxdepth 0 -printf ...` (CIS 3.7-3.10). |
 | `commands.log_paths` | `realpath -m -- <log files>`: the `ErrorLog`/`CustomLog`/`TransferLog`/`GlobalLog` files (ServerRoot-relative ones resolved; not piped or syslog), one canonical path per line (CIS 6.4). Absent when the instance logs to no file. |
+| `commands.key_files` | `find -L <every SSLCertificateKeyFile> -maxdepth 0 -printf ...`: owner, group, mode, path (CIS 7.3). Absent when the config names none. |
+| `commands.certificates_with_keys` | `grep -l -e 'PRIVATE KEY' -- <every SSLCertificateFile>`: names of certificate files holding a private key (CIS 7.3); `rc` 1 means none. Absent when the config names none. Key and certificate content never enters the bundle. |
 | `files.<path>` | Every file listed by `DUMP_INCLUDES`, plus `/etc/login.defs` (UID_MIN, CIS 3.1), `/etc/logrotate.conf` and every file in `/etc/logrotate.d` (CIS 6.4): UTF-8 `content`, or `error` when it could not be read. A missing `/etc/logrotate.conf` (`file not found`) means logrotate is not installed. |
 
 `host.distribution`, `host.os_version` and `host.python_version` decide
