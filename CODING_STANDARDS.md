@@ -20,6 +20,16 @@ them, e.g. `query('file', ...) | map('from_yaml')` as a filter argument,
 not in a role var or `set_fact` read by a later template. Unit tests call
 plugins directly and miss this; only Molecule catches it.
 
+## Only in-spec versions
+
+Code targets RHEL 8.10 and RHEL 10, Python 3.12.x and ansible-core 2.16.x
+only (`DESIGN.md`). No branches, fallbacks or compatibility shims for other
+distros, OS families, RHEL releases, Python or Ansible versions, and no
+tests of audit behaviour on them. Out-of-spec hosts are only flagged
+(`out_of_spec`), never accommodated; tests of that flag are the one
+exception. The Debian Tomcat scenario and fixture are a tracked breach
+until #16 moves them to RHEL.
+
 ## Tests outlive new controls, instances and platforms
 
 Every section issue adds controls, so seam-1 tests name the controls they
