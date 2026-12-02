@@ -58,13 +58,73 @@
   failed_when: false
   no_log: true
 
+# Section 4: the account the instance runs as (the running JVM, else its
+# unit's User/Group), and owner, group and mode of CATALINA_HOME,
+# CATALINA_BASE and their config. See tomcat_controls/section4.py.
+- name: Read the JVM's user and group of {{ tomcat_cis_audit_label }}
+  ansible.builtin.command:
+    argv: [ps, -o, "user=,group=", -p, "{{ tomcat_cis_audit_candidate.pid }}"]
+  when: tomcat_cis_audit_candidate.pid is not none
+  register: tomcat_cis_audit_ps_account
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Read the unit's User and Group of {{ tomcat_cis_audit_label }}
+  ansible.builtin.command:
+    argv: [systemctl, show, "--property=User,Group", --, "{{ tomcat_cis_audit_candidate.unit }}"]
+  when: tomcat_cis_audit_candidate.unit is not none
+  register: tomcat_cis_audit_unit_account
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Derive the service account of {{ tomcat_cis_audit_label }}
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_account: >-
+      {{ tomcat_cis_audit_ps_account | local.cis_audit.tomcat_service_account(
+           tomcat_cis_audit_unit_account, tomcat_cis_audit_service_user,
+           tomcat_cis_audit_service_group) }}
+
+# systemd runs a unit with User= but no Group= as the user's primary group.
+- name: Look up the primary group of {{ tomcat_cis_audit_label }}
+  ansible.builtin.command:
+    argv: [id, -gn, --, "{{ tomcat_cis_audit_account.user }}"]
+  when: tomcat_cis_audit_account.user is not none and tomcat_cis_audit_account.group is none
+  register: tomcat_cis_audit_primary_group
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Complete the service account of {{ tomcat_cis_audit_label }}
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_account: >-
+      {{ tomcat_cis_audit_ps_account | local.cis_audit.tomcat_service_account(
+           tomcat_cis_audit_unit_account, tomcat_cis_audit_service_user,
+           tomcat_cis_audit_service_group, tomcat_cis_audit_primary_group) }}
+
+# Listing format is parsed by plugin_utils/posix.py `listing`.
+- name: Read config file metadata of {{ tomcat_cis_audit_label }}
+  vars:
+    tomcat_cis_audit_permission_paths: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_permission_paths }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['find', '-L'] + tomcat_cis_audit_permission_paths
+         + ['-maxdepth', '0', '-printf', '%u\t%g\t%m\t%y\t%p\n'] }}
+  when: tomcat_cis_audit_permission_paths | length > 0
+  register: tomcat_cis_audit_permissions
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: Add to the evidence bundle {{ tomcat_cis_audit_label }}
   ansible.builtin.set_fact:
     tomcat_cis_audit_instances: >-
       {{ tomcat_cis_audit_instances + [tomcat_cis_audit_candidate | local.cis_audit.tomcat_instance_evidence(
            tomcat_cis_audit_paths, tomcat_cis_audit_server_xml, tomcat_cis_audit_catalina_jar,
            files=tomcat_cis_audit_config_files.results | default([]),
-           commands={'webapps': tomcat_cis_audit_webapps})] }}
+           commands={'webapps': tomcat_cis_audit_webapps})
+         | local.cis_audit.tomcat_permission_evidence(tomcat_cis_audit_account, tomcat_cis_audit_permissions)] }}
   no_log: true  # raw config must not reach logs
 
 # Key and keystore files server.xml names (CIS section 6): metadata only,

@@ -160,6 +160,8 @@ their condition holds; the bundle has no loaded-module or define list.
 | `files.<path>` (sections 1-3) | `<catalina_base>/conf/web.xml` (CIS 2.5, 2.6); `lib/org/apache/catalina/util/ServerInfo.properties` under `catalina_base` then `catalina_home`, which override the jar's in class loader order (CIS 2.1-2.3; `error: file not found` is normal); `WEB-INF/web.xml` of each directory in `<catalina_base>/webapps` (CIS 2.6; not found: the application has none and is not judged). |
 | `server_info` | `ServerInfo.properties` keys from `catalina.jar` (`server.info`, `server.number`, `server.built`; CIS 2.1-2.3), `null` when the jar is unreadable. |
 | `commands.webapps` | `find <catalina_base>/webapps <catalina_home>/webapps -mindepth 1 -maxdepth 1 -printf ...` (CIS 1.1, 2.6), same line format and errors as the HTTPD `find` listings. |
+| `account` | Service `user`/`group` (section 4): `tomcat_cis_audit_service_user`/`_group`, else the running JVM's (`ps -o user=,group= -p <pid>`), else the unit's `User`/`Group` (`systemctl show`; no `User` is root, no `Group` the user's primary group, `id -gn`). `null` parts are unknown; section 4 then reports `ERROR`. |
+| `commands.permissions` | `find -L <paths> -maxdepth 0 -printf ...` over `catalina_home`, `catalina_base`, `<base>/conf`, `logs`, `temp`, `webapps`, `<home>/bin` and the `<base>/conf` files CIS 4.8–4.15 name; same shape and line format as HTTPD's `commands.<key>`. Absent when there are no paths. |
 
 `product_version` selects the benchmark: 9 → Tomcat 9 v1.2.0, 10.1 → Tomcat
 10.1 v1.0.0, 11 → 10.1 with `benchmark_mismatch: true`; 7 / 8.x / 10.0 get

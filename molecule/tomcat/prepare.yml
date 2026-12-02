@@ -112,6 +112,71 @@
         mode: "0644"
       loop: "{{ molecule_bases }}"
 
+    # Section 4: app2 runs as tomcat:tomcat and its files are owned as CIS
+    # asks (tomcat_admin:tomcat, no world access); app1 and Tomcat 9 run as
+    # root and keep the tarball's root-owned files.
+    - name: Create the tomcat group
+      ansible.builtin.group:
+        name: tomcat
+        system: true
+
+    - name: Create the tomcat and tomcat_admin accounts
+      ansible.builtin.user:
+        name: "{{ item }}"
+        group: tomcat
+        system: true
+        shell: /sbin/nologin
+        create_home: false
+      loop: [tomcat, tomcat_admin]
+
+    - name: Create tomcat-app2's drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/tomcat-app2.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Run tomcat-app2 as tomcat
+      ansible.builtin.copy:
+        content: |
+          [Service]
+          User=tomcat
+          Group=tomcat
+        dest: /etc/systemd/system/tomcat-app2.service.d/account.conf
+        mode: "0644"
+
+    - name: Restrict CATALINA_HOME, app2's CATALINA_BASE and their directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        owner: tomcat_admin
+        group: tomcat
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: "{{ molecule_tomcat10_home }}", mode: "0750"}
+        - {path: "{{ molecule_tomcat10_home }}/bin", mode: "0750"}
+        - {path: /opt/tomcat/app2, mode: "0750"}
+        - {path: /opt/tomcat/app2/conf, mode: "0750"}
+        - {path: /opt/tomcat/app2/logs, mode: "0770"}
+        - {path: /opt/tomcat/app2/temp, mode: "0770"}
+        - {path: /opt/tomcat/app2/webapps, mode: "0750"}
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Restrict app2's config files
+      ansible.builtin.file:
+        path: /opt/tomcat/app2/conf/{{ item }}
+        owner: tomcat_admin
+        group: tomcat
+        mode: "{{ '0400' if item == 'web.xml' else '0600' }}"
+      loop:
+        - catalina.policy
+        - catalina.properties
+        - context.xml
+        - jaspic-providers.xml
+        - logging.properties
+        - server.xml
+        - tomcat-users.xml
+        - web.xml
+
     - name: Start tomcat-app1
       ansible.builtin.systemd_service:
         name: tomcat-app1

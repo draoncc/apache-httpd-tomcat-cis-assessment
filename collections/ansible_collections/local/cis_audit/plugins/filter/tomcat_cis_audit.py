@@ -22,6 +22,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_controls import (
     POLICY_DEFAULTS,
     section2,
+    section4,
 )
 
 _MANIFEST = "META-INF/MANIFEST.MF"
@@ -195,6 +196,31 @@ def tomcat_report(bundle, policy, waivers, run):
     return wrap_var(evaluate(bundle, policy, waivers, run))
 
 
+def tomcat_service_account(ps, unit, service_user, service_group, primary=None):
+    """Service user/group for section 4; see tomcat_controls/section4.py."""
+    return wrap_var(
+        section4.service_account(ps, unit, service_user, service_group, primary)
+    )
+
+
+def tomcat_permission_paths(paths):
+    """Paths section 4 lists with `find -L -maxdepth 0`."""
+    return wrap_var(section4.listed_paths(paths["home"], paths["base"]))
+
+
+def tomcat_permission_evidence(instance, account, listing):
+    """Instance evidence plus section 4's account and file listing."""
+    commands = dict(instance.get("commands", {}))
+    if not listing.get("skipped"):
+        commands["permissions"] = {
+            "argv": listing.get("cmd"),
+            "rc": listing.get("rc"),
+            "stdout": listing.get("stdout", ""),
+            "stderr": listing.get("stderr") or listing.get("msg", ""),
+        }
+    return wrap_var(instance | {"account": account, "commands": commands})
+
+
 class FilterModule:
     def filters(self):
         return {
@@ -204,6 +230,9 @@ class FilterModule:
             "tomcat_instance_evidence": tomcat_instance_evidence,
             "tomcat_keystore_metadata": tomcat_keystore_metadata,
             "tomcat_keystore_paths": tomcat_keystore_paths,
+            "tomcat_permission_evidence": tomcat_permission_evidence,
+            "tomcat_permission_paths": tomcat_permission_paths,
             "tomcat_policy_var_names": tomcat_policy_var_names,
             "tomcat_report": tomcat_report,
+            "tomcat_service_account": tomcat_service_account,
         }

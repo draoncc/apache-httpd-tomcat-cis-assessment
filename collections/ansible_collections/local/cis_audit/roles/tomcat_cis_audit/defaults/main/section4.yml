@@ -1,0 +1,22 @@
+---
+# CIS section 4: Protect Tomcat Configurations.
+# Owner CIS expects of CATALINA_HOME, CATALINA_BASE and their directories
+# and config files. Their group must be the service group
+# (tomcat_cis_audit_service_group, or the one the instance runs as).
+tomcat_cis_audit_config_owner: tomcat_admin
+
+tomcat_cis_audit_rule_4_1: true
+tomcat_cis_audit_rule_4_2: true
+tomcat_cis_audit_rule_4_3: true
+tomcat_cis_audit_rule_4_4: true
+tomcat_cis_audit_rule_4_5: true
+tomcat_cis_audit_rule_4_6: true
+tomcat_cis_audit_rule_4_7: true
+tomcat_cis_audit_rule_4_8: true
+tomcat_cis_audit_rule_4_9: true
+tomcat_cis_audit_rule_4_10: true
+tomcat_cis_audit_rule_4_11: true
+tomcat_cis_audit_rule_4_12: true
+tomcat_cis_audit_rule_4_13: true
+tomcat_cis_audit_rule_4_14: true
+tomcat_cis_audit_rule_4_15: true
