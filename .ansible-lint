@@ -1,5 +1,7 @@
 ---
 profile: production
+# Warnings (e.g. jinja[spacing]) fail make check, pre-push and CI too.
+strict: true
 offline: true
 exclude_paths:
   - .ansible/
