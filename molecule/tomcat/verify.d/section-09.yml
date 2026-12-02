@@ -1,0 +1,16 @@
+---
+# Stock Host: autoDeploy and deployOnStartup default to true. Tomcat 9
+# numbers them 9.2 and 9.3 after 9.1 Security Manager (MANUAL; started
+# without -security); Tomcat 10.1 numbers them 9.1 and 9.2.
+- name: Assert section 9 on every instance
+  vars:
+    records: "{{ molecule_converge_report.records | selectattr('control_id', 'match', '9\\.') | list }}"
+    app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | items2dict('control_id', 'status') }}"
+    tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | items2dict('control_id', 'status') }}"
+    security_manager: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '9.1') | first }}"
+  ansible.builtin.assert:
+    that:
+      - "app1 == {'9.1': 'FAIL', '9.2': 'FAIL'}"
+      - "tomcat9 == {'9.1': 'MANUAL', '9.2': 'FAIL', '9.3': 'FAIL'}"
+      - security_manager.evidence.jvm_args == []
+      - security_manager.evidence.catalina_policy == '/opt/tomcat9/conf/catalina.policy'
