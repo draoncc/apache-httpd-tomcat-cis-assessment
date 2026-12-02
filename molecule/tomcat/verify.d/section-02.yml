@@ -1,0 +1,41 @@
+---
+# Stock config: no xpoweredBy, no Server header, no Throwable error-page,
+# no TRACE security-constraint. app1's CATALINA_BASE deploys no
+# application, Tomcat 9 the stock ones.
+- name: Assert section 2 Level 2 controls (converge report)
+  vars:
+    records: "{{ molecule_converge_report.records }}"
+    app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | list }}"
+    tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | list }}"
+    app1_info: "{{ app1 | selectattr('control_id', 'eq', '2.1') | first }}"
+    tomcat9_number: "{{ tomcat9 | selectattr('control_id', 'eq', '2.2') | first }}"
+    app1_built: "{{ app1 | selectattr('control_id', 'eq', '2.3') | first }}"
+  ansible.builtin.assert:
+    that:
+      - app1_info.status == 'MANUAL'
+      - app1_info.evidence['server.info'] == 'Apache Tomcat/10.1.34'
+      - app1_info.evidence.source == '/opt/tomcat/apache-tomcat-10.1.34/lib/catalina.jar'
+      - tomcat9_number.evidence['server.number'] is match('9\.0\.98\.')
+      - app1_built.status == 'MANUAL'
+      - app1_built.evidence['server.built'] | length > 0
+      - (app1 + tomcat9) | selectattr('control_id', 'eq', '2.4') | map(attribute='status') | unique | list == ['PASS']
+      - (app1 + tomcat9) | selectattr('control_id', 'eq', '2.7') | map(attribute='status') | unique | list == ['FAIL']
+
+- name: Assert section 2 Level 1 controls (both reports)
+  vars:
+    records: "{{ molecule_report.records }}"
+    app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | list }}"
+    tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | list }}"
+    app1_trace: "{{ app1 | selectattr('control_id', 'eq', '2.6') | first }}"
+    tomcat9_trace: "{{ tomcat9 | selectattr('control_id', 'eq', '2.6') | first }}"
+  ansible.builtin.assert:
+    that:
+      - (app1 + tomcat9) | selectattr('control_id', 'eq', '2.5') | map(attribute='status') | unique | list == ['FAIL']
+      - app1_trace.status == 'PASS'
+      - tomcat9_trace.status == 'FAIL'
+      - "'/opt/tomcat9/webapps/ROOT/WEB-INF/web.xml' in tomcat9_trace.evidence.web_xml"
+      - tomcat9_trace.evidence.connectors == []
+  loop: "{{ [molecule_converge_report, molecule_check_report] }}"
+  loop_control:
+    loop_var: molecule_report
+    label: "{{ molecule_report.run_id }}"

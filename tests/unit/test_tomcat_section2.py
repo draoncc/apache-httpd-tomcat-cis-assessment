@@ -4,11 +4,14 @@ import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
     evaluate,
 )
+from collected import PLATFORMS
 from tomcat_bundle import (
+    BASE,
     RUN,
     control_record,
     instance_bundle,
     server_xml,
+    tomcat_collected,
 )
 
 
@@ -68,3 +71,222 @@ def test_connector_with_a_missing_or_revealing_server_header_fails(server):
 
     assert record["status"] == "FAIL"
     assert [c["port"] for c in record["evidence"]["connectors"]] == ["8009"]
+
+
+WEB_XML = f"{BASE}/conf/web.xml"
+JAKARTA_EE = "https://jakarta.ee/xml/ns/jakartaee"
+JAVA_EE = "http://xmlns.jcp.org/xml/ns/javaee"
+ERROR_PAGE = """  <error-page>
+    <exception-type>java.lang.Throwable</exception-type>
+    <location>/error.jsp</location>
+  </error-page>
+"""
+TRACE_CONSTRAINT = """  <security-constraint>
+    <web-resource-collection>
+      <web-resource-name>restricted methods</web-resource-name>
+      <url-pattern>/*</url-pattern>
+      <http-method>TRACE</http-method>
+    </web-resource-collection>
+    <auth-constraint/>
+  </security-constraint>
+"""
+
+
+def web_xml(body="", namespace=JAKARTA_EE):
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<web-app xmlns="{namespace}" version="6.0">\n{body}</web-app>\n'
+    )
+
+
+def _app_web_xml(app):
+    return f"{BASE}/webapps/{app}/WEB-INF/web.xml"
+
+
+def _web_bundle(conf, apps=None, server=None, version="10.1.60"):
+    """Bundle with conf/web.xml `conf` and, per app name, its WEB-INF/web.xml
+    evidence (`{"content": ...}` or `{"error": ...}`)."""
+    bundle = instance_bundle(server or _connectors('port="8080"'), version=version)
+    [instance] = bundle["instances"]
+    apps = apps or {}
+    instance["files"][WEB_XML] = conf
+    instance["files"] |= {_app_web_xml(app): web for app, web in apps.items()}
+    listing = "".join(f"root\troot\t755\td\t{BASE}/webapps/{app}\n" for app in apps)
+    instance["commands"] = {
+        "webapps": {"argv": ["find"], "rc": 0, "stdout": listing, "stderr": ""}
+    }
+    return bundle
+
+
+def _web_record(control_id, conf, **bundle):
+    return control_record(
+        evaluate(_web_bundle(conf, **bundle), {}, [], RUN), control_id
+    )
+
+
+def test_throwable_error_page_in_conf_web_xml_passes():
+    record = _web_record("2.5", {"content": web_xml(ERROR_PAGE)})
+
+    assert record["status"] == "PASS"
+    assert record["evidence"] == {"file": WEB_XML, "line": 3}
+
+
+def test_throwable_error_page_in_java_ee_web_xml_passes():
+    conf = {"content": web_xml(ERROR_PAGE, namespace=JAVA_EE)}
+
+    assert _web_record("2.5", conf, version="9.0.98")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        ERROR_PAGE.replace("java.lang.Throwable", "java.io.IOException"),
+        ERROR_PAGE.replace("    <location>/error.jsp</location>\n", ""),
+    ],
+)
+def test_conf_web_xml_without_throwable_error_page_fails(body):
+    record = _web_record("2.5", {"content": web_xml(body)})
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"] == {"file": WEB_XML, "line": None}
+
+
+@pytest.mark.parametrize(
+    "conf", [{"error": f"file not found: {WEB_XML}"}, {"content": "<web-app"}]
+)
+def test_missing_or_unparseable_conf_web_xml_is_an_error(conf):
+    assert _web_record("2.5", conf)["status"] == "ERROR"
+
+
+def test_trace_denied_in_every_application_passes():
+    apps = {"shop": {"content": web_xml(TRACE_CONSTRAINT)}}
+
+    record = _web_record("2.6", {"content": web_xml()}, apps=apps)
+
+    assert record["status"] == "PASS"
+
+
+def test_trace_denied_in_conf_web_xml_covers_every_application():
+    apps = {"shop": {"content": web_xml()}}
+
+    record = _web_record("2.6", {"content": web_xml(TRACE_CONSTRAINT)}, apps=apps)
+
+    assert record["status"] == "PASS"
+
+
+def test_application_without_web_xml_is_not_judged():
+    apps = {"static": {"error": f"file not found: {_app_web_xml('static')}"}}
+
+    record = _web_record("2.6", {"content": web_xml()}, apps=apps)
+
+    assert record["status"] == "PASS"
+
+
+def test_application_allowing_trace_fails():
+    apps = {
+        "shop": {"content": web_xml(TRACE_CONSTRAINT)},
+        "api": {"content": web_xml(TRACE_CONSTRAINT.replace("TRACE", "PUT"))},
+    }
+
+    record = _web_record("2.6", {"content": web_xml()}, apps=apps)
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["web_xml"] == [_app_web_xml("api")]
+
+
+def test_connector_allowing_trace_fails():
+    server = _connectors('port="8080"', 'port="8443" allowTrace="true"')
+
+    record = _web_record("2.6", {"content": web_xml(TRACE_CONSTRAINT)}, server=server)
+
+    assert record["status"] == "FAIL"
+    assert [c["port"] for c in record["evidence"]["connectors"]] == ["8443"]
+
+
+HOME = "/opt/tomcat/apache-tomcat-10.1.34"
+SERVER_INFO = "lib/org/apache/catalina/util/ServerInfo.properties"
+JAR_INFO = {
+    "server.info": "Apache Tomcat/10.1.34",
+    "server.number": "10.1.34.0",
+    "server.built": "Dec 5 2024 19:46:55 UTC",
+}
+
+
+def _info_bundle(server_info=JAR_INFO, base=None, home=None):
+    """Bundle with catalina.jar's ServerInfo.properties values `server_info`
+    and override files `base` / `home` (evidence; default: not found)."""
+    bundle = instance_bundle(_connectors('port="8080"'))
+    [instance] = bundle["instances"]
+    instance["server_info"] = server_info
+    for root, found in ((BASE, base), (HOME, home)):
+        path = f"{root}/{SERVER_INFO}"
+        instance["files"][path] = found or {"error": f"file not found: {path}"}
+    return bundle
+
+
+@pytest.mark.parametrize(
+    ("control_id", "key"),
+    [("2.1", "server.info"), ("2.2", "server.number"), ("2.3", "server.built")],
+)
+def test_server_info_from_catalina_jar_is_listed_for_manual_review(control_id, key):
+    record = control_record(evaluate(_info_bundle(), {}, [], RUN), control_id)
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"] == {
+        "source": f"{HOME}/lib/catalina.jar",
+        key: JAR_INFO[key],
+    }
+
+
+def test_server_info_override_in_catalina_base_wins():
+    override = {"content": "# hardened\nserver.info=Web Server\nserver.number=0.0\n"}
+
+    record = control_record(evaluate(_info_bundle(base=override), {}, [], RUN), "2.1")
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"] == {
+        "source": f"{BASE}/{SERVER_INFO}",
+        "server.info": "Web Server",
+    }
+
+
+@pytest.mark.parametrize(
+    "bundle",
+    [
+        _info_bundle(server_info=None),
+        _info_bundle(home={"error": "file is not readable"}),
+    ],
+)
+def test_unreadable_server_info_is_an_error(bundle):
+    assert control_record(evaluate(bundle, {}, [], RUN), "2.2")["status"] == "ERROR"
+
+
+def test_unreadable_application_web_xml_is_an_error():
+    apps = {"shop": {"error": "file is not readable"}}
+
+    record = _web_record("2.6", {"content": web_xml()}, apps=apps)
+
+    assert record["status"] == "ERROR"
+    assert "insufficient privilege" in record["message"]
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_stock_config(platform):
+    report = evaluate(tomcat_collected(platform), {}, [], RUN)
+    statuses = {
+        c: control_record(report, c)["status"]
+        for c in ("2.1", "2.4", "2.5", "2.6", "2.7")
+    }
+
+    assert statuses == {
+        "2.1": "MANUAL",
+        "2.4": "PASS",
+        "2.5": "FAIL",
+        # tomcat-app1's CATALINA_BASE deploys no application.
+        "2.6": "PASS",
+        "2.7": "FAIL",
+    }
+    assert control_record(report, "2.1")["evidence"]["server.info"].startswith(
+        "Apache Tomcat/10.1."
+    )

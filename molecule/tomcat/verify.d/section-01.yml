@@ -1,0 +1,24 @@
+---
+# Section 1 is Level 2: only the converge report (all levels) carries it.
+# app1's CATALINA_BASE has an empty webapps; the stock applications sit in
+# the shared CATALINA_HOME. Tomcat 9 (base = home) deploys them.
+- name: Assert section 1 on every instance
+  vars:
+    records: "{{ molecule_converge_report.records }}"
+    app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | list }}"
+    tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | list }}"
+    app1_1_1: "{{ app1 | selectattr('control_id', 'eq', '1.1') | first }}"
+    app1_1_2: "{{ app1 | selectattr('control_id', 'eq', '1.2') | first }}"
+    tomcat9_1_1: "{{ tomcat9 | selectattr('control_id', 'eq', '1.1') | first }}"
+    tomcat9_1_2: "{{ tomcat9 | selectattr('control_id', 'eq', '1.2') | first }}"
+    stock: [ROOT, docs, examples, host-manager, manager]
+  ansible.builtin.assert:
+    that:
+      - app1_1_1.status == 'MANUAL'
+      - app1_1_1.evidence.extraneous == stock | map('regex_replace', '^', '/opt/tomcat/apache-tomcat-10.1.34/webapps/') | list
+      - tomcat9_1_1.status == 'MANUAL'
+      - tomcat9_1_1.evidence.extraneous == stock | map('regex_replace', '^', '/opt/tomcat9/webapps/') | list
+      - app1_1_2.status == 'MANUAL'
+      - app1_1_2.evidence.connectors | map(attribute='port') | list == ['8080']
+      - tomcat9_1_2.evidence.connectors | map(attribute='port') | list == ['8090']
+      - molecule_check_report.records | selectattr('control_id', 'in', ['1.1', '1.2']) | list == []
