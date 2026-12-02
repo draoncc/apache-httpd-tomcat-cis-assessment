@@ -1,0 +1,245 @@
+"""CIS Tomcat section 7: Establish and Protect Logging Facilities."""
+
+import pytest
+from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
+    evaluate,
+)
+from collected import PLATFORMS
+from policy import only_tomcat
+from tomcat_bundle import RUN, control_record, tomcat_collected
+from tomcat_config_bundle import CONF, LOGS, app_file, config_bundle
+
+LOGGING = (
+    "handlers=org.apache.juli.FileHandler\n"
+    "org.apache.juli.FileHandler.level=INFO\n"
+    "org.apache.juli.FileHandler.directory=${catalina.base}/logs\n"
+)
+VALVE = (
+    '<Context>\n  <Valve className="org.apache.catalina.valves.AccessLogValve"'
+    ' directory="{directory}" pattern="{pattern}"/>\n</Context>\n'
+)
+CIS_PATTERN = "%t %U %a %A %m %p %q %s"
+
+
+def _record(bundle, control_id, policy=None):
+    report = evaluate(bundle, only_tomcat(control_id) | (policy or {}), [], RUN)
+    return control_record(report, control_id)
+
+
+def _valve(pattern=CIS_PATTERN, directory="logs"):
+    return VALVE.format(pattern=pattern, directory=directory)
+
+
+# 7.1 Application specific logging
+
+
+def test_every_application_with_its_own_logging_passes():
+    bundle = config_bundle(apps={"shop": {"logging": LOGGING}})
+
+    assert _record(bundle, "7.1")["status"] == "PASS"
+
+
+def test_application_without_its_own_logging_fails():
+    bundle = config_bundle(apps={"shop": {"logging": LOGGING}, "ROOT": {}})
+
+    record = _record(bundle, "7.1")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["missing"] == [app_file("ROOT", "logging")]
+
+
+def test_no_applications_is_not_applicable():
+    assert _record(config_bundle(), "7.1")["status"] == "NA"
+
+
+def test_unlisted_applications_are_an_error():
+    bundle = config_bundle()
+    bundle["instances"][0]["webapps"] = None
+
+    assert _record(bundle, "7.1")["status"] == "ERROR"
+
+
+# 7.2 Specify file handler in logging.properties files
+
+
+def test_file_handler_in_every_logging_properties_passes():
+    bundle = config_bundle(apps={"shop": {"logging": LOGGING}})
+
+    assert _record(bundle, "7.2")["status"] == "PASS"
+
+
+def test_console_only_application_logging_fails():
+    console = "handlers=java.util.logging.ConsoleHandler\n"
+    bundle = config_bundle(apps={"shop": {"logging": console}})
+
+    record = _record(bundle, "7.2")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["files"][app_file("shop", "logging")]["handlers"] == [
+        "java.util.logging.ConsoleHandler"
+    ]
+
+
+@pytest.mark.parametrize(
+    "off", [".level=OFF\n", "org.apache.juli.FileHandler.level = OFF\n"]
+)
+def test_file_handler_logging_off_fails(off):
+    bundle = config_bundle(conf={"logging.properties": LOGGING + off})
+
+    assert _record(bundle, "7.2")["status"] == "FAIL"
+
+
+def test_unreadable_logging_properties_is_an_error():
+    bundle = config_bundle(conf={"logging.properties": None})
+    bundle["instances"][0]["files"][f"{CONF}/logging.properties"] = {
+        "error": "file is not readable"
+    }
+
+    record = _record(bundle, "7.2")
+
+    assert record["status"] == "ERROR"
+    assert "insufficient privilege" in record["message"]
+
+
+# 7.3 Ensure className is set correctly in context.xml
+
+
+def test_access_log_valve_in_every_application_context_passes():
+    bundle = config_bundle(apps={"shop": {"context": _valve()}})
+
+    assert _record(bundle, "7.3")["status"] == "PASS"
+
+
+def test_application_without_access_log_valve_fails():
+    bundle = config_bundle(
+        apps={"shop": {"context": "<Context/>"}, "ROOT": {}, "api": {}}
+    )
+
+    record = _record(bundle, "7.3")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["missing"] == [
+        app_file("ROOT", "context"),
+        app_file("api", "context"),
+        app_file("shop", "context"),
+    ]
+
+
+def test_malformed_application_context_is_an_error():
+    bundle = config_bundle(apps={"shop": {"context": "<Context>"}})
+
+    assert _record(bundle, "7.3")["status"] == "ERROR"
+
+
+# 7.4 Ensure directory in context.xml is a secure location (Manual)
+
+
+def test_access_log_directories_are_manual_evidence():
+    bundle = config_bundle(apps={"shop": {"context": _valve(directory="/srv/l")}})
+
+    record = _record(bundle, "7.4")
+
+    assert record["status"] == "MANUAL"
+    [valve] = record["evidence"]["valves"]
+    assert valve["file"] == app_file("shop", "context")
+    assert valve["directory"] == "/srv/l"
+
+
+# 7.5 Ensure pattern in context.xml is correct
+
+
+def test_pattern_with_every_required_field_passes():
+    bundle = config_bundle(apps={"shop": {"context": _valve()}})
+
+    assert _record(bundle, "7.5")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "common",  # %h %l %u %t "%r" %s %b
+        "%t %U %a %A %m %{p}r %q %s",  # %{..}r is not %p
+    ],
+)
+def test_pattern_missing_a_required_field_fails(pattern):
+    bundle = config_bundle(apps={"shop": {"context": _valve(pattern=pattern)}})
+
+    record = _record(bundle, "7.5")
+
+    assert record["status"] == "FAIL"
+    assert "%p" in record["evidence"]["valves"][0]["missing"]
+
+
+def test_required_fields_are_policy():
+    bundle = config_bundle(apps={"shop": {"context": _valve(pattern="common")}})
+    policy = {"access_log_pattern_fields": ["%h", "%t", "%s"]}
+
+    assert _record(bundle, "7.5", policy)["status"] == "PASS"
+
+
+def test_application_without_access_log_pattern_fails():
+    bundle = config_bundle(apps={"shop": {"context": "<Context/>"}})
+
+    assert _record(bundle, "7.5")["status"] == "FAIL"
+
+
+# 7.6 Ensure directory in logging.properties is a secure location
+
+
+def test_log_directory_owned_by_policy_and_closed_to_others_passes():
+    assert _record(config_bundle(), "7.6")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"mode": "0755"}, {"owner": "root"}, {"group": "wheel"}],
+)
+def test_open_or_misowned_log_directory_fails(change):
+    stat = {"exists": True, "isdir": True, "owner": "tomcat_admin"}
+    stat |= {"group": "tomcat", "mode": "0750"} | change
+    bundle = config_bundle(stats={LOGS: stat})
+
+    record = _record(bundle, "7.6")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["dirs"][0]["dir"] == LOGS
+
+
+def test_log_directory_owner_is_policy():
+    stat = {"exists": True, "isdir": True, "owner": "tomcat", "group": "tomcat"}
+    bundle = config_bundle(stats={LOGS: stat | {"mode": "0770"}})
+    policy = {"log_dir_owner": "tomcat"}
+
+    assert _record(bundle, "7.6", policy)["status"] == "PASS"
+
+
+def test_missing_log_directory_fails():
+    bundle = config_bundle(stats={LOGS: {"exists": False}})
+
+    assert _record(bundle, "7.6")["status"] == "FAIL"
+
+
+def test_uninspected_log_directory_is_an_error():
+    bundle = config_bundle(stats={LOGS: {"error": "Permission denied"}})
+
+    assert _record(bundle, "7.6")["status"] == "ERROR"
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_stock_logging(platform):
+    report = evaluate(tomcat_collected(platform), {}, [], RUN)
+
+    # Stock conf/logging.properties logs to files; app1 has no applications.
+    assert control_record(report, "7.2")["status"] == "PASS"
+    assert control_record(report, "7.1")["status"] == "NA"
+    # Stock logs dir: root-owned tarball tree, not tomcat_admin.
+    assert control_record(report, "7.6")["status"] == "FAIL"
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_stock_tomcat9_applications(platform):
+    report = evaluate(tomcat_collected(platform, "/opt/tomcat9"), {}, [], RUN)
+
+    # Stock webapps ship no logging.properties of their own.
+    assert control_record(report, "7.1")["status"] == "FAIL"
+    assert control_record(report, "7.3")["status"] == "FAIL"
