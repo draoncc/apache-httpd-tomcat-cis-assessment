@@ -8,7 +8,10 @@ import re
 import zipfile
 
 from ansible.utils.unsafe_proxy import wrap_var
-from ansible_collections.local.cis_audit.plugins.plugin_utils import tomcat_discovery
+from ansible_collections.local.cis_audit.plugins.plugin_utils import (
+    tomcat_discovery,
+    tomcat_keystores,
+)
 from ansible_collections.local.cis_audit.plugins.plugin_utils.policy import (
     coerce_policy,
     policy_var_names,
@@ -107,6 +110,24 @@ def tomcat_instance_evidence(candidate, paths, server_xml, catalina_jar):
     )
 
 
+def tomcat_keystore_paths(server_xml, paths):
+    """Key and keystore files server.xml names, to stat (never read); see
+    plugin_utils/tomcat_keystores.py."""
+    data = _decoded(server_xml)
+    if data is None:
+        return []
+    text = data.decode("utf-8", "replace")
+    return tomcat_keystores.paths(text, paths["base"], paths["home"])
+
+
+def tomcat_keystore_metadata(stats):
+    """Owner, group and mode of each stat'ed key file, by path."""
+    return {
+        result["item"]: tomcat_keystores.metadata(result)
+        for result in stats.get("results", [])
+    }
+
+
 def tomcat_policy_var_names(names):
     """Role vars that make up the evaluator policy: profile, toggles, thresholds.
 
@@ -128,6 +149,8 @@ class FilterModule:
             "tomcat_candidates": tomcat_candidates,
             "tomcat_catalina_paths": tomcat_catalina_paths,
             "tomcat_instance_evidence": tomcat_instance_evidence,
+            "tomcat_keystore_metadata": tomcat_keystore_metadata,
+            "tomcat_keystore_paths": tomcat_keystore_paths,
             "tomcat_policy_var_names": tomcat_policy_var_names,
             "tomcat_report": tomcat_report,
         }

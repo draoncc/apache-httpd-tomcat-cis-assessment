@@ -78,6 +78,26 @@
         mode: preserve
       loop: "{{ molecule_bases }}"
 
+    # CIS section 6: app2 (never started) adds a compliant TLS connector
+    # whose keystore is a placeholder: the audit only stats it.
+    - name: Place a keystore placeholder in app2
+      ansible.builtin.copy:
+        content: placeholder, never read by the audit
+        dest: /opt/tomcat/app2/conf/app2.p12
+        mode: "0600"
+
+    - name: Add a TLS connector to app2
+      ansible.builtin.replace:
+        path: /opt/tomcat/app2/conf/server.xml
+        regexp: '(\s*)</Service>'
+        replace: >-
+          \1  <Connector port="8444" protocol="org.apache.coyote.http11.Http11NioProtocol"
+          SSLEnabled="true" scheme="https" secure="true">
+          <SSLHostConfig protocols="TLSv1.2+TLSv1.3" certificateVerification="required">
+          <Certificate certificateKeystoreFile="conf/app2.p12"
+          certificateKeystorePassword="Molecule-Keyst0re"/>
+          </SSLHostConfig></Connector>\1</Service>
+
     - name: Install units (app2 left stopped)
       ansible.builtin.copy:
         content: |

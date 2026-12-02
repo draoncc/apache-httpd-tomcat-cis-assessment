@@ -1,0 +1,15 @@
+---
+# Stock Engine realm: LockOutRealm wrapping UserDatabaseRealm, on every
+# instance. Section 5 is Level 2: the converge report (all levels) only.
+- name: Assert section 5 on every instance
+  vars:
+    records: "{{ molecule_converge_report.records | selectattr('control_id', 'in', ['5.1', '5.2']) | list }}"
+    secure: "{{ records | selectattr('control_id', 'eq', '5.1') | list }}"
+    lockout: "{{ records | selectattr('control_id', 'eq', '5.2') | list }}"
+  ansible.builtin.assert:
+    that:
+      - secure | map(attribute='instance') | sort == ['/opt/tomcat9', 'tomcat-app1.service', 'tomcat-app2.service']
+      - secure | map(attribute='status') | unique | list == ['FAIL']
+      - lockout | map(attribute='status') | unique | list == ['PASS']
+      - secure[0].evidence.realms | map(attribute='className') | map('regex_replace', '^.*\.', '') | list == ['LockOutRealm', 'UserDatabaseRealm']
+      - molecule_check_report.records | selectattr('control_id', 'in', ['5.1', '5.2']) | list == []

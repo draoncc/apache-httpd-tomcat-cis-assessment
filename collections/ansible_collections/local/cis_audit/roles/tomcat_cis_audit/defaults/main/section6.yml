@@ -1,0 +1,15 @@
+---
+# CIS section 6: Connector Security.
+tomcat_cis_audit_rule_6_1: true
+tomcat_cis_audit_rule_6_2: true
+tomcat_cis_audit_rule_6_3: true
+tomcat_cis_audit_rule_6_4: true
+tomcat_cis_audit_rule_6_5: true
+
+# CIS 6.5: protocols an SSL connector may enable (sslProtocol, protocols).
+# A comma-separated string works too (`-e`).
+tomcat_cis_audit_ssl_protocols: [TLSv1.2, TLSv1.3]
+
+# CIS 6.2: ports of HTTP connectors carrying no sensitive data, allowed
+# without SSLEnabled="true" (e.g. a redirect-only connector).
+tomcat_cis_audit_plaintext_connector_ports: []
