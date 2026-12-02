@@ -150,6 +150,20 @@ def httpd_permission_evidence(
     )
 
 
+def httpd_logging_evidence(instance, log_paths, logrotate):
+    """Instance evidence plus section 6 results: log files' resolved paths
+    (left out when skipped: no log files) and logrotate config files."""
+    commands = {} if log_paths.get("skipped") else {"log_paths": _command(log_paths)}
+    return wrap_var(
+        instance
+        | {
+            "commands": dict(instance["commands"]) | commands,
+            "files": dict(instance["files"])
+            | {r["item"]: _file(r) for r in logrotate["results"]},
+        }
+    )
+
+
 def _coerce(key, value):
     # `-e httpd_cis_audit_allowed_modules=proxy_module,proxy_http_module`.
     if key.endswith("_modules"):
@@ -211,5 +225,6 @@ class FilterModule:
             "httpd_policy_var_names": httpd_policy_var_names,
             "httpd_audit_targets": httpd_audit_targets,
             "httpd_permission_evidence": httpd_permission_evidence,
+            "httpd_logging_evidence": httpd_logging_evidence,
             "httpd_report": httpd_report,
         }

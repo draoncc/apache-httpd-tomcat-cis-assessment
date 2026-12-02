@@ -76,7 +76,8 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `commands.owners` | `find <ServerRoot> ( ! -user root -o ! -group root ) -printf ...` (CIS 3.4, 3.5). |
 | `commands.writable` | `find -L <ServerRoot> <DocumentRoots outside it> ! -type l -perm /022 -printf ...` (CIS 3.6, 3.11, 3.12). |
 | `commands.dirs` | `find -L <CoreDumpDirectory, lock, PidFile, ScoreBoardFile dirs> -maxdepth 0 -printf ...` (CIS 3.7-3.10). |
-| `files.<path>` | Every file listed by `DUMP_INCLUDES`, plus `/etc/login.defs` (UID_MIN, CIS 3.1): UTF-8 `content`, or `error` when it could not be read. |
+| `commands.log_paths` | `realpath -m -- <log files>`: the `ErrorLog`/`CustomLog`/`TransferLog`/`GlobalLog` files (ServerRoot-relative ones resolved; not piped or syslog), one canonical path per line (CIS 6.4). Absent when the instance logs to no file. |
+| `files.<path>` | Every file listed by `DUMP_INCLUDES`, plus `/etc/login.defs` (UID_MIN, CIS 3.1), `/etc/logrotate.conf` and every file in `/etc/logrotate.d` (CIS 6.4): UTF-8 `content`, or `error` when it could not be read. A missing `/etc/logrotate.conf` (`file not found`) means logrotate is not installed. |
 
 `host.distribution`, `host.os_version` and `host.python_version` decide
 whether the host is in spec: RHEL 8.10 or RHEL 10 with Python 3.12.x

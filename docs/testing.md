@@ -18,7 +18,7 @@ in exactly one place in code:
 | snapshot.py's own temp dir | Copied in by `ansible.builtin.script` | `EXCLUDE` |
 | `*.sqlite-shm` content | SQLite WAL index any reader rewrites (RHEL 10 rpmdb on `rpm -qf`) | `_reader_scratch`, snapshot.py |
 | `__db.*` content | Berkeley DB environment regions any reader rewrites (RHEL 8 `/var/lib/rpm` on `rpm -qf`) | `_reader_scratch` |
-| `dnf-makecache.timer`, `systemd-tmpfiles-clean.timer` | Fire on a schedule mid-run | masked in `molecule/default/Dockerfile.j2` |
+| `dnf-makecache.timer`, `systemd-tmpfiles-clean.timer`, `logrotate.timer` | Fire on a schedule mid-run | masked in `molecule/default/Dockerfile.j2` |
 
 ## Not container-testable
 

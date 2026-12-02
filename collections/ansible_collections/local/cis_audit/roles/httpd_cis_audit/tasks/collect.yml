@@ -186,11 +186,41 @@
   register: httpd_cis_audit_login_defs
   failed_when: false
 
+# Section 6: log files' symlinks resolved (e.g. /etc/httpd/logs ->
+# /var/log/httpd) to match them to logrotate rules.
+- name: Resolve log file paths of {{ httpd_cis_audit_label }}
+  ansible.builtin.command:
+    argv: "{{ ['realpath', '-m', '--'] + httpd_cis_audit_targets.log_files }}"
+  when: httpd_cis_audit_targets.log_files | length > 0
+  register: httpd_cis_audit_log_paths
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: List logrotate rules for {{ httpd_cis_audit_label }}
+  ansible.builtin.find:
+    paths: /etc/logrotate.d
+    file_type: file
+  register: httpd_cis_audit_logrotate_d
+  failed_when: false
+
+- name: Read logrotate config for {{ httpd_cis_audit_label }}
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: >-
+    {{ ['/etc/logrotate.conf']
+       + (httpd_cis_audit_logrotate_d.files | default([]) | map(attribute='path') | sort) }}
+  register: httpd_cis_audit_logrotate
+  failed_when: false
+  no_log: true
+
 - name: Add to the evidence bundle {{ httpd_cis_audit_label }}
   ansible.builtin.set_fact:
     httpd_cis_audit_instances: >-
       {{ httpd_cis_audit_instances + [httpd_cis_audit_instance | local.cis_audit.httpd_permission_evidence(
            httpd_cis_audit_targets, httpd_cis_audit_getent, httpd_cis_audit_workers,
            httpd_cis_audit_owners, httpd_cis_audit_writable, httpd_cis_audit_dirs,
-           httpd_cis_audit_login_defs)] }}
+           httpd_cis_audit_login_defs)
+         | local.cis_audit.httpd_logging_evidence(
+           httpd_cis_audit_log_paths, httpd_cis_audit_logrotate)] }}
   no_log: true  # raw config must not reach logs

@@ -2,6 +2,7 @@
 
 from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_audit_targets,
+    httpd_logging_evidence,
     httpd_permission_evidence,
 )
 from test_httpd_section3 import RUN_CFG, _bundle, _failed, _ok
@@ -91,3 +92,46 @@ def test_permission_evidence_feeds_the_evaluator():
     assert evidence["commands"]["passwd"]["stdout"].startswith("apache:x:48")
     assert "workers" not in evidence["commands"]  # skipped: not running
     assert evidence["files"]["/etc/login.defs"] == {"content": "UID_MIN 1000\n"}
+
+
+def test_log_files_to_resolve_come_from_the_config():
+    config = "CustomLog /srv/access_log combined\n<VirtualHost *:80>\n"
+    config += "  ErrorLog syslog:local1\n  CustomLog |/bin/logger combined\n"
+    config += "</VirtualHost>\n"
+    instance = _bundle(config)["instances"][0]
+
+    targets = httpd_audit_targets(instance, "", "")
+
+    assert targets["log_files"] == ["/etc/httpd/logs/error_log", "/srv/access_log"]
+
+
+def test_unreadable_config_leaves_no_log_files_to_resolve():
+    instance = _bundle(run_cfg=_failed("AH00526: Syntax error"))["instances"][0]
+
+    assert httpd_audit_targets(instance, "", "")["log_files"] == []
+
+
+def test_logging_evidence_adds_resolved_log_paths_and_logrotate_files():
+    instance = _bundle("CustomLog /srv/access_log combined\n")["instances"][0]
+    realpath = _result("/var/log/httpd/error_log\n/srv/access_log\n")
+    realpath["cmd"] = [
+        "realpath",
+        "-m",
+        "--",
+        "/etc/httpd/logs/error_log",
+        "/srv/access_log",
+    ]
+    conf = {"item": "/etc/logrotate.conf", "content": "d2Vla2x5Cg=="}  # "weekly\n"
+    denied = {
+        "item": "/etc/logrotate.d/httpd",
+        "failed": True,
+        "msg": "file is not readable",
+    }
+
+    evidence = httpd_logging_evidence(instance, realpath, {"results": [conf, denied]})
+
+    assert evidence["commands"]["log_paths"]["argv"][-1] == "/srv/access_log"
+    assert evidence["files"]["/etc/logrotate.conf"] == {"content": "weekly\n"}
+    assert evidence["files"]["/etc/logrotate.d/httpd"] == {
+        "error": "file is not readable"
+    }

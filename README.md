@@ -81,6 +81,16 @@ httpd can't resolve them on its own (e.g. `User` set from an environment variabl
 entries and root-only paths need `become`; without it those controls report
 `ERROR` (insufficient privilege), never `FAIL`.
 
+### Logging
+
+Section 6 judges logging per context: the main server and each
+`<VirtualHost>`, which inherits the server's `ErrorLog` and `LogLevel` and,
+unless it has access logs of its own, the server's `CustomLog`s. 6.1 fails
+when any context logs below `notice` (`core` below `info`) or discards
+errors. 6.4 (manual) matches each log file, symlinks resolved, to its
+`/etc/logrotate.conf` / `/etc/logrotate.d` rule and shows its retention
+against `httpd_cis_audit_log_retention_days_min` (91, 13 weeks).
+
 Save collected bundles as fixtures: `make fixtures` (or `fixtures-httpd`,
 `fixtures-tomcat`).
 

@@ -1,0 +1,25 @@
+---
+- name: Assert logging evidence collected from the distro httpd
+  vars:
+    records: "{{ molecule_converge_report.records }}"
+    status: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
+    evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
+    error_log: "{{ evidence['6.4'].files | selectattr('path', 'eq', '/etc/httpd/logs/error_log') | first }}"
+  ansible.builtin.assert:
+    that:
+      # RHEL ships LogLevel warn and no mod_security.
+      - status['6.1'] == 'FAIL'
+      - evidence['6.1'].contexts[0].LogLevel.level == 'warn'
+      - status['6.6'] == 'FAIL'
+      - status['6.2'] == 'MANUAL'
+      - status['6.3'] == 'MANUAL'
+      # RHEL's combined format has every CIS token.
+      - evidence['6.3'].contexts[0].logs[0].missing == []
+      - status['6.5'] == 'MANUAL'
+      - evidence['6.5'].package is search('^httpd')
+      # /etc/httpd/logs links to /var/log/httpd, which the httpd package's
+      # logrotate rule covers.
+      - status['6.4'] == 'MANUAL'
+      - error_log.realpath == '/var/log/httpd/error_log'
+      - error_log.rotation.pattern == '/var/log/httpd/*log'
+    fail_msg: "{{ status | to_json }} {{ evidence | to_json }}"
