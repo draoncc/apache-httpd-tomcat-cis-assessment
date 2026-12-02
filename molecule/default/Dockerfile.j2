@@ -4,6 +4,6 @@ FROM {{ item.base_image }}
 
 RUN dnf -y install {{ item.packages | join(' ') }} \
     && dnf clean all \
-    && systemctl mask dnf-makecache.timer systemd-tmpfiles-clean.timer
+    && systemctl mask dnf-makecache.timer systemd-tmpfiles-clean.timer logrotate.timer
 
 CMD ["/sbin/init"]

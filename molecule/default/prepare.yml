@@ -12,9 +12,10 @@
       - {name: web2, port: 8082}
       - {name: web3, port: 8083}
   tasks:
-    - name: Install httpd
+    # logrotate: as on a full RHEL install, for CIS 6.4.
+    - name: Install httpd and logrotate
       ansible.builtin.dnf:
-        name: httpd
+        name: [httpd, logrotate]
         state: present
 
     - name: Start httpd

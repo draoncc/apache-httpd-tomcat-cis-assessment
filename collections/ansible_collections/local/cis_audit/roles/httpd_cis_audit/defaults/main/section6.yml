@@ -1,0 +1,12 @@
+---
+# CIS section 6: Operations - Logging, Monitoring and Maintenance.
+httpd_cis_audit_rule_6_1: true
+httpd_cis_audit_rule_6_2: true
+httpd_cis_audit_rule_6_3: true
+httpd_cis_audit_rule_6_4: true
+httpd_cis_audit_rule_6_5: true
+httpd_cis_audit_rule_6_6: true
+
+# Policy thresholds, CIS values by default; override per group or host.
+# 6.4 log retention, days (13 weeks; manual review aid).
+httpd_cis_audit_log_retention_days_min: 91
