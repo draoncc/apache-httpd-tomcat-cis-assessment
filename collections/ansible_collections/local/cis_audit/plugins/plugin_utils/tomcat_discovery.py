@@ -34,12 +34,12 @@ def _environment(value):
     return {key: val for key, val in pairs if key in _ENVIRONMENT}
 
 
+def _is_launcher(argv):
+    return bool(argv) and posixpath.basename(argv[0]) in _LAUNCHERS
+
+
 def _runs_tomcat(argv, environment):
-    return bool(
-        environment
-        or _BOOTSTRAP in argv
-        or (argv and posixpath.basename(argv[0]) in _LAUNCHERS)
-    )
+    return bool(environment or _BOOTSTRAP in argv or _is_launcher(argv))
 
 
 def _jvms(ps):
@@ -71,9 +71,21 @@ def candidates(show, ps):
                 "environment": environment,
             }
         )
+    # A JVM is its unit's by MainPID, or by CATALINA_BASE when MainPID is a
+    # wrapper's (Type=forking) or the unit is stopped and the base was
+    # started by hand: then the unit's instance runs as that JVM.
     claimed = {c["pid"] for c in found}
+    by_base = {catalina_paths(c, None)["base"]: c for c in found}
+    by_base.pop(None, None)
     for pid, argv in _jvms(ps):
-        if pid not in claimed:
+        if pid in claimed:
+            continue
+        unit = by_base.get(
+            catalina_paths({"environment": {}, "exec": argv}, None)["base"]
+        )
+        if unit:
+            unit.update(pid=pid, running=True)
+        else:
             found.append(
                 {
                     "unit": None,
@@ -105,12 +117,10 @@ def catalina_paths(candidate, cmdline):
     """
     jvm = _properties(cmdline or [])
     environment = candidate["environment"]
-    exec_start = _properties(candidate["exec"])
     argv = candidate["exec"]
+    exec_start = _properties(argv)
     launcher_home = (
-        posixpath.dirname(posixpath.dirname(argv[0]))
-        if argv and posixpath.basename(argv[0]) in _LAUNCHERS
-        else None
+        posixpath.dirname(posixpath.dirname(argv[0])) if _is_launcher(argv) else None
     )
     base = jvm.get("base") or environment.get("CATALINA_BASE") or exec_start.get("base")
     home = (

@@ -116,5 +116,31 @@ def test_jvm_outside_any_unit_is_a_running_candidate_of_its_own():
     ]
 
 
+def test_jvm_of_a_units_catalina_base_is_that_units_whatever_its_pid():
+    # Type=forking or a wrapper: MainPID is not the JVM's.
+    forking = APP1 | {"MainPID": 650}
+
+    found = tomcat_candidates(_show(forking), PS)
+
+    # 701 runs /opt/tomcat/app1, the unit's base; only 812 is a JVM of its own.
+    assert [(c["unit"], c["pid"]) for c in found] == [
+        ("tomcat-app1.service", 701),
+        (None, 812),
+    ]
+
+
+def test_stopped_unit_whose_base_runs_by_hand_is_running_with_that_jvm():
+    stopped = APP1 | {"ActiveState": "inactive", "MainPID": 0}
+
+    [app1, tomcat9] = tomcat_candidates(_show(stopped), PS)
+
+    assert (app1["unit"], app1["running"], app1["pid"]) == (
+        "tomcat-app1.service",
+        True,
+        701,
+    )
+    assert tomcat9["pid"] == 812
+
+
 def test_no_tomcat_no_candidates():
     assert tomcat_candidates(_show(SSHD, JAVA_OTHER), "     40 /usr/sbin/sshd\n") == []
