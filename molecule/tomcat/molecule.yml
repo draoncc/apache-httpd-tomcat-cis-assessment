@@ -21,8 +21,8 @@ provisioner:
         # PAM account checks on GitHub runners.
         ansible_become: false
         tomcat_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports"
-        # Set to save collected bundles as pytest fixtures, e.g.
-        # CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/tomcat make molecule
+        # Set to save collected bundles as pytest fixtures:
+        # `make fixtures-tomcat`
         tomcat_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
         # Fixtures are named after the bare platform (debian12.json). The regex
         # end anchor is doubled: Molecule interpolates this file.

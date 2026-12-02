@@ -35,8 +35,8 @@ provisioner:
         # Python 3.12 is the only target interpreter in spec (DESIGN.md).
         ansible_python_interpreter: /usr/bin/python3.12
         httpd_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports"
-        # Set to save collected bundles as pytest fixtures, e.g.
-        # CIS_AUDIT_BUNDLE_DUMP_DIR=$PWD/tests/unit/fixtures/httpd make molecule
+        # Set to save collected bundles as pytest fixtures:
+        # `make fixtures-httpd`
         httpd_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
         # Fixtures are named after the bare platform (rhel10.json). The regex
         # end anchor is doubled: Molecule interpolates this file.
