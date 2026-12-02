@@ -1,8 +1,10 @@
 {
     "host": {
+        "distribution": "Debian",
         "name": "debian12",
         "os_family": "Debian",
-        "os_version": "12.15"
+        "os_version": "12.15",
+        "python_version": "3.11.2"
     },
     "instances": [
         {

@@ -18,11 +18,12 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
   "host": {
     "name": "web1",
     "os_family": "RedHat",
-    "os_version": "9.6",
+    "distribution": "RedHat",
+    "os_version": "10.1",
+    "python_version": "3.12.11",
     "commands": {
       "enabled_services": {"argv": ["systemctl", "list-unit-files", "--type=service", "--state=enabled", "--no-legend", "--plain"], "rc": 0, "stdout": "httpd.service enabled disabled\n...", "stderr": ""},
-      "sestatus": {"argv": ["sestatus"], "rc": 0, "stdout": "SELinux status: enabled\n...", "stderr": ""},
-      "aa_enabled": {"argv": ["aa-status", "--enabled"], "rc": null, "stdout": "", "stderr": "[Errno 2] No such file or directory: b'aa-status'"}
+      "sestatus": {"argv": ["sestatus"], "rc": 0, "stdout": "SELinux status: enabled\n...", "stderr": ""}
     }
   },
   "instances": [
@@ -39,7 +40,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
         "version": {"argv": ["/usr/sbin/httpd", "-V"], "rc": 0, "stdout": "...", "stderr": ""},
         "dump_includes": {"argv": ["/usr/sbin/httpd", "-t", "-D", "DUMP_INCLUDES"], "rc": 0, "stdout": "...", "stderr": ""},
         "modules": {"argv": ["/usr/sbin/httpd", "-M"], "rc": 0, "stdout": "Loaded Modules:\n core_module (static)\n...", "stderr": ""},
-        "package": {"argv": ["rpm", "-qf", "/usr/sbin/httpd"], "rc": 0, "stdout": "httpd-2.4.62-1.el9.x86_64\n", "stderr": ""}
+        "package": {"argv": ["rpm", "-qf", "/usr/sbin/httpd"], "rc": 0, "stdout": "httpd-2.4.62-4.el10.x86_64\n", "stderr": ""}
       },
       "files": {
         "/etc/httpd/conf/httpd.conf": {"content": "ServerRoot \"/etc/httpd\"\n..."},
@@ -53,8 +54,9 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | Field | Meaning |
 | --- | --- |
 | `host.name` | Inventory hostname. |
-| `host.os_family`, `host.os_version` | Ansible facts `os_family`, `distribution_version`. |
-| `host.commands.<key>` | Host-wide read-only command output, same shape as `commands.<key>`: `enabled_services` (`systemctl list-unit-files --type=service --state=enabled`, CIS 1.2), `sestatus`, `semodule_list` (`semodule -l`), `getsebool` (`getsebool -a`), `aa_enabled` (`aa-status --enabled`), `aa_status` (`aa-status`), `ps` (`ps -e -o pid=,comm=,label=`). Optional: bundles without it make 1.2 and sections 11-12 `ERROR`. |
+| `host.os_family`, `host.distribution`, `host.os_version` | Ansible facts `os_family`, `distribution`, `distribution_version`. |
+| `host.python_version` | Ansible fact `python_version`: the target's interpreter. |
+| `host.commands.<key>` | Host-wide read-only command output, same shape as `commands.<key>`: `enabled_services` (`systemctl list-unit-files --type=service --state=enabled`, CIS 1.2), `sestatus`, `semodule_list` (`semodule -l`), `getsebool` (`getsebool -a`), `ps` (`ps -e -o pid=,comm=,label=`). Optional: bundles without it make 1.2 and section 11 `ERROR`. |
 | `instances` | One entry per discovered instance; empty when none found (report: one `NA` record). |
 | `name` | Instance identity: systemd unit, else config path. |
 | `unit` | systemd unit name, or `null` for a process outside any unit. |
@@ -75,6 +77,12 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `commands.writable` | `find -L <ServerRoot> <DocumentRoots outside it> ! -type l -perm /022 -printf ...` (CIS 3.6, 3.11, 3.12). |
 | `commands.dirs` | `find -L <CoreDumpDirectory, lock, PidFile, ScoreBoardFile dirs> -maxdepth 0 -printf ...` (CIS 3.7-3.10). |
 | `files.<path>` | Every file listed by `DUMP_INCLUDES`, plus `/etc/login.defs` (UID_MIN, CIS 3.1): UTF-8 `content`, or `error` when it could not be read. |
+
+`host.distribution`, `host.os_version` and `host.python_version` decide
+whether the host is in spec: RHEL 8.10 or RHEL 10 with Python 3.12.x
+(DESIGN.md). An out-of-spec host is audited all the same; every record
+carries `out_of_spec: true` and the report summary lists
+`out_of_spec_reasons`.
 
 Section 3 commands skipped for lack of a target (no account, no ServerRoot,
 not running) are absent. `find` listings are pre-filtered on the target to
@@ -119,18 +127,18 @@ their condition holds; the bundle has no loaded-module or define list.
 ```json
 {
   "schema_version": 1,
-  "host": {"name": "app1", "os_family": "Debian", "os_version": "12.11"},
+  "host": {"name": "app1", "os_family": "RedHat", "distribution": "RedHat", "os_version": "8.10", "python_version": "3.12.8"},
   "instances": [
     {
-      "name": "tomcat10.service",
-      "unit": "tomcat10.service",
-      "path": "/var/lib/tomcat10/conf/server.xml",
-      "catalina_base": "/var/lib/tomcat10",
-      "catalina_home": "/usr/share/tomcat10",
+      "name": "tomcat-app1.service",
+      "unit": "tomcat-app1.service",
+      "path": "/opt/tomcat/app1/conf/server.xml",
+      "catalina_base": "/opt/tomcat/app1",
+      "catalina_home": "/opt/tomcat/apache-tomcat-10.1.60",
       "running": true,
       "product_version": "10.1.60",
       "files": {
-        "/var/lib/tomcat10/conf/server.xml": {"content": "<?xml version=\"1.0\"?>\n<Server ..."}
+        "/opt/tomcat/app1/conf/server.xml": {"content": "<?xml version=\"1.0\"?>\n<Server ..."}
       }
     }
   ]
@@ -139,6 +147,7 @@ their condition holds; the bundle has no loaded-module or define list.
 
 | Field | Meaning |
 | --- | --- |
+| `host` | As for HTTPD, without `commands`. |
 | `name`, `unit` | systemd unit name. |
 | `catalina_base`, `catalina_home` | `-Dcatalina.base` / `-Dcatalina.home` of the unit's running JVM (`/proc/<MainPID>/cmdline`), else `CATALINA_BASE` / `CATALINA_HOME` from the unit's `Environment`. Either one defaults to the other. |
 | `path` | `<catalina_base>/conf/server.xml`, or `null` when no base was found. |

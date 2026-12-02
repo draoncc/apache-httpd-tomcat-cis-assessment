@@ -27,7 +27,13 @@ def _bundle(config, included=None):
         files[INCLUDED] = {"content": included}
     return {
         "schema_version": 1,
-        "host": {"name": "web1", "os_family": "RedHat", "os_version": "9.6"},
+        "host": {
+            "name": "web1",
+            "os_family": "RedHat",
+            "distribution": "RedHat",
+            "os_version": "10.1",
+            "python_version": "3.12.11",
+        },
         "instances": [
             {
                 "name": "httpd.service",
@@ -158,6 +164,7 @@ def test_record_carries_run_benchmark_and_instance_metadata():
         "running",
         "product_version",
         "benchmark_mismatch",
+        "out_of_spec",
         "control_id",
         "title",
         "level",
@@ -175,12 +182,13 @@ def test_record_carries_run_benchmark_and_instance_metadata():
         "benchmark_version": "v2.4.0",
         "host": "web1",
         "os_family": "RedHat",
-        "os_version": "9.6",
+        "os_version": "10.1",
         "instance": "httpd.service",
         "instance_path": CONF,
         "running": True,
         "product_version": "2.4.62",
         "benchmark_mismatch": False,
+        "out_of_spec": False,
         "control_id": "8.1",
         "title": "Ensure ServerTokens is Set to 'Prod' or 'ProductOnly'",
         "level": 1,
@@ -218,6 +226,7 @@ def test_summary_counts_per_status_and_level():
     assert summary == {
         "status": none | {"PASS": 3, "FAIL": 1},
         "level": {"1": none | {"PASS": 1, "FAIL": 1}, "2": none | {"PASS": 2}},
+        "out_of_spec_reasons": [],
     }
 
 
@@ -471,6 +480,7 @@ def test_summary_counts_waived():
     assert report["summary"] == {
         "status": none | {"FAIL": 1, "WAIVED": 1},
         "level": {"1": none | {"FAIL": 1, "WAIVED": 1}, "2": none},
+        "out_of_spec_reasons": [],
     }
 
 

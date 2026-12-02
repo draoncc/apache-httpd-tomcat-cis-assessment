@@ -68,6 +68,9 @@
           - record.evidence.shutdown == 'SHUTDOWN'
           - record.evidence.port == '-1'
           - (record.waiver.expiration_date == '2099-12-31') if waived else (record.waiver is none)
+          # Debian 12 is out of spec (audited, flagged) until #16 moves to RHEL.
+          - record.out_of_spec
+          - report.summary.out_of_spec_reasons[0] is match('os: Debian 12')
           # Raw config never reaches the control node's disk.
           - "'<Connector' not in report | to_json"
       loop: "{{ molecule_report_files.files | sort(attribute='path') }}"

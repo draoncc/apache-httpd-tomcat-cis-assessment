@@ -1,18 +1,6 @@
 {
     "host": {
         "commands": {
-            "aa_enabled": {
-                "argv": "aa-status --enabled",
-                "rc": null,
-                "stderr": "[Errno 2] No such file or directory: b'aa-status'",
-                "stdout": ""
-            },
-            "aa_status": {
-                "argv": "aa-status",
-                "rc": null,
-                "stderr": "[Errno 2] No such file or directory: b'aa-status'",
-                "stdout": ""
-            },
             "enabled_services": {
                 "argv": [
                     "systemctl",
@@ -41,7 +29,7 @@
                 ],
                 "rc": 0,
                 "stderr": "",
-                "stdout": "      1 systemd         kernel\n     11 systemd-journal kernel\n     20 dbus-daemon     kernel\n    175 httpd           kernel\n    176 httpd           kernel\n    177 httpd           kernel\n    178 httpd           kernel\n    179 httpd           kernel\n    669 httpd           kernel\n    670 httpd           kernel\n    671 httpd           kernel\n    672 httpd           kernel\n   2150 sh              kernel\n   2151 python3.12      kernel\n   2152 ps              kernel"
+                "stdout": "      1 systemd         kernel\n     10 systemd-journal kernel\n     19 dbus-daemon     kernel\n    175 httpd           kernel\n    176 httpd           kernel\n    177 httpd           kernel\n    178 httpd           kernel\n    179 httpd           kernel\n    669 httpd           kernel\n    670 httpd           kernel\n    671 httpd           kernel\n    672 httpd           kernel\n   2090 sh              kernel\n   2091 python3.12      kernel\n   2092 ps              kernel"
             },
             "semodule_list": {
                 "argv": "semodule -l",
@@ -56,9 +44,11 @@
                 "stdout": ""
             }
         },
+        "distribution": "RedHat",
         "name": "rhel8",
         "os_family": "RedHat",
-        "os_version": "8.10"
+        "os_version": "8.10",
+        "python_version": "3.12.16"
     },
     "instances": [
         {
@@ -341,7 +331,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex lua-ivm-shm: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex authdigest-client: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [

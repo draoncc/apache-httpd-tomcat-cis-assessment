@@ -50,6 +50,31 @@ def select_controls(controls, levels, toggles):
     ]
 
 
+# The design's scope (DESIGN.md): RHEL 8.10 or any RHEL 10.x, Python 3.12.x.
+IN_SPEC_DISTRIBUTION = "RedHat"
+IN_SPEC_OS_VERSIONS = ("8.10",)
+IN_SPEC_OS_MAJORS = ("10",)
+IN_SPEC_PYTHON = "3.12"
+
+
+def out_of_spec_reasons(host):
+    """Why `host` is outside the design's scope; empty when in spec.
+
+    Out-of-spec hosts are audited all the same, without any guarantee.
+    """
+    distribution = host.get("distribution")
+    version = host.get("os_version") or ""
+    python = host.get("python_version") or ""
+    reasons = []
+    if distribution != IN_SPEC_DISTRIBUTION or not (
+        version in IN_SPEC_OS_VERSIONS or version.split(".")[0] in IN_SPEC_OS_MAJORS
+    ):
+        reasons.append(f"os: {distribution or 'unknown'} {version or 'unknown'}")
+    if ".".join(python.split(".")[:2]) != IN_SPEC_PYTHON:
+        reasons.append(f"python: {python or 'unknown'}")
+    return reasons
+
+
 @dataclass(frozen=True)
 class Benchmark:
     title: str
@@ -76,6 +101,7 @@ def record(run, playbook, benchmark, host, instance, control, outcome, mismatch=
         "running": instance.get("running"),
         "product_version": instance.get("product_version"),
         "benchmark_mismatch": mismatch,
+        "out_of_spec": bool(out_of_spec_reasons(host)),
         "control_id": control.id if control else None,
         "title": control.title if control else None,
         "level": control.level if control else None,
@@ -134,6 +160,10 @@ def host_report(run, playbook, host, levels, records):
         "playbook": playbook,
         "host": host["name"],
         "levels": levels,
-        "summary": {"status": by_status, "level": by_level},
+        "summary": {
+            "status": by_status,
+            "level": by_level,
+            "out_of_spec_reasons": out_of_spec_reasons(host),
+        },
         "records": records,
     }

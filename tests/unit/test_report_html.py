@@ -119,13 +119,16 @@ def test_header_shows_host_run_timestamp_and_benchmark():
         assert value in page.outside
 
 
-def _na_report():
+def _na_report(**host):
+    in_spec = {
+        "name": "db1",
+        "os_family": "RedHat",
+        "distribution": "RedHat",
+        "os_version": "8.10",
+        "python_version": "3.12.8",
+    }
     return evaluate(
-        {
-            "schema_version": 1,
-            "host": {"name": "db1", "os_family": "Debian", "os_version": "12"},
-            "instances": [],
-        },
+        {"schema_version": 1, "host": in_spec | host, "instances": []},
         {},
         {},
         RUN,
@@ -139,6 +142,18 @@ def test_host_without_instances_renders_its_na_record():
     assert row["attrs"]["data-status"] == "NA"
     assert "No instances discovered" in row["text"]
     assert "v2.4.0" in page.outside
+
+
+def test_out_of_spec_host_html_shows_banner_with_reasons():
+    report = _na_report(os_version="9.6", python_version="3.9.18")
+
+    page = _parse(host_html(report))
+
+    assert "OUT OF SPEC (os: RedHat 9.6, python: 3.9.18)" in page.outside
+
+
+def test_in_spec_host_html_has_no_banner():
+    assert "OUT OF SPEC" not in host_html(_na_report())
 
 
 def test_records_without_a_benchmark_add_none_to_the_header():
@@ -200,6 +215,14 @@ def test_index_lists_every_host_with_counts_and_links():
     ]
     assert db["text"].split() == ["db1", "0", "0", "0", "1", "0", "0", "HTML", "JSON"]
     assert page.links == ["rhel10.html", "rhel10.json", "db1.html", "db1.json"]
+
+
+def test_index_marks_out_of_spec_hosts():
+    page = _parse(index_html([_report(), _na_report(distribution="CentOS")]))
+
+    [web, db] = page.rows
+    assert "OUT OF SPEC" not in web["text"]
+    assert db["text"].split()[:4] == ["db1", "OUT", "OF", "SPEC"]
 
 
 def test_index_shows_run_playbook_and_benchmark():
