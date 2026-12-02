@@ -20,6 +20,7 @@ tr[data-status="FAIL"] .status { color: #b00020; font-weight: 600; }
 tr[data-status="ERROR"] .status { color: #b35900; font-weight: 600; }
 tr[hidden] { display: none; }
 .filters label { margin-right: 1rem; }
+.out-of-spec { color: #b00020; font-weight: 600; }
 """
 
 # Hides rows not matching every non-empty filter.
@@ -106,6 +107,14 @@ def _run_meta(reports):
     )
 
 
+def _out_of_spec(report):
+    """`OUT OF SPEC (<reasons>)`, or "" for a host in the design's scope."""
+    reasons = report["summary"]["out_of_spec_reasons"]
+    if not reasons:
+        return ""
+    return f"OUT OF SPEC ({_text(', '.join(reasons))})"
+
+
 def _page(title, body):
     return (
         "<!doctype html>\n"
@@ -121,9 +130,11 @@ def host_html(report):
     rows = "\n".join(_row(rec) for rec in report["records"])
     host = _text(report["host"])
     playbook = _text(report["playbook"])
+    out_of_spec = _out_of_spec(report)
+    banner = f'<p class="out-of-spec">{out_of_spec}</p>\n' if out_of_spec else ""
     return _page(
         f"{host}: {playbook} CIS audit",
-        f"<h1>{host}</h1>\n"
+        f"<h1>{host}</h1>\n{banner}"
         f"<dl><dt>Playbook</dt><dd>{playbook}</dd>{_run_meta([report])}</dl>\n"
         f'<p class="filters">{_filters(report["records"])}</p>\n'
         "<table><thead><tr><th>Control</th><th>Title</th><th>Level</th>"
@@ -141,8 +152,10 @@ def _index_row(report):
         f'<a href="{escape(quote(host))}.{ext}">{ext.upper()}</a>'
         for ext in ("html", "json")
     )
+    out_of_spec = _out_of_spec(report)
+    marker = f' <span class="out-of-spec">{out_of_spec}</span>' if out_of_spec else ""
     return (
-        f'<tr data-host="{_text(host)}"><td>{_text(host)}</td>{counts}'
+        f'<tr data-host="{_text(host)}"><td>{_text(host)}{marker}</td>{counts}'
         f"<td>{links}</td></tr>"
     )
 

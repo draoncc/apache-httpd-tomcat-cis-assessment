@@ -3,7 +3,8 @@
 Read-only Ansible audit of Apache HTTPD and Tomcat installations against CIS Benchmarks.
 
 In spec: targets running **RHEL 8.10** or **RHEL 10**, with **ansible-core 2.16.x** and
-**Python 3.12.x**. See [DESIGN.md](DESIGN.md).
+**Python 3.12.x**. Nothing else is supported; other targets are audited without
+guarantee and flagged `OUT OF SPEC` in every report. See [DESIGN.md](DESIGN.md).
 
 ## Layout
 

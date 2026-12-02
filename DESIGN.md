@@ -8,7 +8,8 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 - CIS PDFs supplied by the user under `benchmarks/` are the source of truth; each result records the exact benchmark version. (Q23)
 - Tomcat 7, 8.x, 10.0 → reported as EOL finding, not audited. Tomcat 11 → audited against 10.1 controls with `benchmark_mismatch: true`. (Q2, Q28)
 - Level 1 + Level 2, selected with `l1` / `l2` tags; evaluation runs on the control node, so the tags set the evaluated levels and each result records its level. (Q5)
-- Target OSes in spec: **RHEL 8.10** and **RHEL 10** only (systemd, SELinux). Other distros and RHEL versions are out of spec.
+- Target OSes in spec: **RHEL 8.10** and **RHEL 10** only (systemd, SELinux). Other distros and RHEL versions are out of spec. HTTPD section 12 (AppArmor) is always `NA`.
+- **Nothing is designed for out-of-spec versions**: no compatibility code, fallbacks or branches for other OSes, RHEL versions, Python or Ansible versions. An out-of-spec target is audited all the same, without any guarantee, and flagged: every record carries `out_of_spec: true`, the summary lists `out_of_spec_reasons` (e.g. `os: CentOS 9`, `python: 3.9.18`), and the console line, host HTML and index show `OUT OF SPEC`. The controller's ansible-core is enforced by `requires_ansible`.
 
 ## Execution
 - Push mode over SSH from a desktop control node, run manually, `become: true`. (Q4, Q9, Q10)
@@ -35,8 +36,8 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 ## Output
 - `reports/<run-ts>/{httpd,tomcat}/<host>.{json,html}` on the control node, plus one index page per playbook. Nothing stored on targets. (Q15, Q24)
 - Per-check JSON record (Q33):
-  `run_id`, `timestamp`, `playbook`, `benchmark_title`, `benchmark_version`, `host`, `os_family`, `os_version`, `instance`, `instance_path`, `running`, `product_version`, `benchmark_mismatch`, `control_id`, `title`, `level`, `automated`, `status` (`PASS`/`FAIL`/`MANUAL`/`NA`/`ERROR`/`WAIVED`), `evidence` (redacted), `waiver`, `message`.
-  Each host file wraps records with a summary block of counts per status and level.
+  `run_id`, `timestamp`, `playbook`, `benchmark_title`, `benchmark_version`, `host`, `os_family`, `os_version`, `instance`, `instance_path`, `running`, `product_version`, `benchmark_mismatch`, `out_of_spec`, `control_id`, `title`, `level`, `automated`, `status` (`PASS`/`FAIL`/`MANUAL`/`NA`/`ERROR`/`WAIVED`), `evidence` (redacted), `waiver`, `message`.
+  Each host file wraps records with a summary block of counts per status and level, plus `out_of_spec_reasons` (empty in spec).
 - HTML: self-contained (inline CSS/JS, no CDN), client-side filter by status, level, instance. (Q22)
 
 ## Testing

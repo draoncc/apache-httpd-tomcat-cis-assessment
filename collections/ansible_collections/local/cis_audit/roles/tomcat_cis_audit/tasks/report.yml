@@ -9,7 +9,9 @@
       host:
         name: "{{ inventory_hostname }}"
         os_family: "{{ ansible_facts['os_family'] }}"
+        distribution: "{{ ansible_facts['distribution'] }}"
         os_version: "{{ ansible_facts['distribution_version'] }}"
+        python_version: "{{ ansible_facts['python_version'] }}"
       instances: "{{ tomcat_cis_audit_instances }}"
   no_log: true  # raw config must not reach logs
 
@@ -77,4 +79,5 @@
   ansible.builtin.debug:
     msg: >-
       {%- set s = tomcat_cis_audit_report.summary.status -%}
-      PASS={{ s.PASS }} FAIL={{ s.FAIL }} MANUAL={{ s.MANUAL }} WAIVED={{ s.WAIVED }}
+      {%- set reasons = tomcat_cis_audit_report.summary.out_of_spec_reasons -%}
+      PASS={{ s.PASS }} FAIL={{ s.FAIL }} MANUAL={{ s.MANUAL }} WAIVED={{ s.WAIVED }}{%- if reasons %} OUT OF SPEC ({{ reasons | join(', ') }}){% endif %}

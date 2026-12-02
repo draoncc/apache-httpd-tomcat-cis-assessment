@@ -85,6 +85,9 @@
           - web3.running
           - web3.status == ('WAIVED' if waived else 'PASS')
           - report.summary.status.WAIVED == (3 if waived else 0)
+          # RHEL 8.10 / 10 with Python 3.12: in spec.
+          - report.summary.out_of_spec_reasons == []
+          - report.records | selectattr('out_of_spec') | list == []
           # Level 2 only in the converge run; includes walked for /opt instances.
           - >-
             waived or etags | selectattr('instance', 'search', 'web')

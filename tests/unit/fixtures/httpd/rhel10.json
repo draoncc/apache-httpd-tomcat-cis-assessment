@@ -1,18 +1,6 @@
 {
     "host": {
         "commands": {
-            "aa_enabled": {
-                "argv": "aa-status --enabled",
-                "rc": null,
-                "stderr": "[Errno 2] No such file or directory: b'aa-status'",
-                "stdout": ""
-            },
-            "aa_status": {
-                "argv": "aa-status",
-                "rc": null,
-                "stderr": "[Errno 2] No such file or directory: b'aa-status'",
-                "stdout": ""
-            },
             "enabled_services": {
                 "argv": [
                     "systemctl",
@@ -41,7 +29,7 @@
                 ],
                 "rc": 0,
                 "stderr": "",
-                "stdout": "      1 systemd         kernel\n     12 systemd-journal kernel\n    191 httpd           kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    196 httpd           kernel\n    652 httpd           kernel\n    653 httpd           kernel\n    654 httpd           kernel\n    655 httpd           kernel\n   2171 sh              kernel\n   2172 python3.12      kernel\n   2173 ps              kernel"
+                "stdout": "      1 systemd         kernel\n     12 systemd-journal kernel\n    191 httpd           kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    197 httpd           kernel\n    652 httpd           kernel\n    653 httpd           kernel\n    654 httpd           kernel\n    655 httpd           kernel\n   2111 sh              kernel\n   2112 python3.12      kernel\n   2113 ps              kernel"
             },
             "semodule_list": {
                 "argv": "semodule -l",
@@ -56,9 +44,11 @@
                 "stdout": ""
             }
         },
+        "distribution": "RedHat",
         "name": "rhel10",
         "os_family": "RedHat",
-        "os_version": "10.3"
+        "os_version": "10.3",
+        "python_version": "3.12.16"
     },
     "instances": [
         {
@@ -167,7 +157,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
