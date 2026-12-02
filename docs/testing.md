@@ -33,12 +33,9 @@ checks just that they are reported. The VM suite covers them.
 | 11.2 | Ensure Apache Processes Run in the httpd_t Confined Context | Process labels |
 | 11.3 | Ensure the httpd_t Type is Not in Permissive Mode | Policy store |
 | 11.4 | Ensure Only the Necessary SELinux Booleans are Enabled | Kernel SELinux state |
-| 12.1 | Ensure the AppArmor Framework Is Enabled | Kernel AppArmor state |
-| 12.2 | Ensure the Apache AppArmor Profile Is Configured Properly | Loaded profiles |
-| 12.3 | Ensure Apache AppArmor Profile is in Enforce Mode | Process labels |
 
-Section 12 is NA on RedHat hosts, so on the in-spec RHEL 8.10 / 10 hosts
-(`MAC_SYSTEMS` in `plugin_utils/httpd_mac.py`); section 11 is NA elsewhere.
+Section 12 (AppArmor) is always NA: RHEL ships SELinux, so no AppArmor
+evidence is collected.
 
 ## Proven at seam 1 only
 

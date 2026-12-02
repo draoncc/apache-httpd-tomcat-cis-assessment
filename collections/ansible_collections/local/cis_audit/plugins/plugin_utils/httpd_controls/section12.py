@@ -10,7 +10,7 @@ CONTROLS = (
         level=2,
         automated=True,
         section=12,
-        check=httpd_mac.apparmor_enabled,
+        check=httpd_mac.apparmor_not_applicable,
     ),
     Control(
         id="12.2",
@@ -18,7 +18,7 @@ CONTROLS = (
         level=2,
         automated=False,
         section=12,
-        check=httpd_mac.apache_profiles,
+        check=httpd_mac.apparmor_not_applicable,
     ),
     Control(
         id="12.3",
@@ -26,6 +26,6 @@ CONTROLS = (
         level=2,
         automated=True,
         section=12,
-        check=httpd_mac.apache_enforce_mode,
+        check=httpd_mac.apparmor_not_applicable,
     ),
 )

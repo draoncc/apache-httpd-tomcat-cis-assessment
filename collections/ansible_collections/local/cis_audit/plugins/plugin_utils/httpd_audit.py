@@ -35,13 +35,6 @@ class Instance:
         }
         self.host = host
 
-    def host_command(self, key):
-        """Host-wide command output (bundle `host.commands`)."""
-        result = self.host.get("commands", {}).get(key)
-        if result is None:
-            raise EvidenceError(f"host command {key} was not collected")
-        return result
-
     def command(self, key, ok_rcs=(0,)):
         """Instance command result; see `httpd_config.command`."""
         return httpd_config.command(self.evidence.get("commands", {}), key, ok_rcs)

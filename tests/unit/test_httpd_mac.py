@@ -1,4 +1,4 @@
-"""CIS HTTPD sections 11 (SELinux) and 12 (AppArmor), from host-wide evidence."""
+"""CIS HTTPD sections 11 (SELinux) and 12 (AppArmor) on RHEL hosts."""
 
 import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
@@ -26,13 +26,15 @@ def _ran(stdout, rc=0, stderr=""):
     return {"argv": [], "rc": rc, "stdout": stdout, "stderr": stderr}
 
 
-def _bundle(os_family="RedHat", binary="/usr/sbin/httpd", **commands):
+def _bundle(**commands):
     return {
         "schema_version": 1,
         "host": {
             "name": "web1",
-            "os_family": os_family,
-            "os_version": "9.6",
+            "os_family": "RedHat",
+            "distribution": "RedHat",
+            "os_version": "10.1",
+            "python_version": "3.12.11",
             "commands": commands,
         },
         "instances": [
@@ -40,7 +42,7 @@ def _bundle(os_family="RedHat", binary="/usr/sbin/httpd", **commands):
                 "name": "httpd.service",
                 "unit": "httpd.service",
                 "path": CONF,
-                "binary": binary,
+                "binary": "/usr/sbin/httpd",
                 "running": True,
                 "product_version": "2.4.62",
                 "commands": {
@@ -96,44 +98,31 @@ SELINUX_CONTROLS = ["11.1", "11.2", "11.3", "11.4"]
 APPARMOR_CONTROLS = ["12.1", "12.2", "12.3"]
 
 
-@pytest.mark.parametrize(
-    ("os_family", "control_id"),
-    [(f, c) for f in ("Debian", "Suse", "Gentoo") for c in SELINUX_CONTROLS]
-    + [(f, c) for f in ("RedHat", "Gentoo") for c in APPARMOR_CONTROLS],
-)
-def test_mac_control_is_na_where_its_mac_system_does_not_apply(os_family, control_id):
-    record = _record(_bundle(os_family), control_id)
+@pytest.mark.parametrize("control_id", APPARMOR_CONTROLS)
+def test_apparmor_control_is_na_on_rhel(control_id):
+    # RHEL ships SELinux, not AppArmor; no AppArmor evidence is collected.
+    record = _record(_bundle(), control_id)
 
     assert record["status"] == "NA"
-    assert os_family in record["message"]
+    assert record["message"] == "AppArmor does not apply to RHEL hosts"
 
 
-@pytest.mark.parametrize(
-    ("os_family", "control_id"),
-    [("RedHat", c) for c in SELINUX_CONTROLS]
-    + [(f, c) for f in ("Debian", "Suse") for c in APPARMOR_CONTROLS],
-)
-def test_mac_control_without_collected_evidence_errors(os_family, control_id):
-    record = _record(_bundle(os_family), control_id)
+@pytest.mark.parametrize("control_id", SELINUX_CONTROLS)
+def test_selinux_control_without_collected_evidence_errors(control_id):
+    record = _record(_bundle(), control_id)
 
     assert record["status"] == "ERROR"
     assert "not collected" in record["message"]
 
 
 @pytest.mark.parametrize(
-    ("os_family", "control_id", "command"),
-    [
-        ("RedHat", "11.2", "ps"),
-        ("RedHat", "11.3", "semodule_list"),
-        ("RedHat", "11.4", "getsebool"),
-        ("Debian", "12.2", "aa_status"),
-        ("Debian", "12.3", "ps"),
-    ],
+    ("control_id", "command"),
+    [("11.2", "ps"), ("11.3", "semodule_list"), ("11.4", "getsebool")],
 )
-def test_mac_control_with_failed_command_errors(os_family, control_id, command):
+def test_selinux_control_with_failed_command_errors(control_id, command):
     failed = _ran("", rc=1, stderr="Permission denied")
 
-    record = _record(_bundle(os_family, **{command: failed}), control_id)
+    record = _record(_bundle(**{command: failed}), control_id)
 
     assert record["status"] == "ERROR"
     assert "Permission denied" in record["message"]
@@ -148,8 +137,6 @@ MODULES = "abrt\naccountsd\napache\nbase\n"
         (MODULES, "PASS", []),
         (MODULES + "permissive_sshd_t\n", "PASS", ["permissive_sshd_t"]),
         (MODULES + "permissive_httpd_t\n", "FAIL", ["permissive_httpd_t"]),
-        # semodule on RHEL 7 prints a version column.
-        ("apache\t2.7.1\npermissive_httpd_t\t1.0\n", "FAIL", ["permissive_httpd_t"]),
     ],
 )
 def test_httpd_t_permissive_module_fails(modules, status, permissive):
@@ -216,108 +203,6 @@ def _not_installed(command):
         "rc": None,
         "stdout": "",
         "stderr": f"[Errno 2] No such file or directory: b'{command}'",
-    }
-
-
-@pytest.mark.parametrize(
-    ("aa_enabled", "status"),
-    [
-        (_ran(""), "PASS"),
-        (_ran("", rc=1), "FAIL"),
-        # CIS: aa-status not found means AppArmor is not installed.
-        (_not_installed("aa-status"), "FAIL"),
-    ],
-)
-def test_apparmor_enabled(aa_enabled, status):
-    record = _record(_bundle("Debian", aa_enabled=aa_enabled), "12.1")
-
-    assert record["status"] == status
-    assert record["evidence"] == {
-        "aa-status --enabled": {
-            "rc": aa_enabled["rc"],
-            "stderr": aa_enabled["stderr"],
-        }
-    }
-
-
-def test_apparmor_enabled_without_privilege_errors():
-    aa_enabled = _ran("", rc=4, stderr="You do not have enough privilege")
-
-    record = _record(_bundle("Debian", aa_enabled=aa_enabled), "12.1")
-
-    assert record["status"] == "ERROR"
-    assert "insufficient privilege" in record["message"]
-
-
-def _ps_apparmor(*labels):
-    lines = ["      1 systemd         unconfined"]
-    lines += [
-        f"   {1899 + i} apache2         {label}" for i, label in enumerate(labels)
-    ]
-    return _ran("\n".join(lines) + "\n")
-
-
-ENFORCE = "/usr/sbin/apache2 (enforce)"
-
-
-@pytest.mark.parametrize(
-    ("labels", "status"),
-    [
-        ([ENFORCE, ENFORCE], "PASS"),
-        ([ENFORCE, "/usr/sbin/apache2 (complain)"], "FAIL"),
-        ([ENFORCE, "/usr/sbin/apache2//HANDLING_UNTRUSTED_INPUT (complain)"], "FAIL"),
-        (["unconfined"], "FAIL"),
-    ],
-)
-def test_apache_processes_confined_in_enforce_mode(labels, status):
-    bundle = _bundle("Debian", "/usr/sbin/apache2", ps=_ps_apparmor(*labels))
-
-    record = _record(bundle, "12.3")
-
-    assert record["status"] == status
-    assert [p["label"] for p in record["evidence"]["processes"]] == labels
-
-
-def test_apache_confinement_without_running_processes_errors():
-    bundle = _bundle("Debian", "/usr/sbin/apache2", ps=_ps_apparmor())
-
-    record = _record(bundle, "12.3")
-
-    assert record["status"] == "ERROR"
-    assert "no running Apache processes" in record["message"]
-
-
-AA_STATUS = """\
-apparmor module is loaded.
-5 profiles are loaded.
-4 profiles are in enforce mode.
-   /usr/sbin/apache2
-   /usr/sbin/apache2//DEFAULT_URI
-   /usr/sbin/apache2//HANDLING_UNTRUSTED_INPUT
-   nvidia_modprobe
-1 profiles are in complain mode.
-   /usr/sbin/apache2//phpsysinfo
-0 profiles are in kill mode.
-0 profiles are in unconfined mode.
-2 processes have profiles defined.
-2 processes are in enforce mode.
-   /usr/sbin/apache2 (1899)
-   /usr/sbin/apache2 (1902)
-0 processes are in complain mode.
-"""
-
-
-def test_apache_apparmor_profiles_are_manual_with_evidence():
-    record = _record(_bundle("Debian", aa_status=_ran(AA_STATUS)), "12.2")
-
-    assert record["status"] == "MANUAL"
-    assert record["evidence"] == {
-        "profiles": [
-            {"name": "/usr/sbin/apache2", "mode": "enforce"},
-            {"name": "/usr/sbin/apache2//DEFAULT_URI", "mode": "enforce"},
-            {"name": "/usr/sbin/apache2//HANDLING_UNTRUSTED_INPUT", "mode": "enforce"},
-            {"name": "/usr/sbin/apache2//phpsysinfo", "mode": "complain"},
-        ]
     }
 
 
