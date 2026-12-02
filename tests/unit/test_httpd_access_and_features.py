@@ -19,7 +19,13 @@ def _bundle(config, includes=None):
         files[path] = {"content": content}
     return {
         "schema_version": 1,
-        "host": {"name": "web1", "os_family": "RedHat", "os_version": "9.6"},
+        "host": {
+            "name": "web1",
+            "os_family": "RedHat",
+            "distribution": "RedHat",
+            "os_version": "10.1",
+            "python_version": "3.12.11",
+        },
         "instances": [
             {
                 "name": "httpd.service",

@@ -8,21 +8,21 @@ from test_httpd_section3 import RUN_CFG, _bundle, _failed, _ok
 
 SECTION3 = ["passwd", "group", "shadow", "workers", "owners", "writable", "dirs"]
 # What collection holds before the section 3 commands run.
-ROCKY = _bundle(login_defs=None, **dict.fromkeys(SECTION3))["instances"][0]
-del ROCKY["account"]
+RHEL = _bundle(login_defs=None, **dict.fromkeys(SECTION3))["instances"][0]
+del RHEL["account"]
 
 
 def test_service_account_derived_from_run_settings():
-    targets = httpd_audit_targets(ROCKY, "", "")
+    targets = httpd_audit_targets(RHEL, "", "")
 
     assert targets["account"] == {"user": "apache", "group": "apache"}
 
 
 def test_service_account_overrides_win():
-    targets = httpd_audit_targets(ROCKY, "www-data", "www-data")
+    targets = httpd_audit_targets(RHEL, "webadm", "webadm")
 
-    assert targets["account"] == {"user": "www-data", "group": "www-data"}
-    assert targets["user_key"] == "www-data"
+    assert targets["account"] == {"user": "webadm", "group": "webadm"}
+    assert targets["user_key"] == "webadm"
 
 
 def test_numeric_user_is_looked_up_by_id():
@@ -63,7 +63,7 @@ SKIPPED = {"skipped": True, "changed": False}
 
 
 def _evidence(shadow):
-    targets = httpd_audit_targets(ROCKY, "", "")
+    targets = httpd_audit_targets(RHEL, "", "")
     getent = {
         "results": [
             _result("apache:x:48:48::/:/sbin/nologin", {"db": "passwd"}),
@@ -73,7 +73,7 @@ def _evidence(shadow):
     }
     login_defs = {"content": "VUlEX01JTiAxMDAwCg=="}  # "UID_MIN 1000\n"
     return httpd_permission_evidence(
-        ROCKY, targets, getent, SKIPPED, _result(""), _result(""), SKIPPED, login_defs
+        RHEL, targets, getent, SKIPPED, _result(""), _result(""), SKIPPED, login_defs
     )
 
 
