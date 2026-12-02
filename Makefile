@@ -1,4 +1,4 @@
-.PHONY: check deps lint ruff test molecule fixtures fixtures-httpd fixtures-tomcat benchmark-index
+.PHONY: check deps lint ruff test molecule molecule-default molecule-tomcat fixtures fixtures-httpd fixtures-tomcat benchmark-index
 
 COLLECTIONS_DIR := .ansible/collections
 
@@ -27,11 +27,20 @@ test:
 # each other's containers. Fixture dumps strip it (molecule.yml).
 export CIS_AUDIT_MOLECULE_SUFFIX ?= -$(shell printf %s '$(CURDIR)' | sha1sum | cut -c1-8)
 
+# Molecule logs show failures, changes and recaps; ok and skipped results
+# would bury them.
+export ANSIBLE_DISPLAY_OK_HOSTS := false
+export ANSIBLE_DISPLAY_SKIPPED_HOSTS := false
+
 # SCENARIO=default (HTTPD) or SCENARIO=tomcat runs one scenario; unset, all.
+# Scenarios name their containers apart: `make -j2 molecule` runs both.
+SCENARIOS := default tomcat
 SCENARIO ?=
 
-molecule: deps
-	molecule test $(if $(SCENARIO),-s $(SCENARIO),--all)
+molecule: $(addprefix molecule-,$(or $(SCENARIO),$(SCENARIOS)))
+
+$(addprefix molecule-,$(SCENARIOS)): molecule-%: deps
+	molecule test -s $*
 
 # Regenerate the pytest fixtures (tests/unit/fixtures/<role>/<platform>.json)
 # from bundles Molecule collects.

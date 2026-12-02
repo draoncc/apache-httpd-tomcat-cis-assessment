@@ -15,7 +15,7 @@ default value): `benchmarks/*.yml`. The PDFs beside them add rationale.
 
 ### Issue tracker
 
-GitHub Issues via `gh` CLI. See `docs/agents/issue-tracker.md`.
+GitHub Issues via `gh`. Read: `gh issue view <n> --json title,body,labels,comments`. Other operations: `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

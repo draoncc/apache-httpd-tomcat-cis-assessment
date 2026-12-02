@@ -5,10 +5,11 @@ dependency:
 driver:
   name: podman
 platforms:
-  # Suffix set by make (per checkout); hostname stays bare. Images are built
+  # Names carry the scenario (-httpd), so scenarios run in parallel, and a
+  # suffix set by make (per checkout); hostname stays bare. Images are built
   # from base_image (Dockerfile.j2): a digest in `image` would break
   # Molecule's molecule_local/<image> tag.
-  - name: rhel8${CIS_AUDIT_MOLECULE_SUFFIX}
+  - name: rhel8-httpd${CIS_AUDIT_MOLECULE_SUFFIX}
     hostname: rhel8
     image: cis-audit/rhel8
     base_image: registry.access.redhat.com/ubi8/ubi-init@sha256:27d71dffc34e5e8b3736db09627bce034153ec2fbbca5f6fe5a687646d2b535e
@@ -16,7 +17,7 @@ platforms:
     command: /sbin/init
     systemd: always
     pre_build_image: false
-  - name: rhel10${CIS_AUDIT_MOLECULE_SUFFIX}
+  - name: rhel10-httpd${CIS_AUDIT_MOLECULE_SUFFIX}
     hostname: rhel10
     image: cis-audit/rhel10
     base_image: registry.access.redhat.com/ubi10/ubi-init@sha256:1938686cb8d7a2a69440d55f5e7b9b5efb61eea460a654879e69abf54b5b9faa
@@ -40,7 +41,9 @@ provisioner:
         httpd_cis_audit_bundle_dump_dir: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_BUNDLE_DUMP_DIR') }}"
         # Fixtures are named after the bare platform (rhel10.json). The regex
         # end anchor is doubled: Molecule interpolates this file.
-        httpd_cis_audit_bundle_dump_name: "{{ inventory_hostname | regex_replace(lookup('ansible.builtin.env', 'CIS_AUDIT_MOLECULE_SUFFIX') ~ '$$', '') }}"
+        httpd_cis_audit_bundle_dump_name: >-
+          {{ inventory_hostname
+             | regex_replace('-httpd' ~ lookup('ansible.builtin.env', 'CIS_AUDIT_MOLECULE_SUFFIX') ~ '$$', '') }}
 verifier:
   name: ansible
 scenario:
