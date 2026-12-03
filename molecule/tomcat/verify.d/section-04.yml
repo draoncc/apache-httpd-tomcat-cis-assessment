@@ -14,12 +14,14 @@
     that:
       - app2 | length == 15
       - app2 | map(attribute='status') | unique | list == ['PASS']
-      - app2_web_xml.evidence.path == '/opt/tomcat/app2/conf/web.xml'
-      - app2_web_xml.evidence.mode == '0400'
+      # CIS's $CATALINA_HOME file besides the base's Tomcat reads.
+      - app2_web_xml.evidence.paths | map(attribute='path') | list
+        == ['/opt/tomcat/app2/conf/web.xml', '/opt/tomcat/apache-tomcat-10.1.34/conf/web.xml']
+      - app2_web_xml.evidence.paths | map(attribute='mode') | unique | list == ['0400']
       - "app2_web_xml.evidence.account == {'user': 'tomcat', 'group': 'tomcat'}"
       - app1 | length == 15
       - app1_base.status == 'FAIL'
-      - app1_base.evidence.owner == 'root'
+      - app1_base.evidence.paths[0].owner == 'root'
       - "app1_base.evidence.account == {'user': 'root', 'group': 'root'}"
       - tomcat9 | length == 15
       - tomcat9 | map(attribute='status') | unique | list == ['FAIL']
