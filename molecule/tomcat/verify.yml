@@ -3,8 +3,10 @@
   hosts: all
   vars:
     molecule_ephemeral: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
-    molecule_reports: "{{ molecule_ephemeral }}/reports"
-    molecule_scenario: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
+    # The VM suite (molecule/vm) imports this play: paths name this
+    # scenario, and reports the tomcat role's own directory.
+    molecule_reports: "{{ tomcat_cis_audit_report_dir }}"
+    molecule_scenario: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}/molecule/tomcat"
   tasks:
     - name: Audit again in check mode, Level 1 profile, with a waiver for 3.1
       ansible.builtin.command:

@@ -1,7 +1,12 @@
 ---
 - name: Snapshot file tree and service states
   ansible.builtin.script:
-    cmd: snapshot.py
+    # Scenario exemptions (docs/testing.md): the VM suite sets these.
+    cmd: >-
+      snapshot.py
+      {{ (molecule_snapshot_exclude | default([]) | map('regex_replace', '^', '--exclude=') | list
+          + molecule_snapshot_ignore_services | default([]) | map('regex_replace', '^', '--ignore-service=') | list)
+         | map('quote') | join(' ') }}
     executable: python3
   register: molecule_snapshot
   changed_when: false
