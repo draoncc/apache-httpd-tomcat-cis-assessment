@@ -26,6 +26,18 @@ def connector(element, *attributes):
     return found | {name: element.get(name) for name in attributes}
 
 
+def service_account_of(instance):
+    """The instance's service `{user, group}` (`account`); an unknown group
+    is ERROR."""
+    account = instance.evidence.get("account") or {}
+    if not account.get("group"):
+        raise EvidenceError(
+            f"service group unknown (user {account.get('user')}); set "
+            "tomcat_cis_audit_service_group"
+        )
+    return account
+
+
 def is_true(value):
     """Tomcat's attribute boolean (Boolean.parseBoolean): `true` in any
     case; absent is false."""

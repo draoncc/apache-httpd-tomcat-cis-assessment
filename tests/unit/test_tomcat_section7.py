@@ -208,12 +208,40 @@ def test_open_or_misowned_log_directory_fails(change):
     assert record["evidence"]["dirs"][0]["dir"] == LOGS
 
 
-def test_log_directory_owner_is_policy():
+def test_log_directory_owner_is_the_config_owner_policy():
     stat = {"exists": True, "isdir": True, "owner": "tomcat", "group": "tomcat"}
     bundle = config_bundle(stats={LOGS: stat | {"mode": "0770"}})
-    policy = {"log_dir_owner": "tomcat"}
+    policy = {"config_owner": "tomcat"}
 
     assert _record(bundle, "7.6", policy)["status"] == "PASS"
+
+
+def test_log_directory_group_is_the_instance_service_group():
+    stat = {"exists": True, "isdir": True, "owner": "tomcat_admin", "mode": "0750"}
+    bundle = config_bundle(stats={LOGS: stat | {"group": "web"}})
+    bundle["instances"][0]["account"] = {"user": "webuser", "group": "web"}
+
+    record = _record(bundle, "7.6")
+
+    assert record["status"] == "PASS"
+    assert record["evidence"]["group"] == "web"
+
+
+def test_log_directory_in_a_group_other_than_the_service_group_fails():
+    bundle = config_bundle()  # logs dir group tomcat
+    bundle["instances"][0]["account"] = {"user": "webuser", "group": "web"}
+
+    assert _record(bundle, "7.6")["status"] == "FAIL"
+
+
+def test_unknown_service_group_is_an_error_for_log_directories():
+    bundle = config_bundle()
+    bundle["instances"][0]["account"] = {"user": None, "group": None}
+
+    record = _record(bundle, "7.6")
+
+    assert record["status"] == "ERROR"
+    assert "tomcat_cis_audit_service_group" in record["message"]
 
 
 def test_missing_log_directory_fails():

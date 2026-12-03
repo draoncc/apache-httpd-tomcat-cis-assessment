@@ -10,9 +10,6 @@ POLICY_DEFAULTS = {
     # CIS 7.5: request date and time, URL, remote and local IP, method,
     # local port, query string, status.
     "access_log_pattern_fields": ["%t", "%U", "%a", "%A", "%m", "%p", "%q", "%s"],
-    # CIS 7.6: log directories owned by tomcat_admin:tomcat.
-    "log_dir_owner": "tomcat_admin",
-    "log_dir_group": "tomcat",
 }
 
 ACCESS_LOG_VALVES = (
@@ -168,8 +165,9 @@ def _secure_dir(stat, owner, group):
 
 
 def _log_dir_location(instance):
-    owner = instance.policy["log_dir_owner"]
-    group = instance.policy["log_dir_group"]
+    # As section 4: the config owner (policy) and the service group.
+    owner = instance.policy["config_owner"]
+    group = common.service_account_of(instance)["group"]
     dirs = [
         {"dir": d} | common.stat(instance, d) | {"secure": False}
         for d in _log_dirs(instance)
