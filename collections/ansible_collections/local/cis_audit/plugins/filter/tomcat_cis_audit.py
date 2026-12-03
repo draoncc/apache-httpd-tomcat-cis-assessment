@@ -279,12 +279,7 @@ def tomcat_permission_evidence(instance, account, listing):
     """Instance evidence plus section 4's account and file listing."""
     commands = dict(instance.get("commands", {}))
     if not listing.get("skipped"):
-        commands["permissions"] = {
-            "argv": listing.get("cmd"),
-            "rc": listing.get("rc"),
-            "stdout": listing.get("stdout", ""),
-            "stderr": listing.get("stderr") or listing.get("msg", ""),
-        }
+        commands["permissions"] = _command(listing)
     return wrap_var(instance | {"account": account, "commands": commands})
 
 
