@@ -4,7 +4,6 @@ import base64
 import binascii
 import re
 
-from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.utils.unsafe_proxy import wrap_var
 from ansible_collections.local.cis_audit.plugins.plugin_utils import (
     httpd_discovery as discovery,
@@ -18,9 +17,12 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_controls imp
     POLICY_DEFAULTS,
     section7,
 )
+from ansible_collections.local.cis_audit.plugins.plugin_utils.policy import (
+    coerce_policy,
+    policy_var_names,
+)
 
 _DEFINE = re.compile(r'-D (?P<name>\w+)="(?P<value>[^"]*)"')
-_TOGGLE = re.compile(r"section\d+|rule_\w+")
 _VERSION = re.compile(r"Server version: Apache/(?P<version>\S+)")
 
 
@@ -185,25 +187,9 @@ def httpd_tls_evidence(instance, key_files, certificates_with_keys):
     return wrap_var(instance | {"commands": dict(instance["commands"]) | commands})
 
 
-def _coerce(key, value):
-    # `-e httpd_cis_audit_allowed_modules=proxy_module,proxy_http_module`.
-    if isinstance(POLICY_DEFAULTS.get(key), list):
-        if isinstance(value, str):
-            return [m.strip() for m in value.split(",") if m.strip()]
-        return value
-    if key in POLICY_DEFAULTS:
-        return int(value)
-    if _TOGGLE.fullmatch(key):
-        return boolean(value, strict=True)
-    return value  # levels, and vars the evaluator ignores
-
-
 def httpd_host_commands(looped):
     """Bundle `host.commands` from a command task looped over `{key, argv}`."""
     return wrap_var({r["item"]["key"]: _command(r) for r in looped["results"]})
-
-
-_PREFIX = "httpd_cis_audit_"
 
 
 def httpd_policy_var_names(names):
@@ -212,26 +198,14 @@ def httpd_policy_var_names(names):
     Thresholds are the keys of POLICY_DEFAULTS, so adding one needs no
     change to the role's tasks.
     """
-    return [
-        name
-        for name in names
-        if name.startswith(_PREFIX)
-        and (
-            (key := name.removeprefix(_PREFIX)) == "levels"
-            or key in POLICY_DEFAULTS
-            or _TOGGLE.fullmatch(key)
-        )
-    ]
-
-
-def _coerce_policy(policy):
-    # Extra vars arrive as strings: `-e httpd_cis_audit_section8=false`.
-    return {key: _coerce(key, value) for key, value in policy.items()}
+    return policy_var_names(names, "httpd_cis_audit_", POLICY_DEFAULTS)
 
 
 def httpd_report(bundle, policy, waivers, run):
     """Host report for an evidence bundle; see plugin_utils/httpd_audit.py."""
-    return wrap_var(evaluate(bundle, _coerce_policy(policy), waivers, run))
+    return wrap_var(
+        evaluate(bundle, coerce_policy(policy, POLICY_DEFAULTS), waivers, run)
+    )
 
 
 class FilterModule:
