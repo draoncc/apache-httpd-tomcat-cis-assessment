@@ -310,6 +310,68 @@ def test_strict_servlet_flags_are_manual_evidence():
         assert record["evidence"]["properties"] == expected
 
 
+STRICT = "org.apache.catalina.STRICT_SERVLET_COMPLIANCE"
+SETENV = f"{BASE}/bin/setenv.sh"
+HOME_SETENV = "/opt/tomcat/apache-tomcat-10.1.34/bin/setenv.sh"
+
+
+def _stopped(files=None, startup=None):
+    """Bundle of a stopped instance: no JVM arguments."""
+    bundle = config_bundle(files=files)
+    [instance] = bundle["instances"]
+    instance["running"] = False
+    instance["startup"] = startup
+    return bundle
+
+
+def test_stopped_instance_flags_come_from_its_setenv_sh():
+    setenv = (
+        "# CATALINA_OPTS=-Dorg.apache.catalina.STRICT_SERVLET_COMPLIANCE=false\n"
+        f'CATALINA_OPTS="$CATALINA_OPTS -D{STRICT}=true -Xmx1g"\n'
+    )
+    bundle = _stopped({SETENV: {"content": setenv}})
+
+    record = _record(bundle, "10.6")
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["properties"] == {STRICT: "true"}
+    assert record["evidence"]["sources"] == [SETENV]
+
+
+def test_stopped_instance_reads_catalina_home_setenv_without_a_base_one():
+    bundle = _stopped(
+        {
+            SETENV: {"error": f"file not found: {SETENV}"},
+            HOME_SETENV: {"content": f"JAVA_OPTS=-D{STRICT}=true\n"},
+        }
+    )
+
+    record = _record(bundle, "10.6")
+
+    assert record["evidence"]["properties"] == {STRICT: "true"}
+    assert record["evidence"]["sources"] == [HOME_SETENV]
+
+
+def test_stopped_instance_flags_come_from_its_unit():
+    startup = {
+        "exec": ["/opt/tomcat/bin/catalina.sh", "run"],
+        "environment": {"JAVA_OPTS": f"-Xmx1g -D{STRICT}=false"},
+    }
+
+    record = _record(_stopped(startup=startup), "10.6")
+
+    assert record["evidence"]["properties"] == {STRICT: "false"}
+    assert record["evidence"]["sources"] == ["unit Environment", "unit ExecStart"]
+
+
+def test_stopped_instance_without_startup_config_says_so():
+    record = _record(_stopped(), "10.6")
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"] == {"running": False, "properties": None, "sources": []}
+    assert "not running" in record["message"]
+
+
 def test_manager_evidence_is_manual():
     web = _web(
         body=CONFIDENTIAL + "<login-config><auth-method>BASIC</auth-method>"

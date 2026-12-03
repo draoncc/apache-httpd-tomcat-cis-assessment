@@ -98,6 +98,20 @@
           certificateKeystorePassword="Molecule-Keyst0re"/>
           </SSLHostConfig></Connector>\1</Service>
 
+    # CIS 10.6-10.8: app2 never runs, so its JVM flags come from here.
+    - name: Create app2's bin directory
+      ansible.builtin.file:
+        path: /opt/tomcat/app2/bin
+        state: directory
+        mode: "0755"
+
+    - name: Set a JVM flag in app2's setenv.sh
+      ansible.builtin.copy:
+        content: |
+          CATALINA_OPTS="$CATALINA_OPTS -Dorg.apache.catalina.connector.RECYCLE_FACADES=true"
+        dest: /opt/tomcat/app2/bin/setenv.sh
+        mode: "0755"
+
     - name: Install units (app2 left stopped)
       ansible.builtin.copy:
         content: |

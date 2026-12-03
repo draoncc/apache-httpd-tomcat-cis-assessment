@@ -13,6 +13,8 @@ BASE = "/opt/tomcat/app1"
 HOME = "/opt/tomcat/apache-tomcat-10.1.60"
 PATHS = {"base": BASE, "home": HOME}
 CONF_FILES = [
+    f"{BASE}/bin/setenv.sh",
+    f"{HOME}/bin/setenv.sh",
     f"{BASE}/lib/org/apache/catalina/util/ServerInfo.properties",
     f"{HOME}/lib/org/apache/catalina/util/ServerInfo.properties",
     f"{BASE}/conf/catalina.policy",
