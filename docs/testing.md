@@ -51,6 +51,14 @@ to end.
 Section 12 (AppArmor) is always NA: RHEL ships SELinux, so no AppArmor
 evidence is collected.
 
+## Fixtures
+
+`tests/unit/fixtures/<product>/<platform>.json` are bundles Molecule
+collects (`make fixtures-httpd`, `make fixtures-tomcat`). Change collection
+or a scenario's `prepare.yml`, and regenerate in the same commit. They are
+generated (`.gitattributes`): a rebase or merge conflict keeps one side
+whole, then `make fixtures-<product>` rebuilds it on the combined tree.
+
 ## Proven at seam 1 only
 
 Molecule audits as root, so section 3's `ERROR` (insufficient privilege)
