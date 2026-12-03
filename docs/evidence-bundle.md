@@ -172,5 +172,8 @@ their condition holds; the bundle has no loaded-module or define list.
 `product_version` selects the benchmark: 9 → Tomcat 9 v1.2.0, 10.1 → Tomcat
 10.1 v1.0.0, 11 → 10.1 with `benchmark_mismatch: true`; 7 / 8.x / 10.0 get
 one end-of-life `FAIL` record, an unknown version one `ERROR` record.
-Secret attribute values found in `server.xml` (`password`, `keystorePass`,
-`secret`, a non-default `shutdown`, ...) are masked as `***` in every record.
+Secret attribute values found in any collected XML file (`server.xml`,
+`context.xml`, context descriptors, applications' `context.xml` and
+`web.xml`: `password`, `keystorePass`, `secret`, a non-default `shutdown`,
+...), and `web.xml` parameters with a secret `param-name`, are masked as
+`***` wherever they appear in a record.

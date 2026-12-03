@@ -2,6 +2,9 @@ import copy
 import json
 
 import pytest
+from ansible_collections.local.cis_audit.plugins.plugin_utils.report_html import (
+    host_html,
+)
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
     evaluate,
 )
@@ -17,6 +20,7 @@ from tomcat_bundle import (
     server_xml,
     tomcat_collected,
 )
+from tomcat_config_bundle import config_bundle
 
 
 @pytest.mark.parametrize(
@@ -124,6 +128,50 @@ def test_no_secret_value_appears_anywhere_in_the_report(version):
     output = json.dumps(report)
     for name, value in SECRETS.items():
         assert value not in output, name
+
+
+DB_PASSWORD = "Db-Pa55w0rd"
+
+
+@pytest.mark.parametrize("version", ["9.0.98", "10.1.60"])
+def test_context_xml_resource_password_never_appears_in_the_report(version):
+    # The password is quoted where a control reports a value (7.4, 7.5 show
+    # an AccessLogValve's attributes): value scrubbing masks it there too.
+    resource = (
+        f'<Context>\n  <Resource name="jdbc/shop" password="{DB_PASSWORD}"/>\n'
+        "</Context>\n"
+    )
+    valve = (
+        '<Context><Valve className="org.apache.catalina.valves.AccessLogValve" '
+        f'directory="/srv/{DB_PASSWORD}" pattern="%t {DB_PASSWORD}"/></Context>'
+    )
+    bundle = config_bundle(
+        conf={"context.xml": resource},
+        apps={"shop": {"context": valve}},
+        version=version,
+    )
+
+    report = evaluate(bundle, {}, [], RUN)
+
+    assert DB_PASSWORD not in json.dumps(report)
+    assert DB_PASSWORD not in host_html(report)
+
+
+def test_application_web_xml_secret_parameter_never_appears_in_the_report():
+    web = (
+        '<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"><context-param>'
+        f"<param-name>db.password</param-name><param-value>{DB_PASSWORD}"
+        "</param-value></context-param></web-app>"
+    )
+    valve = (
+        '<Context><Valve className="org.apache.catalina.valves.AccessLogValve" '
+        f'pattern="%t {DB_PASSWORD}"/></Context>'
+    )
+    bundle = config_bundle(apps={"shop": {"web": web, "context": valve}})
+
+    report = evaluate(bundle, {}, [], RUN)
+
+    assert DB_PASSWORD not in json.dumps(report)
 
 
 WAIVER = {"justification": "Port disabled", "expiration_date": "2027-06-30"}
