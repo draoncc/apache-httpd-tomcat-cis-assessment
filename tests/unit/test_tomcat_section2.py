@@ -146,10 +146,58 @@ def test_throwable_error_page_in_java_ee_web_xml_passes():
     ],
 )
 def test_conf_web_xml_without_throwable_error_page_fails(body):
+    # No application of its own to define one either.
     record = _web_record("2.5", {"content": web_xml(body)})
 
     assert record["status"] == "FAIL"
-    assert record["evidence"] == {"file": WEB_XML, "line": None}
+    assert record["evidence"] == {
+        "file": WEB_XML,
+        "line": None,
+        "applications": [],
+        "failing": [],
+    }
+
+
+def test_throwable_error_page_in_every_application_web_xml_passes():
+    apps = {
+        "shop": {"content": web_xml(ERROR_PAGE)},
+        "api": {"content": web_xml(ERROR_PAGE)},
+    }
+
+    record = _web_record("2.5", {"content": web_xml()}, apps=apps)
+
+    assert record["status"] == "PASS"
+    assert record["evidence"]["failing"] == []
+
+
+def test_application_without_throwable_error_page_fails():
+    apps = {
+        "shop": {"content": web_xml(ERROR_PAGE)},
+        "api": {"content": web_xml()},
+        "static": {"error": f"file not found: {_app_web_xml('static')}"},
+    }
+
+    record = _web_record("2.5", {"content": web_xml()}, apps=apps)
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["failing"] == [
+        _app_web_xml("api"),
+        _app_web_xml("static"),
+    ]
+
+
+def test_throwable_error_page_in_conf_web_xml_covers_every_application():
+    apps = {"api": {"content": web_xml()}}
+
+    record = _web_record("2.5", {"content": web_xml(ERROR_PAGE)}, apps=apps)
+
+    assert record["status"] == "PASS"
+
+
+def test_unreadable_application_web_xml_is_an_error_for_stack_traces():
+    apps = {"shop": {"error": "file is not readable"}}
+
+    assert _web_record("2.5", {"content": web_xml()}, apps=apps)["status"] == "ERROR"
 
 
 @pytest.mark.parametrize(

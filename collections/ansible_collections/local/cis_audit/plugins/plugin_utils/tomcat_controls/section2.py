@@ -101,15 +101,42 @@ def _throwable_error_page(root):
     )
 
 
+def _error_page_line(instance, path):
+    """Line of `path`'s java.lang.Throwable <error-page>; None without one
+    (or without the file)."""
+    root = xml(instance, path, optional=True)
+    page = None if root is None else _throwable_error_page(root)
+    return None if page is None else page.sourceline
+
+
 def _stack_traces(instance):
+    """conf/web.xml's error page covers every application; without one,
+    CIS asks the same of each application's own WEB-INF/web.xml."""
     path = base_path(instance, "conf", "web.xml")
     page = _throwable_error_page(xml(instance, path))
     evidence = {"file": path, "line": page.sourceline if page is not None else None}
-    if page is None:
+    if page is not None:
+        return Outcome("PASS", evidence, "java.lang.Throwable <error-page> is defined")
+    apps = [
+        {"file": app, "line": _error_page_line(instance, app)}
+        for app in _application_web_xmls(instance)
+    ]
+    evidence |= {
+        "applications": apps,
+        "failing": [a["file"] for a in apps if a["line"] is None],
+    }
+    if not apps or evidence["failing"]:
         return Outcome(
-            "FAIL", evidence, "No java.lang.Throwable <error-page> with a <location>"
+            "FAIL",
+            evidence,
+            "No java.lang.Throwable <error-page> with a <location> in conf/web.xml"
+            f" or in {len(evidence['failing'])} application web.xml",
         )
-    return Outcome("PASS", evidence, "java.lang.Throwable <error-page> is defined")
+    return Outcome(
+        "PASS",
+        evidence,
+        "Every application's web.xml defines a java.lang.Throwable <error-page>",
+    )
 
 
 def _denies_trace(root):
