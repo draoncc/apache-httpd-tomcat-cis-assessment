@@ -1,0 +1,104 @@
+---
+# The container scenarios' verify plays, unchanged: check-mode rerun,
+# read-only snapshot, discovery, per-section results, for each product.
+- name: Verify HTTPD as in the container scenario
+  ansible.builtin.import_playbook: ../default/verify.yml
+
+- name: Verify Tomcat as in the container scenario
+  ansible.builtin.import_playbook: ../tomcat/verify.yml
+
+# What a container can't show (docs/testing.md, Not container-testable):
+# section 11 against the VM's own kernel, policy store and process labels.
+- name: Verify SELinux controls end to end
+  hosts: all
+  vars:
+    molecule_reports: "{{ httpd_cis_audit_report_dir }}"
+  tasks:
+    - name: Find HTTPD host reports
+      ansible.builtin.find:
+        paths: "{{ molecule_reports }}"
+        patterns: "{{ inventory_hostname }}.json"
+        recurse: true
+      register: molecule_report_files
+      delegate_to: localhost
+
+    # Section 11 is Level 2: in the converge run, not the l1 check run.
+    - name: Assert section 11 on an enforcing host, AppArmor NA
+      vars:
+        converge: "{{ lookup('ansible.builtin.file', (molecule_report_files.files | map(attribute='path') | sort | first)) | from_json }}"
+        records: "{{ converge.records | selectattr('instance', 'eq', 'httpd.service') | list }}"
+        status: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
+        evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
+        labels: "{{ evidence['11.2'].processes | map(attribute='label') | list }}"
+      ansible.builtin.assert:
+        that:
+          - status['11.1'] == 'PASS'
+          - evidence['11.1']['Current mode'] == 'enforcing'
+          - evidence['11.1']['Mode from config file'] == 'enforcing'
+          # httpd.service runs confined; web3, started by hand from /opt,
+          # runs unconfined: the evidence a reviewer needs.
+          - status['11.2'] == 'MANUAL'
+          - labels | select('search', ':httpd_t:') | list | length > 0
+          - labels | reject('search', ':httpd_t:') | list | length > 0
+          - status['11.3'] == 'PASS'
+          - "'permissive_httpd_t' not in evidence['11.3'].permissive_modules"
+          # Booleans prepare.yml sets.
+          - status['11.4'] == 'MANUAL'
+          - "'httpd_can_network_connect' in evidence['11.4'].enabled_booleans"
+          - "'httpd_enable_homedirs' not in evidence['11.4'].enabled_booleans"
+          - "['12.1', '12.2', '12.3'] | map('extract', status) | unique | list == ['NA']"
+        fail_msg: "{{ status | to_json }} {{ evidence | to_json }}"
+
+    # After the read-only proof above: the VM is torn down next.
+    - name: Prove the failing side on the same host
+      block:
+        - name: Make SELinux permissive and httpd_t a permissive domain
+          ansible.builtin.command:
+            argv: "{{ item }}"
+          loop:
+            - [setenforce, "0"]
+            - [semanage, permissive, --add, httpd_t]
+          changed_when: true
+
+        - name: Audit HTTPD again
+          ansible.builtin.command:
+            argv:
+              - ansible-playbook
+              - --inventory={{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/inventory
+              - "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}/playbooks/httpd.yml"
+          run_once: true
+          delegate_to: localhost
+          changed_when: false
+
+        - name: Find HTTPD host reports again
+          ansible.builtin.find:
+            paths: "{{ molecule_reports }}"
+            patterns: "{{ inventory_hostname }}.json"
+            recurse: true
+          register: molecule_report_files
+          delegate_to: localhost
+
+        - name: Assert SELinux controls fail
+          vars:
+            # Run ids sort by time: converge, check mode, then this run.
+            latest: "{{ lookup('ansible.builtin.file', (molecule_report_files.files | map(attribute='path') | sort | last)) | from_json }}"
+            records: "{{ latest.records | selectattr('instance', 'eq', 'httpd.service') | list }}"
+            status: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
+            evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
+          ansible.builtin.assert:
+            that:
+              - molecule_report_files.files | length == 3
+              - status['11.1'] == 'FAIL'
+              - evidence['11.1']['Current mode'] == 'permissive'
+              - status['11.3'] == 'FAIL'
+              - "'permissive_httpd_t' in evidence['11.3'].permissive_modules"
+            fail_msg: "{{ status | to_json }} {{ evidence | to_json }}"
+      always:
+        - name: Restore enforcing mode and a confined httpd_t
+          ansible.builtin.command:
+            argv: "{{ item }}"
+          loop:
+            - [semanage, permissive, --delete, httpd_t]
+            - [setenforce, "1"]
+          changed_when: true
+          failed_when: false

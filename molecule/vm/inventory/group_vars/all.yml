@@ -1,0 +1,27 @@
+---
+# Linked into the inventory by molecule/vm and molecule/vm-delegated.
+# Python 3.12 is the only target interpreter in spec (DESIGN.md);
+# prepare.yml installs it where the box lacks it.
+ansible_python_interpreter: /usr/bin/python3.12
+# One converge audits both products: the imported verify plays count
+# reports per product, so each writes apart.
+httpd_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports/httpd"
+tomcat_cis_audit_report_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/reports/tomcat"
+# Snapshot exemptions a VM adds to the containers' (docs/testing.md): each
+# SSH login (the audit's transport, not its tasks) and the daemons still
+# running once prepare.yml has masked timers and crond.
+molecule_snapshot_exclude:
+  - /var/log/audit
+  - /var/log/secure
+  - /var/log/messages
+  - /var/log/wtmp
+  - /var/log/btmp
+  - /var/log/lastlog
+  - /var/lib/lastlog
+  - /var/lib/rsyslog
+  - /var/lib/NetworkManager
+  - /var/lib/chrony
+molecule_snapshot_ignore_services:
+  - user@*.service
+  - user-runtime-dir@*.service
+  - NetworkManager-dispatcher.service

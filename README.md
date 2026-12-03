@@ -17,7 +17,7 @@ guarantee and flagged `OUT OF SPEC` in every report. See [DESIGN.md](DESIGN.md).
     (`TOMCAT_9` and `TOMCAT_10_1` tuples) with its defaults in
     `roles/tomcat_cis_audit/defaults/main/section<N>.yml`
 - `playbooks/httpd.yml`, `playbooks/tomcat.yml`
-- `molecule/`: container integration scenarios
+- `molecule/`: container integration scenarios; `vm`, `vm-delegated`: opt-in RHEL VM suite
 - `tests/unit/`: pytest; `fixtures/` holds evidence bundles saved by Molecule
 - `docs/evidence-bundle.md`: collection → evaluation contract
 - `docs/testing.md`: test seams; controls not testable in containers
@@ -131,6 +131,8 @@ With direnv, `direnv allow` loads the dev shell automatically (`.envrc`).
 
 Individual gates: `make lint`, `make ruff`, `make test`, `make molecule`
 (one scenario: `make molecule SCENARIO=default` or `SCENARIO=tomcat`).
+Opt-in, outside `make check` and CI: the RHEL VM suite, `make molecule-vm`
+in `nix develop .#vm` (setup: `docs/testing.md`, VM suite).
 `nix develop` points git at `.githooks/`: pre-push runs `make lint ruff test`
 and keeps `main` fast-forward only. Without Nix: `git config core.hooksPath .githooks`.
 `make deps` installs test-only collections (`collections/requirements.yml`) into `.ansible/`.

@@ -1,0 +1,13 @@
+---
+# Frees the subscription prepare.yml took; destroy then removes the VM.
+- name: Cleanup
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Unregister from Red Hat
+      ansible.builtin.command:
+        argv: [subscription-manager, unregister]
+        removes: /etc/pki/consumer/cert.pem
+      when: lookup('ansible.builtin.env', 'CIS_AUDIT_VM_RHSM_ORG') | length > 0
+      # Cleanup also runs before create, when there is no VM yet.
+      ignore_unreachable: true
