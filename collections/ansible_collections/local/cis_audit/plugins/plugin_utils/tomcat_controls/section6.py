@@ -15,6 +15,7 @@ import re
 
 from .. import tomcat_keystores
 from ..report import Control, Outcome
+from ._common import is_true
 
 POLICY_DEFAULTS = {
     # CIS 6.5: TLSv1.2, TLSv1.3 or TLSv1.2+TLSv1.3.
@@ -29,13 +30,8 @@ _PROTOCOL_SEPARATORS = re.compile(r"[\s,+]+")
 _REQUIRED = ("required", "require", "true", "yes", "on")
 
 
-def _true(value):
-    """Tomcat's Boolean.parseBoolean: absent means false."""
-    return (value or "").lower() == "true"
-
-
 def _ssl(connector):
-    return _true(connector.get("SSLEnabled"))
+    return is_true(connector.get("SSLEnabled"))
 
 
 def _ajp(connector):
@@ -65,7 +61,7 @@ def _keystores(instance, connector):
     entries = []
     for element in connector.iter("Connector", "SSLHostConfig", "Certificate"):
         for attribute, value in tomcat_keystores.key_files(element):
-            path = tomcat_keystores.resolve(value, base, home)
+            path = tomcat_keystores.local_path(value, base, home)
             if path is None:
                 meta = {"error": "not a local file"}
             else:
@@ -170,7 +166,7 @@ def _scheme(instance):
 
 def _secure(instance):
     http = [c for c in _connectors(instance) if not _ajp(c)]
-    failing = [c for c in http if _true(c.get("secure")) != _ssl(c)]
+    failing = [c for c in http if is_true(c.get("secure")) != _ssl(c)]
     return _judge(
         instance,
         http,

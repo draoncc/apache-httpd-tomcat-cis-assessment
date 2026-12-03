@@ -1,4 +1,5 @@
-"""Helpers shared by several sections' controls."""
+"""Helpers shared by several sections' controls: how they read a bundle
+instance (collected files, listings, metadata) and its config."""
 
 import posixpath
 
@@ -6,14 +7,12 @@ from lxml import etree
 
 from ..posix import listing, privilege
 from ..report import EvidenceError
-
-# Entities and DTDs stay unresolved: config comes from the target.
-_PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+from ..tomcat_config import APP_FILES, DESCRIPTOR, PARSER, properties
 
 
-def where(instance, element):
-    """Evidence locating a server.xml element."""
-    return {"file": instance.evidence["path"], "line": element.sourceline}
+def location(path, element):
+    """Evidence locating `element` in config file `path`."""
+    return {"file": path, "line": element.sourceline}
 
 
 def connectors(instance):
@@ -27,6 +26,12 @@ def connector(element, *attributes):
     return found | {name: element.get(name) for name in attributes}
 
 
+def is_true(value):
+    """Tomcat's attribute boolean (Boolean.parseBoolean): `true` in any
+    case; absent is false."""
+    return (value or "").lower() == "true"
+
+
 def webapps(instance):
     """Entries of `<CATALINA_HOME>/webapps` and `<CATALINA_BASE>/webapps`
     (`commands.webapps`): a `posix.Listing`."""
@@ -34,23 +39,95 @@ def webapps(instance):
     return listing(result, "webapps listing")
 
 
+def applications(instance):
+    """Application directory names under <CATALINA_BASE>/webapps."""
+    apps = instance.evidence.get("webapps")
+    if apps is None:
+        raise EvidenceError(f"{base_path(instance, 'webapps')}: not listed")
+    return apps
+
+
 def base_path(instance, *parts):
     """A path under CATALINA_BASE."""
     return posixpath.join(instance.evidence["catalina_base"], *parts)
 
 
-def config_xml(instance, path, optional=False):
-    """Root element of collected XML file `path` (lxml); None when `optional`
-    and the file does not exist. Unreadable or malformed is ERROR."""
-    collected = instance.evidence["files"].get(path)
-    if collected is None:
+def app_path(instance, app, kind):
+    """Application `app`'s own config file of `kind` (`APP_FILES`)."""
+    return base_path(instance, "webapps", app, APP_FILES[kind])
+
+
+def collected(instance, path, optional=False):
+    """Content of collected file `path`; None when `optional` and the file
+    does not exist (absent from the bundle, or not found). Unreadable is
+    ERROR."""
+    entry = instance.evidence.get("files", {}).get(path)
+    if entry is None:
+        if optional:
+            return None
         raise EvidenceError(f"{path}: not collected")
-    if "content" not in collected:
-        reason = collected.get("error", "not collected")
+    if "content" not in entry:
+        reason = entry.get("error", "not collected")
         if optional and reason.startswith("file not found"):
             return None
         raise EvidenceError(f"{path}: {privilege(reason)}")
+    return entry["content"]
+
+
+def xml(instance, path, optional=False):
+    """Root element (lxml) of collected XML file `path`; None as for
+    `collected`. Malformed is ERROR."""
+    content = collected(instance, path, optional)
+    if content is None:
+        return None
     try:
-        return etree.fromstring(collected["content"].encode(), _PARSER)
+        return etree.fromstring(content.encode(), PARSER)
     except etree.XMLSyntaxError as exc:
         raise EvidenceError(f"{path}: not well-formed XML: {exc}") from exc
+
+
+def properties_file(instance, path, optional=False):
+    """Collected .properties file `path` as a dict; None as for `collected`."""
+    content = collected(instance, path, optional)
+    return None if content is None else properties(content)
+
+
+def descriptors(instance):
+    """Collected context descriptors conf/<engine>/<host>/<app>.xml."""
+    conf = base_path(instance, "conf")
+    return sorted(
+        path
+        for path in instance.evidence.get("files", {})
+        if path.startswith(conf + "/")
+        and DESCRIPTOR.match(posixpath.relpath(path, conf))
+    )
+
+
+def context_files(instance):
+    """Every context.xml the instance reads: conf/context.xml, context
+    descriptors, and each application's META-INF/context.xml."""
+    apps = [app_path(instance, a, "context") for a in applications(instance)]
+    return [base_path(instance, "conf", "context.xml"), *descriptors(instance)] + [
+        p for p in apps if p in instance.evidence.get("files", {})
+    ]
+
+
+def elements(root, name):
+    """Elements `name` under `root`, in any namespace (web.xml has one,
+    context.xml not)."""
+    return [e for e in root.iter(etree.Element) if etree.QName(e).localname == name]
+
+
+def stat(instance, path):
+    """Collected metadata of `path` (`stats`)."""
+    found = instance.evidence.get("stats", {}).get(path)
+    if found is None:
+        raise EvidenceError(f"{path}: not inspected")
+    if "error" in found:
+        raise EvidenceError(f"{path}: {privilege(found['error'])}")
+    return found
+
+
+def jvm_args(instance):
+    """The running JVM's argv; None when not running."""
+    return instance.evidence.get("jvm_args")

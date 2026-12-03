@@ -4,6 +4,7 @@ import re
 
 from .. import tomcat_config as config
 from ..report import Control, Outcome
+from . import _common as common
 
 POLICY_DEFAULTS = {
     # CIS 7.5: request date and time, URL, remote and local IP, method,
@@ -28,14 +29,14 @@ _FIELD = re.compile(r"%\w")
 
 
 def _apps(instance):
-    return sorted(config.webapps(instance))
+    return sorted(common.applications(instance))
 
 
 def _app_logging(instance):
     apps = _apps(instance)
     if not apps:
         return Outcome("NA", None, "No application deployed")
-    paths = [config.app_path(instance, a, "logging") for a in apps]
+    paths = [common.app_path(instance, a, "logging") for a in apps]
     missing = [p for p in paths if p not in instance.evidence.get("files", {})]
     evidence = {"apps": apps, "missing": missing}
     if missing:
@@ -45,10 +46,10 @@ def _app_logging(instance):
 
 def _logging_files(instance):
     """conf/logging.properties and every application's own."""
-    paths = [config.conf_path(instance, "logging.properties")]
+    paths = [common.base_path(instance, "conf", "logging.properties")]
     paths += [
         p
-        for p in (config.app_path(instance, a, "logging") for a in _apps(instance))
+        for p in (common.app_path(instance, a, "logging") for a in _apps(instance))
         if p in instance.evidence.get("files", {})
     ]
     return paths
@@ -61,7 +62,7 @@ def _is_off(props, key):
 def _file_handler(instance):
     files, failing = {}, []
     for path in _logging_files(instance):
-        props = config.properties_file(instance, path)
+        props = common.properties_file(instance, path)
         handlers = config.handlers(props)
         file_handlers = [h for h in handlers if h.endswith("FileHandler")]
         on = [h for h in file_handlers if not _is_off(props, f"{h}.level")]
@@ -77,8 +78,8 @@ def _file_handler(instance):
 def _app_contexts(instance):
     """(path, tree or None) of every application's META-INF/context.xml."""
     return [
-        (path, config.xml(instance, path, required=False))
-        for path in (config.app_path(instance, a, "context") for a in _apps(instance))
+        (path, common.xml(instance, path, optional=True))
+        for path in (common.app_path(instance, a, "context") for a in _apps(instance))
     ]
 
 
@@ -87,7 +88,7 @@ def _valves(tree):
         return []
     return [
         v
-        for v in config.elements(tree, "Valve")
+        for v in common.elements(tree, "Valve")
         if v.get("className") in ACCESS_LOG_VALVES
     ]
 
@@ -105,7 +106,7 @@ def _class_name(instance):
 
 def _valve_directories(instance):
     valves = [
-        config.where(path, v) | {"directory": v.get("directory", "logs")}
+        common.location(path, v) | {"directory": v.get("directory", "logs")}
         for path, tree in _app_contexts(instance)
         for v in _valves(tree)
     ]
@@ -135,7 +136,7 @@ def _pattern(instance):
             pattern = valve.get("pattern", "common")
             missing = [f for f in required if f not in _fields(pattern)]
             valves.append(
-                config.where(path, valve) | {"pattern": pattern, "missing": missing}
+                common.location(path, valve) | {"pattern": pattern, "missing": missing}
             )
     evidence = {"required": required, "valves": valves, "without_valve": without}
     if without or any(v["missing"] for v in valves):
@@ -148,7 +149,7 @@ def _log_dirs(instance):
     home = instance.evidence.get("catalina_home")
     dirs = []
     for path in _logging_files(instance):
-        props = config.properties_file(instance, path)
+        props = common.properties_file(instance, path)
         for directory in config.file_handler_dirs(props, base, home).values():
             if directory not in dirs:
                 dirs.append(directory)
@@ -170,7 +171,7 @@ def _log_dir_location(instance):
     owner = instance.policy["log_dir_owner"]
     group = instance.policy["log_dir_group"]
     dirs = [
-        {"dir": d} | config.stat(instance, d) | {"secure": False}
+        {"dir": d} | common.stat(instance, d) | {"secure": False}
         for d in _log_dirs(instance)
     ]
     for entry in dirs:

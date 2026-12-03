@@ -250,11 +250,17 @@ def _keystore_bundle(keystores):
 
 
 def test_keystores_are_reported_by_metadata():
-    metadata = {"owner": "root", "group": "tomcat", "mode": "0640"}
+    metadata = {
+        "exists": True,
+        "isdir": False,
+        "owner": "root",
+        "group": "tomcat",
+        "mode": "0640",
+    }
     bundle = _keystore_bundle(
         {
             KEYSTORE: metadata,
-            "/etc/pki/tomcat/trust.jks": {"error": "file not found"},
+            "/etc/pki/tomcat/trust.jks": {"exists": False},
         }
     )
 
@@ -263,7 +269,7 @@ def test_keystores_are_reported_by_metadata():
     [connector] = record["evidence"]["connectors"]
     assert connector["keystores"] == [
         {"attribute": "truststoreFile", "path": "/etc/pki/tomcat/trust.jks"}
-        | {"error": "file not found"},
+        | {"exists": False},
         {"attribute": "certificateKeystoreFile", "path": KEYSTORE} | metadata,
     ]
 

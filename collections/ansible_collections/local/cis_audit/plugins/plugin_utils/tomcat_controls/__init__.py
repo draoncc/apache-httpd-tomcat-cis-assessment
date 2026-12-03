@@ -5,9 +5,12 @@ controls in each benchmark (a control present in one benchmark only is in
 that tuple only) and, when its controls take policy, `POLICY_DEFAULTS`
 (checks read `instance.policy[key]`). Its rule toggles and policy defaults
 live in
-`roles/tomcat_cis_audit/defaults/main/section<N>.yml`. Helpers several
-sections use live in `_common.py`. Section modules are found by file name,
-so adding a section edits nothing here.
+`roles/tomcat_cis_audit/defaults/main/section<N>.yml`. Every helper
+several sections use (reading collected files, listings and metadata from
+a bundle instance) lives in `_common.py`; config file formats collection
+shares (XML parser, .properties, `${catalina.*}`) in `../tomcat_config.py`.
+Section modules are found by file name, so adding a section edits nothing
+here.
 """
 
 import importlib
