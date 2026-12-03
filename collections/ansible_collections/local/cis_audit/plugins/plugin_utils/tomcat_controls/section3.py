@@ -1,7 +1,7 @@
 """CIS section 3: Protect the Shutdown Port."""
 
 from ..report import Control, Outcome
-from ._common import where
+from ._common import location
 
 DEFAULT_SHUTDOWN = "SHUTDOWN"
 DEFAULT_PORT = "8005"
@@ -10,7 +10,7 @@ DEFAULT_PORT = "8005"
 def _shutdown_command(instance):
     server = instance.server_xml.getroot()
     shutdown = server.get("shutdown")
-    evidence = where(instance, server) | {
+    evidence = location(instance.evidence["path"], server) | {
         "port": server.get("port"),
         "shutdown": shutdown,
     }
@@ -36,7 +36,7 @@ def _shutdown_control():
 def _shutdown_port(instance):
     server = instance.server_xml.getroot()
     port = server.get("port")
-    evidence = where(instance, server) | {"port": port}
+    evidence = location(instance.evidence["path"], server) | {"port": port}
     if port is None:
         evidence["default"] = DEFAULT_PORT
         return Outcome(

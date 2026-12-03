@@ -5,7 +5,8 @@ import re
 
 from ..posix import privilege
 from ..report import Control, EvidenceError, Outcome
-from ._common import base_path, config_xml, connector, connectors, webapps
+from ..tomcat_config import properties
+from ._common import base_path, connector, connectors, is_true, webapps, xml
 
 # A Server header naming the product, its connector or a version number.
 _REVEALING_SERVER = re.compile(r"tomcat|coyote|\d+\.\d+", re.IGNORECASE)
@@ -21,18 +22,6 @@ def server_info_overrides(base, home):
     return list(
         dict.fromkeys(posixpath.join(d, "lib", SERVER_INFO) for d in (base, home))
     )
-
-
-def properties(content):
-    """key=value (or key: value) pairs of a Java .properties file."""
-    found = {}
-    for line in content.splitlines():
-        line = line.strip()
-        if not line or line[0] in "#!":
-            continue
-        key, _, value = line.replace(":", "=", 1).partition("=")
-        found.setdefault(key.strip(), value.strip())
-    return found
 
 
 def _server_info(instance):
@@ -67,16 +56,11 @@ def _advertised(key):
     return check
 
 
-def _is_true(value):
-    # Tomcat sets boolean attributes with Boolean.parseBoolean.
-    return (value or "").lower() == "true"
-
-
 def _x_powered_by(instance):
     offending = [
         connector(c, "xpoweredBy")
         for c in connectors(instance)
-        if _is_true(c.get("xpoweredBy"))
+        if is_true(c.get("xpoweredBy"))
     ]
     evidence = {"file": instance.evidence["path"], "connectors": offending}
     if offending:
@@ -123,7 +107,7 @@ def _throwable_error_page(root):
 
 def _stack_traces(instance):
     path = base_path(instance, "conf", "web.xml")
-    page = _throwable_error_page(config_xml(instance, path))
+    page = _throwable_error_page(xml(instance, path))
     evidence = {"file": path, "line": page.sourceline if page is not None else None}
     if page is None:
         return Outcome(
@@ -155,12 +139,12 @@ def _trace(instance):
     allowing = [
         connector(c, "allowTrace")
         for c in connectors(instance)
-        if _is_true(c.get("allowTrace"))
+        if is_true(c.get("allowTrace"))
     ]
-    conf = config_xml(instance, base_path(instance, "conf", "web.xml"))
+    conf = xml(instance, base_path(instance, "conf", "web.xml"))
     lacking = []
     for path in _application_web_xmls(instance):
-        root = config_xml(instance, path, optional=True)
+        root = xml(instance, path, optional=True)
         if root is not None and not _denies_trace(root):
             lacking.append(path)
     # conf/web.xml constraints apply to every application.

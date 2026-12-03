@@ -7,7 +7,6 @@ from functools import cached_property
 
 from lxml import etree
 
-from .posix import privilege
 from .redaction import Redactor, is_secret_name
 from .report import (
     LEVELS,
@@ -25,6 +24,7 @@ from .tomcat_controls import (
     TOMCAT_9,
     TOMCAT_10_1,
 )
+from .tomcat_controls._common import xml
 from .waivers import Waivers
 
 BUNDLE_SCHEMA_VERSION = 1
@@ -35,9 +35,6 @@ TOMCAT_10_1_BENCHMARK = Benchmark("CIS Apache Tomcat 10.1 Benchmark", "v1.0.0")
 NO_BENCHMARK = Benchmark(None, None)
 
 _VERSION = re.compile(r"^(?P<major>\d+)\.(?P<minor>\d+)(?:\.\d+)*$")
-
-# Entities and DTDs stay unresolved: server.xml comes from the target.
-_PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
 
 
 class Instance:
@@ -54,17 +51,7 @@ class Instance:
 
     @cached_property
     def server_xml(self):
-        path = self.evidence["path"]
-        collected = self.evidence["files"].get(path)
-        if not collected or "content" not in collected:
-            reason = (collected or {}).get("error", "not collected")
-            raise EvidenceError(f"{path}: {privilege(reason)}")
-        try:
-            return etree.ElementTree(
-                etree.fromstring(collected["content"].encode(), _PARSER)
-            )
-        except etree.XMLSyntaxError as exc:
-            raise EvidenceError(f"{path}: not well-formed XML: {exc}") from exc
+        return etree.ElementTree(xml(self, self.evidence["path"]))
 
     @cached_property
     def redactor(self):

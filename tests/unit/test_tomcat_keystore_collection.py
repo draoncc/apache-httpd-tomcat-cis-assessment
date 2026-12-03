@@ -54,6 +54,7 @@ def test_stat_results_become_metadata_by_path():
                 "item": "/etc/pki/a.jks",
                 "stat": {
                     "exists": True,
+                    "isdir": False,
                     "pw_name": "root",
                     "gr_name": "tomcat",
                     "mode": "0640",
@@ -66,8 +67,14 @@ def test_stat_results_become_metadata_by_path():
     }
 
     assert tomcat_keystore_metadata(stats) == {
-        "/etc/pki/a.jks": {"owner": "root", "group": "tomcat", "mode": "0640"},
-        "/etc/pki/gone.jks": {"error": "file not found"},
+        "/etc/pki/a.jks": {
+            "exists": True,
+            "isdir": False,
+            "owner": "root",
+            "group": "tomcat",
+            "mode": "0640",
+        },
+        "/etc/pki/gone.jks": {"exists": False},
         "/etc/pki/denied.jks": {"error": "Permission denied"},
     }
 

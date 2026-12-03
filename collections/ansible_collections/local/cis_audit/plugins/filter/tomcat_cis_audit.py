@@ -153,7 +153,7 @@ def tomcat_instance_evidence(
             "catalina_home": paths["home"],
             "running": candidate["running"],
             "product_version": _product_version(entries),
-            "server_info": section2.properties(entries[1]) if entries else None,
+            "server_info": tomcat_config.properties(entries[1]) if entries else None,
             "files": ({path: _file(server_xml)} if path else {}) | collected,
             "commands": {
                 key: _command(result)
@@ -174,12 +174,25 @@ def tomcat_keystore_paths(server_xml, paths):
     return tomcat_keystores.paths(text, paths["base"], paths["home"])
 
 
-def tomcat_keystore_metadata(stats):
-    """Owner, group and mode of each stat'ed key file, by path."""
+def _stat(result):
+    """Bundle metadata of one `ansible.builtin.stat` loop result."""
+    if result.get("failed") or "stat" not in result:
+        return {"error": result.get("msg", "not inspected")}
+    found = result["stat"]
+    if not found.get("exists"):
+        return {"exists": False}
     return {
-        result["item"]: tomcat_keystores.metadata(result)
-        for result in stats.get("results", [])
+        "exists": True,
+        "isdir": found.get("isdir"),
+        "owner": found.get("pw_name"),
+        "group": found.get("gr_name"),
+        "mode": found.get("mode"),
     }
+
+
+def tomcat_keystore_metadata(stats):
+    """Metadata of each stat'ed key file, by path."""
+    return {result["item"]: _stat(result) for result in stats.get("results", [])}
 
 
 def tomcat_config_paths(paths, webapps, conf):
@@ -203,21 +216,6 @@ def tomcat_log_dirs(paths, config):
     return wrap_var(
         tomcat_config.log_dirs(paths["base"], paths["home"], _slurped_texts(config))
     )
-
-
-def _stat(result):
-    if "stat" not in result:
-        return {"error": result.get("msg", "not inspected")}
-    found = result["stat"]
-    if not found.get("exists"):
-        return {"exists": False}
-    return {
-        "exists": True,
-        "isdir": found.get("isdir"),
-        "owner": found.get("pw_name"),
-        "group": found.get("gr_name"),
-        "mode": found.get("mode"),
-    }
 
 
 def _webapps(found):

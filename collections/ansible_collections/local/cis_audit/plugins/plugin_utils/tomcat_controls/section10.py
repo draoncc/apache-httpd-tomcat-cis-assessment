@@ -2,9 +2,8 @@
 
 import posixpath
 
-from .. import tomcat_config as config
 from ..report import Control, EvidenceError, Outcome
-from ._common import where
+from . import _common as common
 
 POLICY_DEFAULTS = {
     # CIS 10.9: longest Connector connectionTimeout, in ms (Tomcat's default).
@@ -33,14 +32,10 @@ def _is_ajp(connector):
     return "ajp" in (connector.get("protocol") or "").lower()
 
 
-def _connectors(instance):
-    return list(instance.server_xml.getroot().iter("Connector"))
-
-
 def _remote_addr_valves(tree, path):
     return [
-        config.where(path, v) | {"allow": v.get("allow"), "deny": v.get("deny")}
-        for v in config.elements(tree, "Valve")
+        common.location(path, v) | {"allow": v.get("allow"), "deny": v.get("deny")}
+        for v in common.elements(tree, "Valve")
         if v.get("className") in REMOTE_ADDR_VALVES
     ]
 
@@ -57,11 +52,11 @@ def _admin_restricted(instance):
 def _manager_files(instance, kind):
     """Manager application config files of `kind` that were collected."""
     files = instance.evidence.get("files", {})
-    paths = [config.app_path(instance, MANAGER, kind)] if kind != "descriptor" else []
+    paths = [common.app_path(instance, MANAGER, kind)] if kind != "descriptor" else []
     if kind in ("context", "descriptor"):
         paths += [
             p
-            for p in config.descriptors(instance)
+            for p in common.descriptors(instance)
             if posixpath.basename(p) == f"{MANAGER}.xml"
         ]
     return [p for p in paths if p in files]
@@ -71,7 +66,7 @@ def _manager_restricted(instance):
     valves = [
         valve
         for path in _manager_files(instance, "context")
-        for valve in _remote_addr_valves(config.xml(instance, path), path)
+        for valve in _remote_addr_valves(common.xml(instance, path), path)
     ]
     return Outcome(
         "MANUAL",
@@ -83,7 +78,7 @@ def _manager_restricted(instance):
 def _manager_web_values(instance, name):
     values = []
     for path in _manager_files(instance, "web"):
-        for element in config.elements(config.xml(instance, path), name):
+        for element in common.elements(common.xml(instance, path), name):
             values.append((element.text or "").strip())
     return values
 
@@ -103,7 +98,7 @@ def _manager_renamed(instance):
     base = instance.evidence["catalina_base"]
     present = [
         posixpath.join(base, "webapps", app)
-        for app in config.webapps(instance)
+        for app in common.applications(instance)
         if app == MANAGER
     ] + _manager_files(instance, "descriptor")
     return Outcome(
@@ -115,7 +110,7 @@ def _manager_renamed(instance):
 
 def _manager_digest(instance):
     realms = [
-        where(instance, r)
+        common.location(instance.evidence["path"], r)
         | {
             "className": r.get("className"),
             "digest": r.get("digest"),
@@ -151,7 +146,7 @@ def _partition(instance):
 
 def _jvm_properties(*names):
     def check(instance):
-        args = config.jvm_args(instance)
+        args = common.jvm_args(instance)
         found = dict.fromkeys(names)
         for arg in args or []:
             name, _, value = arg.removeprefix("-D").partition("=")
@@ -188,13 +183,13 @@ def _connector_limit(attribute, key, http_default, ajp_default):
     def check(instance):
         limit = instance.policy[key]
         connectors = []
-        for c in _connectors(instance):
+        for c in common.connectors(instance):
             if _is_ajp(c) and ajp_default is None:
                 continue
             default = ajp_default if _is_ajp(c) else http_default
             value = _int(c, attribute, default, instance)
             connectors.append(
-                where(instance, c)
+                common.location(instance.evidence["path"], c)
                 | {
                     "port": c.get("port"),
                     "protocol": c.get("protocol"),
@@ -211,10 +206,10 @@ def _connector_limit(attribute, key, http_default, ajp_default):
 
 
 def _force_ssl(instance):
-    path = config.conf_path(instance, "web.xml")
+    path = common.base_path(instance, "conf", "web.xml")
     guarantees = [
-        config.where(path, e) | {"value": (e.text or "").strip()}
-        for e in config.elements(config.xml(instance, path), "transport-guarantee")
+        common.location(path, e) | {"value": (e.text or "").strip()}
+        for e in common.elements(common.xml(instance, path), "transport-guarantee")
     ]
     evidence = {"transport_guarantee": guarantees}
     if not any(g["value"] == "CONFIDENTIAL" for g in guarantees):
@@ -226,7 +221,7 @@ def _force_ssl(instance):
 
 def _app_of(instance, path):
     """Application a context file belongs to; None for conf/context.xml."""
-    if path == config.conf_path(instance, "context.xml"):
+    if path == common.base_path(instance, "conf", "context.xml"):
         return None
     if path.endswith("/META-INF/context.xml"):
         return posixpath.basename(posixpath.dirname(posixpath.dirname(path)))
@@ -237,15 +232,17 @@ def _context_attribute(attribute, elements=("Context",), allowed=None):
     def check(instance):
         exempt = instance.policy[allowed] if allowed else []
         on = []
-        for path in config.context_files(instance):
+        for path in common.context_files(instance):
             if _app_of(instance, path) in exempt:
                 continue
-            tree = config.xml(instance, path)
+            tree = common.xml(instance, path)
             for name in elements:
-                for e in config.elements(tree, name):
-                    if config.is_true(e.get(attribute)):
-                        on.append(config.where(path, e) | {attribute: e.get(attribute)})
-        evidence = {"files": config.context_files(instance), "on": on}
+                for e in common.elements(tree, name):
+                    if common.is_true(e.get(attribute)):
+                        on.append(
+                            common.location(path, e) | {attribute: e.get(attribute)}
+                        )
+        evidence = {"files": common.context_files(instance), "on": on}
         if exempt:
             evidence["exempt"] = exempt
         if on:
@@ -257,11 +254,11 @@ def _context_attribute(attribute, elements=("Context",), allowed=None):
 
 def _enable_lookups(instance):
     connectors = [
-        where(instance, c)
+        common.location(instance.evidence["path"], c)
         | {"port": c.get("port"), "enableLookups": c.get("enableLookups")}
-        for c in _connectors(instance)
+        for c in common.connectors(instance)
     ]
-    on = [c for c in connectors if config.is_true(c["enableLookups"])]
+    on = [c for c in connectors if common.is_true(c["enableLookups"])]
     evidence = {"connectors": connectors}
     if on:
         return Outcome("FAIL", evidence, "Connector with enableLookups true")
@@ -278,7 +275,9 @@ def _server_listeners(instance, class_name):
 
 def _memory_leak_listener(instance):
     found = _server_listeners(instance, MEMORY_LEAK_LISTENER)
-    evidence = {"listeners": [where(instance, x) for x in found]}
+    evidence = {
+        "listeners": [common.location(instance.evidence["path"], x) for x in found]
+    }
     if not found:
         return Outcome("FAIL", evidence, "No JreMemoryLeakPreventionListener")
     return Outcome("PASS", evidence, "JreMemoryLeakPreventionListener present")
@@ -297,7 +296,7 @@ def _security_listener(instance):
             strict = False
         listed = {u.strip().lower() for u in checked.split(",")}
         listeners.append(
-            where(instance, x)
+            common.location(instance.evidence["path"], x)
             | {
                 "checkedOsUsers": checked,
                 "minimumUmask": minimum,
@@ -317,24 +316,22 @@ def _security_listener(instance):
 
 
 def _logged(instance, app):
-    paths = [config.conf_path(instance, "context.xml")]
-    paths += [p for p in config.context_files(instance) if _app_of(instance, p) == app]
+    paths = [common.base_path(instance, "conf", "context.xml")]
+    paths += [p for p in common.context_files(instance) if _app_of(instance, p) == app]
     for path in dict.fromkeys(paths):
-        tree = config.xml(instance, path, required=False)
-        if tree is not None and config.is_true(
-            tree.getroot().get("logEffectiveWebXml")
-        ):
+        tree = common.xml(instance, path, optional=True)
+        if tree is not None and common.is_true(tree.get("logEffectiveWebXml")):
             return True
     return False
 
 
 def _web_xml_settings(instance):
     apps = []
-    for app in sorted(config.webapps(instance)):
-        tree = config.xml(instance, config.app_path(instance, app, "web"), False)
-        complete = tree is not None and config.is_true(
-            tree.getroot().get("metadata-complete")
+    for app in sorted(common.applications(instance)):
+        tree = common.xml(
+            instance, common.app_path(instance, app, "web"), optional=True
         )
+        complete = tree is not None and common.is_true(tree.get("metadata-complete"))
         apps.append(
             {
                 "app": app,

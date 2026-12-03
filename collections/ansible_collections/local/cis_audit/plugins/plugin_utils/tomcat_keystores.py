@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 
 from lxml import etree
 
+from .tomcat_config import PARSER, expand
+
 # File attributes of Connector (legacy), SSLHostConfig and Certificate.
 KEY_FILE_ATTRIBUTES = (
     "keystoreFile",
@@ -27,14 +29,11 @@ KEY_FILE_ATTRIBUTES = (
 _ELEMENTS = ("Connector", "SSLHostConfig", "Certificate")
 _URI = re.compile(r"^[A-Za-z][\w+.-]*:")
 
-_PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
 
-
-def resolve(value, base, home):
+def local_path(value, base, home):
     """Local path Tomcat loads `value` from (relative: under CATALINA_BASE),
     or None when it is not a local file (a URI, an unknown property)."""
-    value = value.replace("${catalina.base}", base or "")
-    value = value.replace("${catalina.home}", home or "")
+    value = expand(value, base, home)
     if "${" in value:
         return None
     if value.startswith("file:"):
@@ -57,26 +56,12 @@ def paths(server_xml, base, home):
     """Sorted local paths of every key file in `server_xml` (text); empty
     when it does not parse."""
     try:
-        root = etree.fromstring(server_xml.encode(), _PARSER)
+        root = etree.fromstring(server_xml.encode(), PARSER)
     except etree.XMLSyntaxError:
         return []
     found = {
-        resolve(value, base, home)
+        local_path(value, base, home)
         for element in root.iter(*_ELEMENTS)
         for _, value in key_files(element)
     }
     return sorted(found - {None})
-
-
-def metadata(stat_result):
-    """Bundle entry for one `ansible.builtin.stat` loop result."""
-    if stat_result.get("failed") or "stat" not in stat_result:
-        return {"error": stat_result.get("msg", "not collected")}
-    stat = stat_result["stat"]
-    if not stat.get("exists"):
-        return {"error": "file not found"}
-    return {
-        "owner": stat.get("pw_name"),
-        "group": stat.get("gr_name"),
-        "mode": stat.get("mode"),
-    }

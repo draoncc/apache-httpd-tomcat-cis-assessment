@@ -4,9 +4,8 @@ Tomcat 9 v1.2.0 opens with 9.1 Starting Tomcat with Security Manager;
 Tomcat 10.1 v1.0.0 drops it and renumbers the rest.
 """
 
-from .. import tomcat_config as config
 from ..report import Control, Outcome
-from ._common import where
+from . import _common as common
 
 _SECURITY_MANAGER_ARGS = (
     "-security",
@@ -16,8 +15,8 @@ _SECURITY_MANAGER_ARGS = (
 
 
 def _security_manager(instance):
-    args = config.jvm_args(instance)
-    policy = config.conf_path(instance, "catalina.policy")
+    args = common.jvm_args(instance)
+    policy = common.base_path(instance, "conf", "catalina.policy")
     evidence = {
         "running": instance.evidence.get("running"),
         # Only the Security Manager's own arguments: others may hold secrets.
@@ -38,11 +37,11 @@ def _security_manager(instance):
 def _hosts_off(attribute):
     def check(instance):
         hosts = [
-            where(instance, h)
+            common.location(instance.evidence["path"], h)
             | {"name": h.get("name"), attribute: h.get(attribute, "true")}
             for h in instance.server_xml.getroot().iter("Host")
         ]
-        on = [h["name"] for h in hosts if config.is_true(h[attribute])]
+        on = [h["name"] for h in hosts if common.is_true(h[attribute])]
         evidence = {"hosts": hosts}
         if on:
             return Outcome("FAIL", evidence, f"{attribute} on for Host {', '.join(on)}")

@@ -1,7 +1,7 @@
 """CIS section 8: Configure Catalina Policy."""
 
-from .. import tomcat_config as config
 from ..report import Control, Outcome
+from . import _common as common
 
 POLICY_DEFAULTS = {
     # CIS 8.1: packages package.access must restrict (its default list).
@@ -16,8 +16,8 @@ POLICY_DEFAULTS = {
 
 
 def _package_access(instance):
-    path = config.conf_path(instance, "catalina.properties")
-    value = config.properties_file(instance, path).get("package.access")
+    path = common.base_path(instance, "conf", "catalina.properties")
+    value = common.properties_file(instance, path).get("package.access")
     restricted = [p.strip() for p in (value or "").split(",") if p.strip()]
     missing = [p for p in instance.policy["package_access"] if p not in restricted]
     evidence = {"file": path, "package.access": restricted, "missing": missing}
