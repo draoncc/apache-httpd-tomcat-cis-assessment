@@ -32,6 +32,12 @@ export CIS_AUDIT_MOLECULE_SUFFIX ?= -$(shell printf %s '$(CURDIR)' | sha1sum | c
 export ANSIBLE_DISPLAY_OK_HOSTS := false
 export ANSIBLE_DISPLAY_SKIPPED_HOSTS := false
 
+# One run per scenario per machine: parallel worktrees queue for the Podman
+# host rather than share it (five concurrent runs took 15-20 min each).
+# Different scenarios still run side by side. MOLECULE_LOCK= runs unlocked.
+MOLECULE_LOCK ?= $(HOME)/.cache/cis-audit-molecule
+molecule_test = $(if $(MOLECULE_LOCK),mkdir -p $(dir $(MOLECULE_LOCK)) && flock --verbose $(MOLECULE_LOCK)-$(1).lock )molecule test -s $(1)
+
 # SCENARIO=default (HTTPD) or SCENARIO=tomcat runs one scenario; unset, all.
 # Scenarios name their containers apart: `make -j2 molecule` runs both.
 SCENARIOS := default tomcat
@@ -40,7 +46,7 @@ SCENARIO ?=
 molecule: $(addprefix molecule-,$(or $(SCENARIO),$(SCENARIOS)))
 
 $(addprefix molecule-,$(SCENARIOS)): molecule-%: deps
-	molecule test -s $*
+	$(call molecule_test,$*)
 
 # Opt-in VM suite (docs/testing.md): not in check or CI. Run inside
 # `nix develop .#vm` on a host with libvirtd and the RHEL boxes.
@@ -51,17 +57,19 @@ molecule-vm: export ANSIBLE_LIBRARY = $(shell python3 -c 'import molecule_plugin
 molecule-vm: export CIS_AUDIT_CONTROLLER_PYTHON = $(shell command -v python3)
 
 molecule-vm molecule-vm-delegated: molecule-%: deps
-	molecule test -s $*
+	$(call molecule_test,$*)
 
 # Regenerate the pytest fixtures (tests/unit/fixtures/<role>/<platform>.json)
 # from bundles Molecule collects.
 fixtures: fixtures-httpd fixtures-tomcat
 
+fixtures-httpd: export CIS_AUDIT_BUNDLE_DUMP_DIR = $(CURDIR)/tests/unit/fixtures/httpd
 fixtures-httpd: deps
-	CIS_AUDIT_BUNDLE_DUMP_DIR=$(CURDIR)/tests/unit/fixtures/httpd molecule test -s default
+	$(call molecule_test,default)
 
+fixtures-tomcat: export CIS_AUDIT_BUNDLE_DUMP_DIR = $(CURDIR)/tests/unit/fixtures/tomcat
 fixtures-tomcat: deps
-	CIS_AUDIT_BUNDLE_DUMP_DIR=$(CURDIR)/tests/unit/fixtures/tomcat molecule test -s tomcat
+	$(call molecule_test,tomcat)
 
 # Regenerate benchmarks/*.yml (id, title, section, level, automated per
 # control) from the CIS PDFs.
