@@ -2,9 +2,13 @@
 
 Run before and after the audit; the two must be identical. Runs on the
 target's Python (3.12). Each exemption below is listed, with its reason, in
-docs/testing.md (Read-only snapshot); add new ones there too.
+docs/testing.md (Read-only snapshot); add new ones there too. Scenarios
+add their own with --exclude PATH and --ignore-service GLOB (the VM suite:
+molecule/vm/molecule.yml).
 """
 
+import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -38,17 +42,18 @@ def _entry(path):
     return entry
 
 
-def files():
+def files(exclude):
     tree = {}
     for root, dirs, names in os.walk("/"):
-        dirs[:] = [d for d in dirs if os.path.join(root, d) not in EXCLUDE]
+        dirs[:] = [d for d in dirs if os.path.join(root, d) not in exclude]
+        names = [n for n in names if os.path.join(root, n) not in exclude]
         for name in dirs + names:
             path = os.path.join(root, name)
             tree[path] = _entry(path)
     return tree
 
 
-def services():
+def services(ignore):
     out = subprocess.run(
         [
             "systemctl",
@@ -62,7 +67,23 @@ def services():
     blocks = [
         dict(ln.split("=", 1) for ln in b.splitlines()) for b in out.split("\n\n")
     ]
-    return {b["Id"]: b for b in blocks if "Id" in b}
+    return {
+        b["Id"]: b
+        for b in blocks
+        if "Id" in b and not any(fnmatch.fnmatch(b["Id"], g) for g in ignore)
+    }
 
 
-print(json.dumps({"files": files(), "services": services()}, sort_keys=True))
+parser = argparse.ArgumentParser()
+parser.add_argument("--exclude", action="append", default=[])
+parser.add_argument("--ignore-service", action="append", default=[])
+args = parser.parse_args()
+print(
+    json.dumps(
+        {
+            "files": files(EXCLUDE | set(args.exclude)),
+            "services": services(args.ignore_service),
+        },
+        sort_keys=True,
+    )
+)
