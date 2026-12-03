@@ -10,8 +10,9 @@ listed by collection, `commands.permissions`), as CIS's `find -follow
 - mode: none of the bits CIS forbids.
 
 CIS names `$CATALINA_HOME/conf`, `logs`, `temp`, `webapps` and the config
-files; Tomcat reads those from `$CATALINA_BASE` (the same directory when
-there is one instance), so they are checked there. `bin` stays under
+files; Tomcat reads those from `$CATALINA_BASE`. So they are checked under
+both when the two differ, each location reported on its own; a path absent
+from one location does not apply there only. `bin` stays under
 `$CATALINA_HOME`. Tomcat 9 v1.2.0 and 10.1 v1.0.0 share 4.1-4.15.
 """
 
@@ -39,21 +40,28 @@ _READ_ONLY_FILE = 0o377  # o+rwx,g+rwx,u+wx (web.xml)
 class _Target:
     id: str
     title: str
-    root: str  # "home" or "base"
+    # "home", "base", or "both": CIS's $CATALINA_HOME path and the
+    # $CATALINA_BASE one Tomcat reads.
+    root: str
     parts: tuple
     forbidden: int
     # CATALINA_HOME / CATALINA_BASE themselves: missing is ERROR, not NA.
     required: bool = False
 
-    def path(self, home, base):
-        root = {"home": home, "base": base}[self.root]
-        return posixpath.join(posixpath.normpath(root), *self.parts)
+    def paths(self, home, base):
+        """Locations to check, CATALINA_BASE's first, each once."""
+        roots = {"home": [home], "base": [base], "both": [base, home]}[self.root]
+        return list(
+            dict.fromkeys(
+                posixpath.join(posixpath.normpath(r), *self.parts) for r in roots
+            )
+        )
 
 
 def _config_file(id_, name, title=None):
     forbidden = _READ_ONLY_FILE if name == "web.xml" else _FILE
     title = title or f"Restrict access to Tomcat {name}"
-    return _Target(id_, title, "base", ("conf", name), forbidden)
+    return _Target(id_, title, "both", ("conf", name), forbidden)
 
 
 _TARGETS = (
@@ -62,21 +70,21 @@ _TARGETS = (
     _Target(
         "4.3",
         "Restrict access to Tomcat configuration directory",
-        "base",
+        "both",
         ("conf",),
         _DIRECTORY,
     ),
     _Target(
         "4.4",
         "Restrict access to Tomcat logs directory",
-        "base",
+        "both",
         ("logs",),
         _DIRECTORY_GROUP_WRITABLE,
     ),
     _Target(
         "4.5",
         "Restrict access to Tomcat temp directory",
-        "base",
+        "both",
         ("temp",),
         _DIRECTORY_GROUP_WRITABLE,
     ),
@@ -90,7 +98,7 @@ _TARGETS = (
     _Target(
         "4.7",
         "Restrict access to Tomcat web application directory",
-        "base",
+        "both",
         ("webapps",),
         _DIRECTORY,
     ),
@@ -111,7 +119,7 @@ def listed_paths(home, base):
     """Paths collection lists for section 4, or none without both roots."""
     if not home or not base:
         return []
-    return list(dict.fromkeys(t.path(home, base) for t in _TARGETS))
+    return list(dict.fromkeys(p for t in _TARGETS for p in t.paths(home, base)))
 
 
 def _first_line(result):
@@ -164,28 +172,38 @@ def _entry(instance, path):
     raise EvidenceError(f"{path} was not listed")
 
 
+def _problems(entry, owner, group, forbidden):
+    problems = []
+    if entry.owner != owner:
+        problems.append(f"owner {entry.owner}, not {owner}")
+    if entry.group != group:
+        problems.append(f"group {entry.group}, not {group}")
+    if granted := entry.mode & forbidden:
+        problems.append(f"mode {entry.mode:04o} grants {granted:04o}")
+    return problems
+
+
 def _check(target):
     def check(instance):
         evidence = instance.evidence
-        path = target.path(evidence["catalina_home"], evidence["catalina_base"])
+        paths = target.paths(evidence["catalina_home"], evidence["catalina_base"])
         account = service_account_of(instance)
-        entry = _entry(instance, path)
-        if entry is None:
-            if target.required:
-                raise EvidenceError(f"{path} does not exist")
-            return Outcome(
-                "NA", {"path": path, "missing": True}, f"{path} does not exist"
-            )
         owner = instance.policy["config_owner"]
         group = account["group"]
-        problems = []
-        if entry.owner != owner:
-            problems.append(f"owner {entry.owner}, not {owner}")
-        if entry.group != group:
-            problems.append(f"group {entry.group}, not {group}")
-        if granted := entry.mode & target.forbidden:
-            problems.append(f"mode {entry.mode:04o} grants {granted:04o}")
-        report = entry.report() | {
+        locations, failing = [], []
+        for path in paths:
+            entry = _entry(instance, path)
+            if entry is None:
+                if target.required:
+                    raise EvidenceError(f"{path} does not exist")
+                locations.append({"path": path, "missing": True})
+                continue
+            problems = _problems(entry, owner, group, target.forbidden)
+            locations.append(entry.report() | {"problems": problems})
+            if problems:
+                failing.append(f"{path}: " + "; ".join(problems))
+        report = {
+            "paths": locations,
             "expected": {
                 "owner": owner,
                 "group": group,
@@ -193,9 +211,12 @@ def _check(target):
             },
             "account": {"user": account.get("user"), "group": group},
         }
-        if problems:
-            return Outcome("FAIL", report, f"{path}: " + "; ".join(problems))
-        return Outcome("PASS", report, f"{path} is restricted")
+        if failing:
+            return Outcome("FAIL", report, "; ".join(failing))
+        present = [loc["path"] for loc in locations if not loc.get("missing")]
+        if not present:
+            return Outcome("NA", report, f"{' and '.join(paths)} do not exist")
+        return Outcome("PASS", report, f"{', '.join(present)} restricted")
 
     return check
 

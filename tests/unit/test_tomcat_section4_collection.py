@@ -82,7 +82,16 @@ def test_paths_listed_are_home_base_and_their_config():
     assert paths[:2] == ["/opt/h", "/opt/b"]
     assert "/opt/h/bin" in paths
     assert "/opt/b/conf/web.xml" in paths
-    assert "/opt/h/conf/web.xml" not in paths
+    # CIS names $CATALINA_HOME's: checked too when it is not the base.
+    assert "/opt/h/conf/web.xml" in paths
+    assert "/opt/b/bin" not in paths
+
+
+def test_one_install_lists_each_path_once():
+    paths = tomcat_permission_paths({"home": "/opt/t", "base": "/opt/t"})
+
+    assert len(paths) == len(set(paths))
+    assert paths.count("/opt/t/conf") == 1
 
 
 def test_no_paths_without_home_and_base():
