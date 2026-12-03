@@ -1,0 +1,79 @@
+---
+# A RHEL box starts where the container images' Dockerfile.j2 leaves off
+# for containers: Python 3.12, the scenarios' packages, quiet timers. Then
+# both container scenarios' prepare plays, unchanged; Tomcat's runs last and
+# its pre-audit snapshot covers both products.
+- name: Bring the VM to the container images' baseline
+  hosts: all
+  # The box's own Python runs dnf until 3.12 is in.
+  vars:
+    ansible_python_interpreter: auto_silent
+    molecule_rhsm_org: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_VM_RHSM_ORG') }}"
+    molecule_rhsm_key: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_VM_RHSM_ACTIVATION_KEY') }}"
+  tasks:
+    # Without these, the box must already have RHEL repositories.
+    - name: Register with Red Hat for BaseOS and AppStream
+      ansible.builtin.command:
+        argv:
+          - subscription-manager
+          - register
+          - --org={{ molecule_rhsm_org }}
+          - --activationkey={{ molecule_rhsm_key }}
+        creates: /etc/pki/consumer/cert.pem
+      when: molecule_rhsm_org | length > 0
+      no_log: true
+
+    - name: Check for Python 3.12
+      ansible.builtin.stat:
+        path: /usr/bin/python3.12
+      register: molecule_python312
+
+    # RHEL 10's python3 is 3.12; RHEL 8 ships it as python3.12.
+    # policycoreutils-python-utils: semanage, for verify.yml's failing side.
+    - name: Install Python 3.12 and the container images' packages
+      ansible.builtin.dnf:
+        name: >-
+          {{ ['procps-ng', 'java-21-openjdk-headless', 'tar', 'gzip', 'policycoreutils-python-utils']
+             + ([] if molecule_python312.stat.exists else ['python3.12']) }}
+        state: present
+
+    # As Dockerfile.j2 masks its three timers (logrotate's before it is
+    # installed), but every timer and cron too: a VM runs them all
+    # (snapshot exemptions, docs/testing.md).
+    - name: List loaded timers and crond
+      ansible.builtin.command:
+        argv: [systemctl, list-units, --all, --plain, --no-legend, "*.timer", crond.service]
+      register: molecule_timers
+      changed_when: false
+
+    - name: Mask timers and crond
+      vars:
+        loaded: "{{ molecule_timers.stdout_lines | map('regex_search', '\\S+\\.(timer|service)') | select | list }}"
+      block:
+        - name: Mask them, loaded or not
+          ansible.builtin.command:
+            argv: >-
+              {{ ['systemctl', 'mask'] + (loaded
+                 + ['dnf-makecache.timer', 'systemd-tmpfiles-clean.timer', 'logrotate.timer', 'crond.service']) | unique }}
+          changed_when: true
+
+        - name: Stop the loaded ones
+          ansible.builtin.command:
+            argv: "{{ ['systemctl', 'stop'] + loaded }}"
+          when: loaded | length > 0
+          changed_when: true
+
+    # Section 11.4's evidence: one httpd boolean on, one off, set here.
+    - name: Set httpd SELinux booleans
+      ansible.builtin.command:
+        argv: [setsebool, -P, "{{ item }}"]
+      loop:
+        - httpd_can_network_connect=on
+        - httpd_enable_homedirs=off
+      changed_when: true
+
+- name: Prepare HTTPD as in the container scenario
+  ansible.builtin.import_playbook: ../default/prepare.yml
+
+- name: Prepare Tomcat as in the container scenario
+  ansible.builtin.import_playbook: ../tomcat/prepare.yml

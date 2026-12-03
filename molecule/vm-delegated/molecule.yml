@@ -1,0 +1,40 @@
+---
+# Fallback for the VM suite where KVM isn't available: the same playbooks
+# against RHEL VMs the user provides and resets, e.g. Hyper-V from Windows
+# (docs/testing.md). Molecule neither creates nor destroys them.
+dependency:
+  name: galaxy
+  enabled: false  # make deps installs collections/requirements.yml
+driver:
+  name: default
+  options:
+    managed: false
+platforms:
+  - name: rhel8
+    groups: [vms, delegated]
+  - name: rhel10
+    groups: [vms, delegated]
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../vm/prepare.yml
+    converge: ../vm/converge.yml
+    verify: ../vm/verify.yml
+    cleanup: ../vm/cleanup.yml
+  inventory:
+    links:
+      group_vars: ../vm/inventory/group_vars
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - dependency
+    - cleanup
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - verify
+    - cleanup
+    - destroy

@@ -1,0 +1,7 @@
+---
+# Both products on one host: one full end-to-end run of each per OS.
+- name: Audit HTTPD
+  ansible.builtin.import_playbook: ../default/converge.yml
+
+- name: Audit Tomcat
+  ansible.builtin.import_playbook: ../tomcat/converge.yml

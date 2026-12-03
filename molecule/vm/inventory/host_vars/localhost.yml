@@ -1,0 +1,6 @@
+---
+# Molecule's vagrant module (create, destroy) imports jinja2 and
+# python-vagrant. The dev shell's python3 has them; the bare interpreter Nix
+# runs ansible-playbook on, implicit localhost's default and first on its
+# PATH, does not. `make molecule-vm` sets the variable.
+ansible_python_interpreter: "{{ lookup('ansible.builtin.env', 'CIS_AUDIT_CONTROLLER_PYTHON') }}"

@@ -1,4 +1,4 @@
-.PHONY: check deps lint ruff test molecule molecule-default molecule-tomcat fixtures fixtures-httpd fixtures-tomcat benchmark-index
+.PHONY: check deps lint ruff test molecule molecule-default molecule-tomcat molecule-vm molecule-vm-delegated fixtures fixtures-httpd fixtures-tomcat benchmark-index
 
 COLLECTIONS_DIR := .ansible/collections
 
@@ -40,6 +40,17 @@ SCENARIO ?=
 molecule: $(addprefix molecule-,$(or $(SCENARIO),$(SCENARIOS)))
 
 $(addprefix molecule-,$(SCENARIOS)): molecule-%: deps
+	molecule test -s $*
+
+# Opt-in VM suite (docs/testing.md): not in check or CI. Run inside
+# `nix develop .#vm` on a host with libvirtd and the RHEL boxes.
+# molecule-vm-delegated: the same against VMs you provide (e.g. Hyper-V).
+# Molecule no longer puts its vagrant driver's module on the library path,
+# and the module needs this python3 (molecule/vm/inventory/host_vars).
+molecule-vm: export ANSIBLE_LIBRARY = $(shell python3 -c 'import molecule_plugins.vagrant as v, os; print(os.path.dirname(v.__file__) + "/modules")')
+molecule-vm: export CIS_AUDIT_CONTROLLER_PYTHON = $(shell command -v python3)
+
+molecule-vm molecule-vm-delegated: molecule-%: deps
 	molecule test -s $*
 
 # Regenerate the pytest fixtures (tests/unit/fixtures/<role>/<platform>.json)

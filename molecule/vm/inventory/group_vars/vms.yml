@@ -1,0 +1,4 @@
+---
+# The VMs only: implicit localhost reads group `all`, and the report and
+# snapshot tasks delegated to it must not sudo on the control node.
+ansible_become: true

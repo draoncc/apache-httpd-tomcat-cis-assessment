@@ -1,0 +1,50 @@
+---
+# Opt-in VM suite (docs/testing.md): what containers can't represent, i.e.
+# SELinux (section 11), plus one full HTTPD and Tomcat run per in-spec OS.
+# Not in `make check` or CI: `make molecule-vm` in `nix develop .#vm`.
+dependency:
+  name: galaxy
+  enabled: false  # make deps installs collections/requirements.yml
+driver:
+  name: vagrant
+  provider:
+    name: libvirt
+platforms:
+  # Boxes are built by the user from RHEL images (docs/testing.md); names
+  # carry the make suffix, so parallel worktrees don't share VMs.
+  - name: rhel8-vm${CIS_AUDIT_MOLECULE_SUFFIX}
+    box: ${CIS_AUDIT_VM_RHEL8_BOX:-cis-audit/rhel8}
+    groups: [vms]
+    memory: 2048
+    cpus: 2
+    config_options:
+      synced_folder: false
+  - name: rhel10-vm${CIS_AUDIT_MOLECULE_SUFFIX}
+    box: ${CIS_AUDIT_VM_RHEL10_BOX:-cis-audit/rhel10}
+    groups: [vms]
+    memory: 2048
+    cpus: 2
+    config_options:
+      synced_folder: false
+provisioner:
+  name: ansible
+  inventory:
+    links:
+      group_vars: inventory/group_vars  # shared with molecule/vm-delegated
+      host_vars: inventory/host_vars
+verifier:
+  name: ansible
+scenario:
+  # As the container scenarios, plus cleanup: unregisters from Red Hat
+  # (prepare.yml registers when CIS_AUDIT_VM_RHSM_* are set).
+  test_sequence:
+    - dependency
+    - cleanup
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - verify
+    - cleanup
+    - destroy
