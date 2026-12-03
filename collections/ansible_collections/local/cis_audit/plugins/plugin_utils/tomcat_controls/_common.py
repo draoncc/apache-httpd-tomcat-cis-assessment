@@ -5,7 +5,7 @@ import posixpath
 
 from lxml import etree
 
-from ..posix import listing, privilege
+from ..posix import listing, privilege, within
 from ..report import EvidenceError
 from ..tomcat_config import APP_FILES, DESCRIPTOR, PARSER, properties
 
@@ -72,13 +72,32 @@ def app_path(instance, app, kind):
     return base_path(instance, "webapps", app, APP_FILES[kind])
 
 
+def _listed(instance, path):
+    """ERROR when collection could not list a directory `path` is in, so a
+    file absent from the bundle may still exist (`unlisted`)."""
+    for directory, reason in instance.evidence.get("unlisted", {}).items():
+        if within(path, [directory]):
+            raise EvidenceError(f"{directory}: not listed: {privilege(reason)}")
+
+
+def exists(instance, path):
+    """Whether file `path` exists: collected and not `file not found`.
+    ERROR when that cannot be told (`unlisted`)."""
+    entry = instance.evidence.get("files", {}).get(path)
+    if entry is None:
+        _listed(instance, path)
+        return False
+    return not entry.get("error", "").startswith("file not found")
+
+
 def collected(instance, path, optional=False):
     """Content of collected file `path`; None when `optional` and the file
-    does not exist (absent from the bundle, or not found). Unreadable is
-    ERROR."""
+    does not exist (absent from the bundle, or not found). Unreadable, or
+    absent from a directory collection could not list, is ERROR."""
     entry = instance.evidence.get("files", {}).get(path)
     if entry is None:
         if optional:
+            _listed(instance, path)
             return None
         raise EvidenceError(f"{path}: not collected")
     if "content" not in entry:
@@ -108,8 +127,12 @@ def properties_file(instance, path, optional=False):
 
 
 def descriptors(instance):
-    """Collected context descriptors conf/<engine>/<host>/<app>.xml."""
+    """Collected context descriptors conf/<engine>/<host>/<app>.xml; ERROR
+    when collection could not list a directory of conf."""
     conf = base_path(instance, "conf")
+    for directory in instance.evidence.get("unlisted", {}):
+        if within(directory, [conf]):
+            _listed(instance, directory)
     return sorted(
         path
         for path in instance.evidence.get("files", {})
@@ -123,7 +146,7 @@ def context_files(instance):
     descriptors, and each application's META-INF/context.xml."""
     apps = [app_path(instance, a, "context") for a in applications(instance)]
     return [base_path(instance, "conf", "context.xml"), *descriptors(instance)] + [
-        p for p in apps if p in instance.evidence.get("files", {})
+        p for p in apps if exists(instance, p)
     ]
 
 

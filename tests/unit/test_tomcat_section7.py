@@ -62,6 +62,38 @@ def test_unlisted_applications_are_an_error():
     assert _record(bundle, "7.1")["status"] == "ERROR"
 
 
+def _unlisted(bundle, directory=f"{BASE}/webapps", reason="Permission denied"):
+    """`bundle` whose application config `find` could not list `directory`."""
+    bundle["instances"][0]["unlisted"] = {directory: reason}
+    return bundle
+
+
+@pytest.mark.parametrize("control_id", ["7.1", "7.3", "7.5"])
+def test_application_config_not_listed_is_an_error_not_a_fail(control_id):
+    bundle = _unlisted(config_bundle(apps={"shop": {}}))
+
+    record = _record(bundle, control_id)
+
+    assert record["status"] == "ERROR"
+    assert "insufficient privilege" in record["message"]
+
+
+def test_application_directory_not_listed_is_an_error():
+    shop = f"{BASE}/webapps/shop/WEB-INF"
+    bundle = _unlisted(config_bundle(apps={"shop": {}, "api": {}}), shop)
+
+    assert _record(bundle, "7.1")["status"] == "ERROR"
+
+
+def test_unreadable_application_logging_is_an_error():
+    bundle = config_bundle(apps={"shop": {}})
+    bundle["instances"][0]["files"][app_file("shop", "logging")] = {
+        "error": "file is not readable"
+    }
+
+    assert _record(bundle, "7.1")["status"] == "ERROR"
+
+
 # 7.2 Specify file handler in logging.properties files
 
 

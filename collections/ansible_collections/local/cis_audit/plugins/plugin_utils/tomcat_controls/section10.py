@@ -50,8 +50,7 @@ def _admin_restricted(instance):
 
 
 def _manager_files(instance, kind):
-    """Manager application config files of `kind` that were collected."""
-    files = instance.evidence.get("files", {})
+    """Manager application config files of `kind` that exist."""
     paths = [common.app_path(instance, MANAGER, kind)] if kind != "descriptor" else []
     if kind in ("context", "descriptor"):
         paths += [
@@ -59,7 +58,7 @@ def _manager_files(instance, kind):
             for p in common.descriptors(instance)
             if posixpath.basename(p) == f"{MANAGER}.xml"
         ]
-    return [p for p in paths if p in files]
+    return [p for p in paths if common.exists(instance, p)]
 
 
 def _manager_restricted(instance):

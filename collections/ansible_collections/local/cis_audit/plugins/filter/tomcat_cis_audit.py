@@ -197,13 +197,30 @@ def tomcat_log_dirs(paths, config):
     )
 
 
-def tomcat_config_evidence(instance, stats, cmdline):
-    """`instance` plus log directory metadata and JVM arguments (bundle
-    schema v1)."""
+def _unlisted(found, directory):
+    """{directory: reason} a `find` result could not list: the whole of
+    `directory` when the task failed, else its `skipped_paths`."""
+    if found.get("skipped"):
+        return {}
+    if found.get("failed") or "files" not in found:
+        return {directory: found.get("msg", "not listed")}
+    return dict(found.get("skipped_paths") or {})
+
+
+def tomcat_config_evidence(instance, stats, cmdline, app_config, descriptors):
+    """`instance` plus log directory metadata, JVM arguments, and the
+    directories the application config and context descriptor `find`s
+    could not list (bundle schema v1)."""
     args = _decoded(cmdline)
+    base = instance.get("catalina_base")
+    unlisted = {}
+    if base is not None:
+        unlisted |= _unlisted(app_config, posixpath.join(base, "webapps"))
+        unlisted |= _unlisted(descriptors, posixpath.join(base, "conf"))
     return wrap_var(
         instance
         | {
+            "unlisted": unlisted,
             "stats": {r["item"]: _stat(r) for r in stats.get("results", [])},
             "jvm_args": args.decode("utf-8", "replace").rstrip("\0").split("\0")
             if args

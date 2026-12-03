@@ -181,9 +181,12 @@
   register: tomcat_cis_audit_log_dirs
   failed_when: false
 
-- name: Add log directories and JVM arguments to the evidence bundle {{ tomcat_cis_audit_label }}
+# A directory either find could not list makes the controls needing the
+# files in it ERROR, not FAIL.
+- name: Add log directories, JVM arguments and unlisted directories to the evidence bundle {{ tomcat_cis_audit_label }}
   ansible.builtin.set_fact:
     tomcat_cis_audit_instances: >-
       {{ tomcat_cis_audit_instances[:-1] + [tomcat_cis_audit_instances[-1] | local.cis_audit.tomcat_config_evidence(
-           tomcat_cis_audit_log_dirs, tomcat_cis_audit_cmdline)] }}
+           tomcat_cis_audit_log_dirs, tomcat_cis_audit_cmdline,
+           tomcat_cis_audit_app_config, tomcat_cis_audit_descriptors)] }}
   no_log: true  # raw config must not reach logs
