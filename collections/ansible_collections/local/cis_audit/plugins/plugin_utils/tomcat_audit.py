@@ -55,18 +55,37 @@ class Instance:
 
     @cached_property
     def redactor(self):
-        """Redactor for secret attribute values anywhere in server.xml."""
-        try:
-            root = self.server_xml.getroot()
-        except EvidenceError:
-            return Redactor(public=[DEFAULT_SHUTDOWN])
-        secrets = [
-            value
-            for element in root.iter(etree.Element)
-            for name, value in element.attrib.items()
-            if is_secret_name(name)
-        ]
+        """Redactor for secret values in any collected XML config: secret
+        attributes (server.xml, context.xml, context descriptors,
+        applications' context.xml) and secret-named web.xml parameters."""
+        secrets = []
+        for path in self.evidence.get("files", {}):
+            if not path.endswith(".xml"):
+                continue
+            try:
+                root = xml(self, path, optional=True)
+            except EvidenceError:
+                continue
+            if root is not None:
+                secrets += _secret_values(root)
         return Redactor(secrets, public=[DEFAULT_SHUTDOWN])
+
+
+def _secret_values(root):
+    """Secret attribute values, and <param-value>s whose <param-name> is a
+    secret name (web.xml context-param / init-param), under `root`."""
+    found = [
+        value
+        for element in root.iter(etree.Element)
+        for name, value in element.attrib.items()
+        if is_secret_name(name)
+    ]
+    for param in root.iter(etree.Element):
+        name = param.findtext("{*}param-name") or param.findtext("param-name")
+        value = param.findtext("{*}param-value") or param.findtext("param-value")
+        if name and value and is_secret_name(name.strip()):
+            found.append(value.strip())
+    return found
 
 
 @dataclass(frozen=True)
