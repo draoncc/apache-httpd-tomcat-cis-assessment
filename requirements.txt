@@ -4,6 +4,7 @@ ansible-core==2.16.20
 ansible-lint==25.8.2
 lxml==6.0.2
 molecule==26.4.0
-molecule-plugins[podman]==25.8.12
+molecule-plugins[podman,vagrant]==25.8.12
 pytest==9.0.3
+python-vagrant==1.1.0
 ruff==0.15.14

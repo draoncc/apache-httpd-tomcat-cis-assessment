@@ -54,7 +54,15 @@
             ps.molecule
             ps.molecule-plugins
             ps.pytest
+            ps.python-vagrant # molecule-plugins' vagrant driver (molecule/vm)
           ]);
+
+          # Vagrant's licence (BUSL) is unfree: allowed for it alone, and
+          # only in the vm shell, so CI's default shell never builds it.
+          unfreePkgs = import nixpkgs {
+            inherit (pkgs.stdenv.hostPlatform) system;
+            config.allowUnfreePredicate = p: pkgs.lib.getName p == "vagrant";
+          };
         in
         {
           # Podman comes from the host: rootless setup (newuidmap, policy.json)
@@ -68,6 +76,32 @@
               pkgs.poppler-utils # pdftotext for make benchmark-index
             ];
             # Tracked git hooks (.githooks/pre-push), shared by all worktrees.
+            shellHook = ''
+              git config core.hooksPath .githooks 2>/dev/null || true
+            '';
+          };
+
+          # Opt-in VM suite (molecule/vm, `make molecule-vm`): Vagrant with
+          # the vagrant-libvirt plugin bundled, and virsh. libvirtd, KVM and
+          # membership of the libvirtd group are host configuration
+          # (docs/testing.md).
+          vm = pkgs.mkShell {
+            inputsFrom = [ self.devShells.${pkgs.stdenv.hostPlatform.system}.default ];
+            packages = [
+              ((unfreePkgs.vagrant.override { withLibvirt = true; }).overrideAttrs (old: {
+                # The install check runs `vagrant`, which on a WSL kernel looks
+                # for cmd.exe: on PATH in the shell, not in the build sandbox.
+                doInstallCheck = false;
+                # nixpkgs writes an unversioned `{}`, which vagrant upgrades
+                # in place on start: a write into the read-only store.
+                postInstall = old.postInstall + ''
+                  echo '{"version":"1","installed":{}}' > "$out/vagrant-plugins/plugins.json"
+                '';
+              }))
+              pkgs.libvirt
+            ];
+            VAGRANT_DEFAULT_PROVIDER = "libvirt";
+            LIBVIRT_DEFAULT_URI = "qemu:///system";
             shellHook = ''
               git config core.hooksPath .githooks 2>/dev/null || true
             '';
