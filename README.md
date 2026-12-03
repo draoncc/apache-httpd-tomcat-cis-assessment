@@ -115,7 +115,7 @@ metadata only (path, owner, group, mode, whether a certificate file holds a
 private key); their content is never read off the target.
 
 Save collected bundles as fixtures: `make fixtures` (or `fixtures-httpd`,
-`fixtures-tomcat`).
+`fixtures-tomcat`); see `docs/testing.md` "Fixtures".
 
 ## Development
 
