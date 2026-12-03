@@ -29,6 +29,15 @@ tests of audit behaviour on them. Out-of-spec hosts are only flagged
 (`out_of_spec`), never accommodated; tests of that flag are the one
 exception.
 
+## One home per helper
+
+Parallel section work grows parallel helpers. Tomcat evaluator helpers
+(evidence readers, paths, `location`, `is_true`) live in
+`tomcat_controls/_common.py`; parsing shared with collection (`PARSER`,
+`.properties`, `${catalina.*}` expansion) lives in `tomcat_config.py`.
+HTTPD's live in `httpd_controls/_common.py`. A new section extends these;
+flag a helper that duplicates one, and a new helper module beside them.
+
 ## Tests outlive new controls, instances and platforms
 
 Every section issue adds controls, so seam-1 tests name the controls they
