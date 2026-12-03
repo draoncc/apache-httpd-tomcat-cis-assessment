@@ -8,9 +8,41 @@
     },
     "instances": [
         {
+            "account": {
+                "group": "root",
+                "user": "root"
+            },
             "catalina_base": "/opt/tomcat/app1",
             "catalina_home": "/opt/tomcat/apache-tomcat-10.1.34",
             "commands": {
+                "permissions": {
+                    "argv": [
+                        "find",
+                        "-L",
+                        "/opt/tomcat/apache-tomcat-10.1.34",
+                        "/opt/tomcat/app1",
+                        "/opt/tomcat/app1/conf",
+                        "/opt/tomcat/app1/logs",
+                        "/opt/tomcat/app1/temp",
+                        "/opt/tomcat/apache-tomcat-10.1.34/bin",
+                        "/opt/tomcat/app1/webapps",
+                        "/opt/tomcat/app1/conf/catalina.properties",
+                        "/opt/tomcat/app1/conf/catalina.policy",
+                        "/opt/tomcat/app1/conf/context.xml",
+                        "/opt/tomcat/app1/conf/logging.properties",
+                        "/opt/tomcat/app1/conf/server.xml",
+                        "/opt/tomcat/app1/conf/tomcat-users.xml",
+                        "/opt/tomcat/app1/conf/web.xml",
+                        "/opt/tomcat/app1/conf/jaspic-providers.xml",
+                        "-maxdepth",
+                        "0",
+                        "-printf",
+                        "%u\\t%g\\t%m\\t%y\\t%p\\n"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "tomcat_admin\ttomcat\t750\td\t/opt/tomcat/apache-tomcat-10.1.34\nroot\troot\t755\td\t/opt/tomcat/app1\nroot\troot\t700\td\t/opt/tomcat/app1/conf\nroot\troot\t755\td\t/opt/tomcat/app1/logs\nroot\troot\t755\td\t/opt/tomcat/app1/temp\ntomcat_admin\ttomcat\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/bin\nroot\troot\t755\td\t/opt/tomcat/app1/webapps\nroot\troot\t600\tf\t/opt/tomcat/app1/conf/catalina.properties\nroot\troot\t600\tf\t/opt/tomcat/app1/conf/catalina.policy\nroot\troot\t600\tf\t/opt/tomcat/app1/conf/context.xml\nroot\troot\t600\tf\t/opt/tomcat/app1/conf/logging.properties\nroot\troot\t600\tf\t/opt/tomcat/app1/conf/server.xml\nroot\troot\t600\tf\t/opt/tomcat/app1/conf/tomcat-users.xml\nroot\troot\t600\tf\t/opt/tomcat/app1/conf/web.xml\nroot\troot\t600\tf\t/opt/tomcat/app1/conf/jaspic-providers.xml"
+                },
                 "webapps": {
                     "argv": [
                         "find",
@@ -56,9 +88,41 @@
             "unit": "tomcat-app1.service"
         },
         {
+            "account": {
+                "group": "tomcat",
+                "user": "tomcat"
+            },
             "catalina_base": "/opt/tomcat/app2",
             "catalina_home": "/opt/tomcat/apache-tomcat-10.1.34",
             "commands": {
+                "permissions": {
+                    "argv": [
+                        "find",
+                        "-L",
+                        "/opt/tomcat/apache-tomcat-10.1.34",
+                        "/opt/tomcat/app2",
+                        "/opt/tomcat/app2/conf",
+                        "/opt/tomcat/app2/logs",
+                        "/opt/tomcat/app2/temp",
+                        "/opt/tomcat/apache-tomcat-10.1.34/bin",
+                        "/opt/tomcat/app2/webapps",
+                        "/opt/tomcat/app2/conf/catalina.properties",
+                        "/opt/tomcat/app2/conf/catalina.policy",
+                        "/opt/tomcat/app2/conf/context.xml",
+                        "/opt/tomcat/app2/conf/logging.properties",
+                        "/opt/tomcat/app2/conf/server.xml",
+                        "/opt/tomcat/app2/conf/tomcat-users.xml",
+                        "/opt/tomcat/app2/conf/web.xml",
+                        "/opt/tomcat/app2/conf/jaspic-providers.xml",
+                        "-maxdepth",
+                        "0",
+                        "-printf",
+                        "%u\\t%g\\t%m\\t%y\\t%p\\n"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "tomcat_admin\ttomcat\t750\td\t/opt/tomcat/apache-tomcat-10.1.34\ntomcat_admin\ttomcat\t750\td\t/opt/tomcat/app2\ntomcat_admin\ttomcat\t750\td\t/opt/tomcat/app2/conf\ntomcat_admin\ttomcat\t770\td\t/opt/tomcat/app2/logs\ntomcat_admin\ttomcat\t770\td\t/opt/tomcat/app2/temp\ntomcat_admin\ttomcat\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/bin\ntomcat_admin\ttomcat\t750\td\t/opt/tomcat/app2/webapps\ntomcat_admin\ttomcat\t600\tf\t/opt/tomcat/app2/conf/catalina.properties\ntomcat_admin\ttomcat\t600\tf\t/opt/tomcat/app2/conf/catalina.policy\ntomcat_admin\ttomcat\t600\tf\t/opt/tomcat/app2/conf/context.xml\ntomcat_admin\ttomcat\t600\tf\t/opt/tomcat/app2/conf/logging.properties\ntomcat_admin\ttomcat\t600\tf\t/opt/tomcat/app2/conf/server.xml\ntomcat_admin\ttomcat\t600\tf\t/opt/tomcat/app2/conf/tomcat-users.xml\ntomcat_admin\ttomcat\t400\tf\t/opt/tomcat/app2/conf/web.xml\ntomcat_admin\ttomcat\t600\tf\t/opt/tomcat/app2/conf/jaspic-providers.xml"
+                },
                 "webapps": {
                     "argv": [
                         "find",
@@ -110,9 +174,40 @@
             "unit": "tomcat-app2.service"
         },
         {
+            "account": {
+                "group": "root",
+                "user": "root"
+            },
             "catalina_base": "/opt/tomcat9",
             "catalina_home": "/opt/tomcat9",
             "commands": {
+                "permissions": {
+                    "argv": [
+                        "find",
+                        "-L",
+                        "/opt/tomcat9",
+                        "/opt/tomcat9/conf",
+                        "/opt/tomcat9/logs",
+                        "/opt/tomcat9/temp",
+                        "/opt/tomcat9/bin",
+                        "/opt/tomcat9/webapps",
+                        "/opt/tomcat9/conf/catalina.properties",
+                        "/opt/tomcat9/conf/catalina.policy",
+                        "/opt/tomcat9/conf/context.xml",
+                        "/opt/tomcat9/conf/logging.properties",
+                        "/opt/tomcat9/conf/server.xml",
+                        "/opt/tomcat9/conf/tomcat-users.xml",
+                        "/opt/tomcat9/conf/web.xml",
+                        "/opt/tomcat9/conf/jaspic-providers.xml",
+                        "-maxdepth",
+                        "0",
+                        "-printf",
+                        "%u\\t%g\\t%m\\t%y\\t%p\\n"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "root\troot\t755\td\t/opt/tomcat9\nroot\troot\t700\td\t/opt/tomcat9/conf\nroot\troot\t750\td\t/opt/tomcat9/logs\nroot\troot\t750\td\t/opt/tomcat9/temp\nroot\troot\t750\td\t/opt/tomcat9/bin\nroot\troot\t750\td\t/opt/tomcat9/webapps\nroot\troot\t600\tf\t/opt/tomcat9/conf/catalina.properties\nroot\troot\t600\tf\t/opt/tomcat9/conf/catalina.policy\nroot\troot\t600\tf\t/opt/tomcat9/conf/context.xml\nroot\troot\t600\tf\t/opt/tomcat9/conf/logging.properties\nroot\troot\t600\tf\t/opt/tomcat9/conf/server.xml\nroot\troot\t600\tf\t/opt/tomcat9/conf/tomcat-users.xml\nroot\troot\t600\tf\t/opt/tomcat9/conf/web.xml\nroot\troot\t600\tf\t/opt/tomcat9/conf/jaspic-providers.xml"
+                },
                 "webapps": {
                     "argv": [
                         "find",

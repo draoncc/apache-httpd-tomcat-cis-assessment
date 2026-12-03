@@ -4,8 +4,16 @@ import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
     evaluate,
 )
+from collected import PLATFORMS
 from policy import only_tomcat
-from tomcat_bundle import BASE, RUN, control_record, instance_bundle, server_xml
+from tomcat_bundle import (
+    BASE,
+    RUN,
+    control_record,
+    instance_bundle,
+    server_xml,
+    tomcat_collected,
+)
 
 HOME = "/opt/tomcat/apache-tomcat-10.1.34"
 
@@ -173,3 +181,29 @@ def test_missing_catalina_base_is_an_error():
     bundle = _bundle([], stderr=f"find: '{BASE}': No such file or directory\n", rc=1)
 
     assert _record(bundle, "4.2")["status"] == "ERROR"
+
+
+SECTION4 = [control_id for control_id, *_ in CONTROLS]
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_root_instance_over_root_owned_files_fails(platform):
+    # molecule/tomcat/prepare.yml: app1 runs as root over tarball files.
+    report = evaluate(tomcat_collected(platform), only_tomcat(*SECTION4), [], RUN)
+    record = control_record(report, "4.2")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["owner"] == "root"
+    assert record["evidence"]["account"] == {"user": "root", "group": "root"}
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_restricted_instance_passes(platform):
+    # prepare.yml: app2 runs as tomcat:tomcat over tomcat_admin:tomcat files.
+    bundle = tomcat_collected(platform, "tomcat-app2.service")
+
+    report = evaluate(bundle, only_tomcat(*SECTION4), [], RUN)
+
+    assert {r["control_id"]: r["status"] for r in report["records"]} == {
+        control_id: "PASS" for control_id in SECTION4
+    }
