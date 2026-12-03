@@ -32,7 +32,11 @@ def _slurped(path, text):
 
 
 def _instance():
-    return {"name": "tomcat-app1.service", "files": {f"{BASE}/conf/server.xml": {}}}
+    return {
+        "name": "tomcat-app1.service",
+        "catalina_base": BASE,
+        "files": {f"{BASE}/conf/server.xml": {}},
+    }
 
 
 def test_config_paths_are_conf_files_server_info_and_each_apps_own_config():
@@ -110,7 +114,7 @@ def test_config_evidence_adds_log_dirs_and_jvm_arguments():
     }
     cmdline = {"content": base64.b64encode(b"java\0-Dx=1\0start\0").decode()}
 
-    evidence = tomcat_config_evidence(_instance(), stats, cmdline)
+    evidence = tomcat_config_evidence(_instance(), stats, cmdline, _found(), _found())
 
     assert evidence["files"] == _instance()["files"]
     assert evidence["stats"] == {
@@ -127,7 +131,34 @@ def test_config_evidence_adds_log_dirs_and_jvm_arguments():
     assert evidence["jvm_args"] == ["java", "-Dx=1", "start"]
 
 
+def test_directories_find_could_not_list_are_recorded():
+    app_config = {
+        "files": [],
+        "skipped_paths": {f"{BASE}/webapps/shop/WEB-INF": "Permission denied"},
+    }
+    descriptors = {"failed": True, "msg": "find crashed"}
+
+    evidence = tomcat_config_evidence(
+        _instance(), {"results": []}, {"skipped": True}, app_config, descriptors
+    )
+
+    assert evidence["unlisted"] == {
+        f"{BASE}/webapps/shop/WEB-INF": "Permission denied",
+        f"{BASE}/conf": "find crashed",
+    }
+
+
+def test_fully_listed_config_has_nothing_unlisted():
+    evidence = tomcat_config_evidence(
+        _instance(), {"results": []}, {"skipped": True}, _found(), _found()
+    )
+
+    assert evidence["unlisted"] == {}
+
+
 def test_stopped_jvm_has_no_arguments():
-    evidence = tomcat_config_evidence(_instance(), {"results": []}, {"skipped": True})
+    evidence = tomcat_config_evidence(
+        _instance(), {"results": []}, {"skipped": True}, _found(), _found()
+    )
 
     assert evidence["jvm_args"] is None

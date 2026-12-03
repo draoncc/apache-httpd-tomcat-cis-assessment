@@ -34,7 +34,7 @@ def _app_logging(instance):
     if not apps:
         return Outcome("NA", None, "No application deployed")
     paths = [common.app_path(instance, a, "logging") for a in apps]
-    missing = [p for p in paths if p not in instance.evidence.get("files", {})]
+    missing = [p for p in paths if common.collected(instance, p, optional=True) is None]
     evidence = {"apps": apps, "missing": missing}
     if missing:
         return Outcome("FAIL", evidence, "Application without its own logging")
@@ -47,7 +47,7 @@ def _logging_files(instance):
     paths += [
         p
         for p in (common.app_path(instance, a, "logging") for a in _apps(instance))
-        if p in instance.evidence.get("files", {})
+        if common.exists(instance, p)
     ]
     return paths
 
