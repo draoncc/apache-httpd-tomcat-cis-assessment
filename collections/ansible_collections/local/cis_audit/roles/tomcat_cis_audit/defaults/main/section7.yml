@@ -11,7 +11,6 @@ tomcat_cis_audit_rule_7_6: true
 # META-INF/context.xml must log (`common` / `combined` expand).
 tomcat_cis_audit_access_log_pattern_fields: ["%t", "%U", "%a", "%A", "%m", "%p", "%q", "%s"]
 
-# CIS 7.6: owner and group of every logging.properties file handler
-# directory, which must also be o-rwx.
-tomcat_cis_audit_log_dir_owner: tomcat_admin
-tomcat_cis_audit_log_dir_group: tomcat
+# CIS 7.6: every logging.properties file handler directory must be o-rwx,
+# owned by tomcat_cis_audit_config_owner (section4.yml) and the service
+# group (tomcat_cis_audit_service_group, or the one the instance runs as).

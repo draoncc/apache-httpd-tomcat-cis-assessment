@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from .. import posix
 from ..report import Control, EvidenceError, Outcome
+from ._common import service_account_of
 
 # Policy (role vars `tomcat_cis_audit_<key>`), CIS values by default.
 POLICY_DEFAULTS = {
@@ -149,16 +150,6 @@ def service_account(ps, unit, service_user="", service_group="", primary=None):
     return {"user": user, "group": group}
 
 
-def _account(instance):
-    account = instance.evidence.get("account") or {}
-    if not account.get("group"):
-        raise EvidenceError(
-            f"service group unknown (user {account.get('user')}); set "
-            "tomcat_cis_audit_service_group"
-        )
-    return account
-
-
 def _entry(instance, path):
     """Listed metadata of `path`, or None when it does not exist."""
     found = posix.listing(
@@ -177,7 +168,7 @@ def _check(target):
     def check(instance):
         evidence = instance.evidence
         path = target.path(evidence["catalina_home"], evidence["catalina_base"])
-        account = _account(instance)
+        account = service_account_of(instance)
         entry = _entry(instance, path)
         if entry is None:
             if target.required:

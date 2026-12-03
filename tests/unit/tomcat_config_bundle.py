@@ -73,4 +73,5 @@ def config_bundle(
     instance["commands"] = {"webapps": webapps_listing(apps)}
     instance["stats"] = SECURE_LOGS if stats is None else stats
     instance["jvm_args"] = jvm_args
+    instance["account"] = {"user": "tomcat", "group": "tomcat"}
     return bundle

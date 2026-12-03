@@ -22,7 +22,7 @@ tomcat_cis_audit_section10: true
 # Control toggles: tomcat_cis_audit_rule_<CIS number, dots as underscores>,
 # in section<N>.yml. false skips that control; it gets no record.
 
-# Service account an instance runs as; section 4 checks its group.
+# Service account an instance runs as; section 4 and CIS 7.6 check its group.
 # Empty: the running JVM's user and group, else its unit's User/Group
 # (systemd defaults: root, the user's primary group). Set to override.
 tomcat_cis_audit_service_user: ""
