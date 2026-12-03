@@ -22,7 +22,6 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_controls import (
     POLICY_DEFAULTS,
-    section2,
     section4,
 )
 
@@ -107,30 +106,6 @@ def _command(result):
     }
 
 
-def tomcat_config_files(paths, webapps):
-    """Files read for sections 1-3 besides server.xml: conf/web.xml, the
-    ServerInfo.properties overrides, and each CATALINA_BASE application's
-    WEB-INF/web.xml (`webapps`: the registered webapps listing)."""
-    base = paths["base"]
-    if base is None:
-        return []
-    appbase = posixpath.join(base, "webapps")
-    apps = [
-        fields[4]
-        for fields in (
-            ln.split("\t", 4) for ln in webapps.get("stdout", "").splitlines()
-        )
-        if len(fields) == 5
-        and fields[3] == "d"
-        and posixpath.dirname(fields[4]) == appbase
-    ]
-    return [
-        posixpath.join(base, "conf", "web.xml"),
-        *section2.server_info_overrides(base, paths["home"]),
-        *(posixpath.join(app, "WEB-INF", "web.xml") for app in apps),
-    ]
-
-
 def tomcat_instance_evidence(
     candidate, paths, server_xml, catalina_jar, files=(), commands=None
 ):
@@ -195,10 +170,14 @@ def tomcat_keystore_metadata(stats):
     return {result["item"]: _stat(result) for result in stats.get("results", [])}
 
 
-def tomcat_config_paths(paths, webapps, conf):
-    """Config files to read beside server.xml (CIS 7-10), from `find`
-    results over <CATALINA_BASE>/webapps and <CATALINA_BASE>/conf."""
-    return tomcat_config.config_paths(paths["base"], webapps, conf)
+def tomcat_config_paths(paths, app_config, descriptors):
+    """Config files to read besides server.xml; see
+    plugin_utils/tomcat_config.py `config_paths`."""
+    if paths["base"] is None:
+        return []
+    return tomcat_config.config_paths(
+        paths["base"], paths["home"], app_config, descriptors
+    )
 
 
 def _slurped_texts(config):
@@ -218,26 +197,13 @@ def tomcat_log_dirs(paths, config):
     )
 
 
-def _webapps(found):
-    if found.get("skipped_paths") or "files" not in found:
-        return None
-    return sorted(posixpath.basename(f["path"]) for f in found["files"])
-
-
-def tomcat_config_evidence(instance, webapps, config, stats, cmdline):
-    """`instance` plus the config beside server.xml (bundle schema v1):
-    config files, application names, log directory metadata, JVM arguments.
-
-    Wrapped unsafe: config content must never be templated.
-    """
+def tomcat_config_evidence(instance, stats, cmdline):
+    """`instance` plus log directory metadata and JVM arguments (bundle
+    schema v1)."""
     args = _decoded(cmdline)
-    files = dict(instance["files"])
-    files |= {r["item"]: _file(r) for r in config.get("results", [])}
     return wrap_var(
         instance
         | {
-            "files": files,
-            "webapps": _webapps(webapps),
             "stats": {r["item"]: _stat(r) for r in stats.get("results", [])},
             "jvm_args": args.decode("utf-8", "replace").rstrip("\0").split("\0")
             if args
@@ -287,7 +253,6 @@ class FilterModule:
             "tomcat_candidates": tomcat_candidates,
             "tomcat_catalina_paths": tomcat_catalina_paths,
             "tomcat_config_evidence": tomcat_config_evidence,
-            "tomcat_config_files": tomcat_config_files,
             "tomcat_config_paths": tomcat_config_paths,
             "tomcat_instance_evidence": tomcat_instance_evidence,
             "tomcat_keystore_metadata": tomcat_keystore_metadata,

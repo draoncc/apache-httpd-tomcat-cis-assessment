@@ -13,6 +13,8 @@ BASE = "/opt/tomcat/app1"
 HOME = "/opt/tomcat/apache-tomcat-10.1.60"
 PATHS = {"base": BASE, "home": HOME}
 CONF_FILES = [
+    f"{BASE}/lib/org/apache/catalina/util/ServerInfo.properties",
+    f"{HOME}/lib/org/apache/catalina/util/ServerInfo.properties",
     f"{BASE}/conf/catalina.policy",
     f"{BASE}/conf/catalina.properties",
     f"{BASE}/conf/context.xml",
@@ -33,7 +35,7 @@ def _instance():
     return {"name": "tomcat-app1.service", "files": {f"{BASE}/conf/server.xml": {}}}
 
 
-def test_config_paths_are_the_conf_files_and_each_apps_own_config():
+def test_config_paths_are_conf_files_server_info_and_each_apps_own_config():
     webapps = _found(
         f"{BASE}/webapps/shop/WEB-INF/web.xml",
         f"{BASE}/webapps/shop/WEB-INF/classes/logging.properties",
@@ -57,6 +59,12 @@ def test_config_paths_are_the_conf_files_and_each_apps_own_config():
             f"{BASE}/webapps/shop/WEB-INF/web.xml",
         ]
     )
+
+
+def test_no_config_paths_without_catalina_base():
+    skipped = {"skipped": True}
+
+    assert tomcat_config_paths({"base": None, "home": None}, skipped, skipped) == []
 
 
 def test_log_dirs_are_file_handler_directories_resolved():
@@ -83,14 +91,7 @@ def test_log_dirs_are_file_handler_directories_resolved():
     assert tomcat_log_dirs(PATHS, config) == [f"{BASE}/logs", f"{HOME}/shop-logs"]
 
 
-def test_config_evidence_adds_files_applications_dirs_and_jvm_arguments():
-    webapps = _found(f"{BASE}/webapps/ROOT", f"{BASE}/webapps/shop")
-    config = {
-        "results": [
-            _slurped(f"{BASE}/conf/context.xml", "<Context/>"),
-            {"item": f"{BASE}/conf/web.xml", "msg": "file is not readable"},
-        ]
-    }
+def test_config_evidence_adds_log_dirs_and_jvm_arguments():
     stats = {
         "results": [
             {
@@ -109,14 +110,9 @@ def test_config_evidence_adds_files_applications_dirs_and_jvm_arguments():
     }
     cmdline = {"content": base64.b64encode(b"java\0-Dx=1\0start\0").decode()}
 
-    evidence = tomcat_config_evidence(_instance(), webapps, config, stats, cmdline)
+    evidence = tomcat_config_evidence(_instance(), stats, cmdline)
 
-    assert evidence["files"] == {
-        f"{BASE}/conf/server.xml": {},
-        f"{BASE}/conf/context.xml": {"content": "<Context/>"},
-        f"{BASE}/conf/web.xml": {"error": "file is not readable"},
-    }
-    assert evidence["webapps"] == ["ROOT", "shop"]
+    assert evidence["files"] == _instance()["files"]
     assert evidence["stats"] == {
         f"{BASE}/logs": {
             "exists": True,
@@ -131,12 +127,7 @@ def test_config_evidence_adds_files_applications_dirs_and_jvm_arguments():
     assert evidence["jvm_args"] == ["java", "-Dx=1", "start"]
 
 
-def test_unlisted_webapps_and_stopped_jvm_are_none():
-    webapps = {"files": [], "skipped_paths": {f"{BASE}/webapps": "not found"}}
+def test_stopped_jvm_has_no_arguments():
+    evidence = tomcat_config_evidence(_instance(), {"results": []}, {"skipped": True})
 
-    evidence = tomcat_config_evidence(
-        _instance(), webapps, {"results": []}, {"results": []}, {"skipped": True}
-    )
-
-    assert evidence["webapps"] is None
     assert evidence["jvm_args"] is None

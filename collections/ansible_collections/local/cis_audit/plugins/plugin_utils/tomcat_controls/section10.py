@@ -327,7 +327,7 @@ def _logged(instance, app):
 
 def _web_xml_settings(instance):
     apps = []
-    for app in sorted(common.applications(instance)):
+    for app in common.applications(instance):
         tree = common.xml(
             instance, common.app_path(instance, app, "web"), optional=True
         )

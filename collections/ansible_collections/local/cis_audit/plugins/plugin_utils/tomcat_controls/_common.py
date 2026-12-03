@@ -40,11 +40,14 @@ def webapps(instance):
 
 
 def applications(instance):
-    """Application directory names under <CATALINA_BASE>/webapps."""
-    apps = instance.evidence.get("webapps")
-    if apps is None:
-        raise EvidenceError(f"{base_path(instance, 'webapps')}: not listed")
-    return apps
+    """Application directory names under <CATALINA_BASE>/webapps, sorted,
+    from `commands.webapps`; none when that directory does not exist."""
+    appbase = base_path(instance, "webapps")
+    return sorted(
+        posixpath.basename(e.path)
+        for e in webapps(instance).entries
+        if e.type == "d" and posixpath.dirname(e.path) == appbase
+    )
 
 
 def base_path(instance, *parts):

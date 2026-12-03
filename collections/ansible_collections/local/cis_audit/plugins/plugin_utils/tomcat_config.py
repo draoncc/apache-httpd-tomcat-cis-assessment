@@ -21,6 +21,7 @@ CONF_FILES = (
     "logging.properties",
     "web.xml",
 )
+SERVER_INFO = "org/apache/catalina/util/ServerInfo.properties"
 # An application's own config, relative to its directory in webapps.
 APP_FILES = {
     "logging": "WEB-INF/classes/logging.properties",
@@ -38,15 +39,28 @@ _JULI_FILE_HANDLER = re.compile(r"(?:^|\.)org\.apache\.juli\.(?:Async)?FileHandl
 JULI_DEFAULT_DIRECTORY = "${catalina.base}/logs"
 
 
-def config_paths(base, webapps_found, conf_found):
-    """Files to read for one instance: the conf files, context descriptors,
-    and each application's own logging.properties, context.xml, web.xml."""
+def server_info_overrides(base, home):
+    """ServerInfo.properties files that override catalina.jar's, in class
+    loader order (catalina.properties common.loader: base/lib, then
+    home/lib, each before the jars in it)."""
+    return list(
+        dict.fromkeys(posixpath.join(d, "lib", SERVER_INFO) for d in (base, home))
+    )
+
+
+def config_paths(base, home, app_config, descriptors):
+    """Files to read for one instance besides server.xml: the conf files,
+    the ServerInfo.properties overrides (CIS 2.1-2.3; usually not found),
+    and of the `find` results over <CATALINA_BASE>/webapps (`app_config`)
+    and <CATALINA_BASE>/conf (`descriptors`), each application's own
+    logging.properties, context.xml, web.xml and the context descriptors."""
     conf = posixpath.join(base, "conf")
     webapps = posixpath.join(base, "webapps")
     paths = {posixpath.join(conf, name) for name in CONF_FILES}
+    paths |= set(server_info_overrides(base, home))
     for root, found, shape in (
-        (conf, conf_found, DESCRIPTOR),
-        (webapps, webapps_found, _APP_FILE),
+        (conf, descriptors, DESCRIPTOR),
+        (webapps, app_config, _APP_FILE),
     ):
         for entry in found.get("files", []):
             if shape.match(posixpath.relpath(entry["path"], root)):
