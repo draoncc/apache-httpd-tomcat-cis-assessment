@@ -10,8 +10,13 @@
     app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | items2dict('control_id', 'status') }}"
     tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | items2dict('control_id', 'status') }}"
     rename: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '10.5') | first }}"
+    # Stopped app2: flags from its unit and bin/setenv.sh (prepare.yml).
+    app2_facades: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'eq', '10.7') | first }}"
   ansible.builtin.assert:
     that:
+      - not app2_facades.evidence.running
+      - app2_facades.evidence.sources == ['unit Environment', '/opt/tomcat/app2/bin/setenv.sh', 'unit ExecStart']
+      - "app2_facades.evidence.properties == {'org.apache.catalina.connector.RECYCLE_FACADES': 'true'}"
       - app1['10.2'] == 'FAIL'
       - app1['10.9'] == 'PASS'
       - app1['10.10'] == 'PASS'

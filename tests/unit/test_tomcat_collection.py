@@ -15,13 +15,16 @@ BASE = "/opt/tomcat/app1"
 PATHS = {"base": BASE, "home": HOME}
 
 
-def _candidate(unit="tomcat-app1.service", exec_=(), environment=None, pid=None):
+def _candidate(
+    unit="tomcat-app1.service", exec_=(), environment=None, pid=None, options=None
+):
     return {
         "unit": unit,
         "running": pid is not None,
         "pid": pid,
         "exec": list(exec_),
         "environment": environment or {},
+        "options": options or {},
     }
 
 
@@ -118,6 +121,21 @@ def test_instance_is_named_by_its_unit():
 
     assert evidence["name"] == evidence["unit"] == "tomcat-app1.service"
     assert evidence["path"] == f"{BASE}/conf/server.xml"
+
+
+def test_unit_startup_config_is_kept_for_a_stopped_instance():
+    candidate = _candidate(
+        exec_=[f"{HOME}/bin/catalina.sh", "run"], options={"JAVA_OPTS": "-Dx=1"}
+    )
+
+    assert _evidence(candidate)["startup"] == {
+        "exec": [f"{HOME}/bin/catalina.sh", "run"],
+        "environment": {"JAVA_OPTS": "-Dx=1"},
+    }
+
+
+def test_instance_without_unit_has_no_startup_config():
+    assert _evidence(_candidate(unit=None, pid=812))["startup"] is None
 
 
 def test_instance_without_unit_is_named_by_catalina_base():

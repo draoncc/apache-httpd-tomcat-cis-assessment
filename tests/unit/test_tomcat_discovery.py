@@ -91,6 +91,7 @@ def test_unit_candidate_records_state_main_pid_exec_start_and_environment():
         "pid": 701,
         "exec": [f"{HOME}/bin/catalina.sh", "run"],
         "environment": {"CATALINA_HOME": HOME, "CATALINA_BASE": "/opt/tomcat/app1"},
+        "options": {},
     }
     assert app2["running"] is False
     assert app2["pid"] is None
@@ -112,8 +113,27 @@ def test_jvm_outside_any_unit_is_a_running_candidate_of_its_own():
                 "start",
             ],
             "environment": {},
+            "options": {},
         }
     ]
+
+
+def test_unit_candidate_records_jvm_options_from_its_environment():
+    unit = APP2 | {
+        "Environment": "CATALINA_BASE=/opt/tomcat/app2 "
+        '"JAVA_OPTS=-Xmx1g -Dx=1" CATALINA_OPTS=-Dy=2 LANG=C'
+    }
+
+    [found] = tomcat_candidates(_show(unit), "")
+
+    assert found["environment"] == {"CATALINA_BASE": "/opt/tomcat/app2"}
+    assert found["options"] == {"JAVA_OPTS": "-Xmx1g -Dx=1", "CATALINA_OPTS": "-Dy=2"}
+
+
+def test_jvm_options_alone_do_not_make_a_unit_tomcat():
+    unit = JAVA_OTHER | {"Environment": "JAVA_OPTS=-Xmx1g"}
+
+    assert tomcat_candidates(_show(unit), "") == []
 
 
 def test_jvm_of_a_units_catalina_base_is_that_units_whatever_its_pid():

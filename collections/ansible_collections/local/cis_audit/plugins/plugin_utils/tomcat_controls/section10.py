@@ -1,6 +1,7 @@
 """CIS section 10: Miscellaneous Configuration Settings."""
 
 import posixpath
+import re
 
 from ..report import Control, EvidenceError, Outcome
 from . import _common as common
@@ -143,21 +144,66 @@ def _partition(instance):
     )
 
 
+def _setenv(instance):
+    """(path, text) of the setenv.sh catalina.sh sources: CATALINA_BASE's,
+    else CATALINA_HOME's; None when neither exists."""
+    evidence = instance.evidence
+    for root in dict.fromkeys((evidence["catalina_base"], evidence["catalina_home"])):
+        path = posixpath.join(root, "bin", "setenv.sh")
+        text = common.collected(instance, path, optional=True)
+        if text is not None:
+            return path, text
+    return None
+
+
+def _startup_sources(instance):
+    """(source, text) of the startup configuration a stopped instance would
+    start with: its unit's Environment, setenv.sh, its unit's ExecStart."""
+    startup = instance.evidence.get("startup") or {}
+    sources = []
+    if environment := startup.get("environment"):
+        sources.append(("unit Environment", " ".join(environment.values())))
+    if setenv := _setenv(instance):
+        path, text = setenv
+        lines = (ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+        sources.append((path, "\n".join(lines)))
+    if argv := startup.get("exec"):
+        sources.append(("unit ExecStart", " ".join(argv)))
+    return sources
+
+
 def _jvm_properties(*names):
+    """MANUAL with the -D flags `names` as the instance runs with them: the
+    running JVM's arguments, else what its startup configuration sets (a
+    later source wins)."""
+    wanted = "|".join(re.escape(n) for n in names)
+    flag = re.compile(rf"-D(?P<name>{wanted})=(?P<value>[^\s\"']*)")
+    message = "Check the startup script sets " + ", ".join(f"-D{n}" for n in names)
+
     def check(instance):
+        running = instance.evidence.get("running")
         args = common.jvm_args(instance)
+        if args is not None:
+            sources = [("JVM arguments", "\n".join(args))]
+        else:
+            sources = _startup_sources(instance)
+        if not sources:
+            return Outcome(
+                "MANUAL",
+                {"running": running, "properties": None, "sources": []},
+                "JVM not running and no startup configuration (setenv.sh, unit) "
+                f"found; {message[0].lower()}{message[1:]}",
+            )
         found = dict.fromkeys(names)
-        for arg in args or []:
-            name, _, value = arg.removeprefix("-D").partition("=")
-            if arg.startswith("-D") and name in found:
-                found[name] = value
-        return Outcome(
-            "MANUAL",
-            {"running": instance.evidence.get("running"), "properties": found}
-            if args is not None
-            else {"running": instance.evidence.get("running"), "properties": None},
-            "Check the startup script sets " + ", ".join(f"-D{n}" for n in names),
-        )
+        for _, text in sources:
+            for match in flag.finditer(text):
+                found[match["name"]] = match["value"]
+        evidence = {
+            "running": running,
+            "properties": found,
+            "sources": [source for source, _ in sources],
+        }
+        return Outcome("MANUAL", evidence, message)
 
     return check
 

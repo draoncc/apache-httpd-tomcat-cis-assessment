@@ -51,6 +51,7 @@ def server_info_overrides(base, home):
 def config_paths(base, home, app_config, descriptors):
     """Files to read for one instance besides server.xml: the conf files,
     the ServerInfo.properties overrides (CIS 2.1-2.3; usually not found),
+    both bin/setenv.sh (CIS 10.6-10.8),
     and of the `find` results over <CATALINA_BASE>/webapps (`app_config`)
     and <CATALINA_BASE>/conf (`descriptors`), each application's own
     logging.properties, context.xml, web.xml and the context descriptors."""
@@ -58,6 +59,8 @@ def config_paths(base, home, app_config, descriptors):
     webapps = posixpath.join(base, "webapps")
     paths = {posixpath.join(conf, name) for name in CONF_FILES}
     paths |= set(server_info_overrides(base, home))
+    # CIS 10.6-10.8 of a stopped instance: catalina.sh sources one of them.
+    paths |= {posixpath.join(d, "bin", "setenv.sh") for d in (base, home)}
     for root, found, shape in (
         (conf, descriptors, DESCRIPTOR),
         (webapps, app_config, _APP_FILE),

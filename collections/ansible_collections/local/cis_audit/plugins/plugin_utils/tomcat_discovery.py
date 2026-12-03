@@ -11,6 +11,8 @@ _BOOTSTRAP = "org.apache.catalina.startup.Bootstrap"
 # Scripts in $CATALINA_HOME/bin that start the JVM.
 _LAUNCHERS = ("catalina.sh", "startup.sh")
 _ENVIRONMENT = ("CATALINA_BASE", "CATALINA_HOME")
+# JVM options catalina.sh passes on (CIS 10.6-10.8 of a stopped unit).
+_OPTIONS = ("JAVA_OPTS", "CATALINA_OPTS")
 _EXEC_ARGV = re.compile(r"argv\[\]=(?P<argv>.*?) ; ignore_errors=")
 _RUNNING = ("active", "reloading")
 
@@ -28,10 +30,11 @@ def _exec_start(value):
     return found["argv"].split() if found else []
 
 
-def _environment(value):
-    """CATALINA_BASE / CATALINA_HOME from a unit's Environment property."""
+def _environment(value, keys=_ENVIRONMENT):
+    """`keys` (CATALINA_BASE / CATALINA_HOME) from a unit's Environment
+    property."""
     pairs = (item.split("=", 1) for item in shlex.split(value or "") if "=" in item)
-    return {key: val for key, val in pairs if key in _ENVIRONMENT}
+    return {key: val for key, val in pairs if key in keys}
 
 
 def _is_launcher(argv):
@@ -69,6 +72,7 @@ def candidates(show, ps):
                 "pid": int(props.get("MainPID") or 0) or None,
                 "exec": argv,
                 "environment": environment,
+                "options": _environment(props.get("Environment"), _OPTIONS),
             }
         )
     # A JVM is its unit's by MainPID, or by CATALINA_BASE when MainPID is a
@@ -93,6 +97,7 @@ def candidates(show, ps):
                     "pid": pid,
                     "exec": argv,
                     "environment": {},
+                    "options": {},
                 }
             )
     return found

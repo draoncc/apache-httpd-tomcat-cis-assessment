@@ -127,6 +127,10 @@ def tomcat_instance_evidence(
             "catalina_base": base,
             "catalina_home": paths["home"],
             "running": candidate["running"],
+            # What a stopped unit would start with (CIS 10.6-10.8).
+            "startup": {"exec": candidate["exec"], "environment": candidate["options"]}
+            if candidate["unit"]
+            else None,
             "product_version": _product_version(entries),
             "server_info": tomcat_config.properties(entries[1]) if entries else None,
             "files": ({path: _file(server_xml)} if path else {}) | collected,
