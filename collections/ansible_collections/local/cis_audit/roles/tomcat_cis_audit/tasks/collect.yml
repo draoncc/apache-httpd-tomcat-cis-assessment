@@ -34,8 +34,8 @@
   failed_when: false
   no_log: true
 
-# CIS 1.1, 2.6: entries of both webapps directories; a missing one is
-# evidence too.
+# CIS 1.1, 2.6, 7, 10: entries of both webapps directories; a missing one
+# is evidence too. Applications are the directories in CATALINA_BASE's.
 - name: List webapps of {{ tomcat_cis_audit_label }}
   ansible.builtin.command:
     argv: >-
@@ -48,12 +48,36 @@
   failed_when: false
   check_mode: false
 
-# CIS 2.1-2.3, 2.5, 2.6: conf/web.xml, ServerInfo.properties overrides,
-# each application's WEB-INF/web.xml (see tomcat_config_files).
+# Each application's own config: WEB-INF/classes/logging.properties is
+# four levels down.
+- name: Find application config of {{ tomcat_cis_audit_label }}
+  ansible.builtin.find:
+    paths: "{{ tomcat_cis_audit_paths.base }}/webapps"
+    patterns: [logging.properties, context.xml, web.xml]
+    recurse: true
+    depth: 4
+  when: tomcat_cis_audit_paths.base is not none
+  register: tomcat_cis_audit_app_config
+  failed_when: false
+
+# Context descriptors: conf/<engine>/<host>/<app>.xml.
+- name: Find context descriptors of {{ tomcat_cis_audit_label }}
+  ansible.builtin.find:
+    paths: "{{ tomcat_cis_audit_paths.base }}/conf"
+    patterns: ["*.xml"]
+    recurse: true
+    depth: 3
+  when: tomcat_cis_audit_paths.base is not none
+  register: tomcat_cis_audit_descriptors
+  failed_when: false
+
+# Every file besides server.xml, read once: conf files, ServerInfo.properties
+# overrides, context descriptors, each application's own config (see
+# tomcat_config_paths).
 - name: Read config files of {{ tomcat_cis_audit_label }}
   ansible.builtin.slurp:
     src: "{{ item }}"
-  loop: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_config_files(tomcat_cis_audit_webapps) }}"
+  loop: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_config_paths(tomcat_cis_audit_app_config, tomcat_cis_audit_descriptors) }}"
   register: tomcat_cis_audit_config_files
   failed_when: false
   no_log: true
@@ -146,6 +170,20 @@
            {'keystores': tomcat_cis_audit_keystore_stats | local.cis_audit.tomcat_keystore_metadata})] }}
   no_log: true  # raw config must not reach logs
 
-- name: Collect config beside server.xml of {{ tomcat_cis_audit_label }}
-  ansible.builtin.include_tasks: collect_config.yml
-  when: tomcat_cis_audit_paths.base is not none
+# CIS 7.6: every logging.properties file handler directory.
+- name: Inspect log directories of {{ tomcat_cis_audit_label }}
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_log_dirs(tomcat_cis_audit_config_files) }}"
+  register: tomcat_cis_audit_log_dirs
+  failed_when: false
+
+- name: Add log directories and JVM arguments to the evidence bundle {{ tomcat_cis_audit_label }}
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_instances: >-
+      {{ tomcat_cis_audit_instances[:-1] + [tomcat_cis_audit_instances[-1] | local.cis_audit.tomcat_config_evidence(
+           tomcat_cis_audit_log_dirs, tomcat_cis_audit_cmdline)] }}
+  no_log: true  # raw config must not reach logs

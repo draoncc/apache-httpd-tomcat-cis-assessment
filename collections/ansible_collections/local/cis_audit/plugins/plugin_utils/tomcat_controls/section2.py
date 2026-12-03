@@ -5,23 +5,19 @@ import re
 
 from ..posix import privilege
 from ..report import Control, EvidenceError, Outcome
-from ..tomcat_config import properties
-from ._common import base_path, connector, connectors, is_true, webapps, xml
+from ..tomcat_config import SERVER_INFO, properties, server_info_overrides
+from ._common import (
+    app_path,
+    applications,
+    base_path,
+    connector,
+    connectors,
+    is_true,
+    xml,
+)
 
 # A Server header naming the product, its connector or a version number.
 _REVEALING_SERVER = re.compile(r"tomcat|coyote|\d+\.\d+", re.IGNORECASE)
-
-
-SERVER_INFO = "org/apache/catalina/util/ServerInfo.properties"
-
-
-def server_info_overrides(base, home):
-    """ServerInfo.properties files that override catalina.jar's, in class
-    loader order (catalina.properties common.loader: base/lib, then
-    home/lib, each before the jars in it)."""
-    return list(
-        dict.fromkeys(posixpath.join(d, "lib", SERVER_INFO) for d in (base, home))
-    )
 
 
 def _server_info(instance):
@@ -127,12 +123,7 @@ def _denies_trace(root):
 
 def _application_web_xmls(instance):
     """WEB-INF/web.xml of each application directory in CATALINA_BASE/webapps."""
-    appbase = base_path(instance, "webapps")
-    return [
-        posixpath.join(e.path, "WEB-INF", "web.xml")
-        for e in webapps(instance).entries
-        if e.type == "d" and posixpath.dirname(e.path) == appbase
-    ]
+    return [app_path(instance, a, "web") for a in applications(instance)]
 
 
 def _trace(instance):

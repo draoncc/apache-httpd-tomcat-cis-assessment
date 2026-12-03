@@ -29,7 +29,7 @@ _FIELD = re.compile(r"%\w")
 
 
 def _apps(instance):
-    return sorted(common.applications(instance))
+    return common.applications(instance)
 
 
 def _app_logging(instance):

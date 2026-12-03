@@ -6,7 +6,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 )
 from collected import PLATFORMS
 from policy import only_tomcat
-from tomcat_bundle import RUN, control_record, tomcat_collected
+from tomcat_bundle import BASE, RUN, control_record, tomcat_collected
 from tomcat_config_bundle import CONF, LOGS, app_file, config_bundle
 
 LOGGING = (
@@ -54,7 +54,10 @@ def test_no_applications_is_not_applicable():
 
 def test_unlisted_applications_are_an_error():
     bundle = config_bundle()
-    bundle["instances"][0]["webapps"] = None
+    bundle["instances"][0]["commands"]["webapps"] |= {
+        "rc": 1,
+        "stderr": f"find: '{BASE}/webapps': Permission denied\n",
+    }
 
     assert _record(bundle, "7.1")["status"] == "ERROR"
 

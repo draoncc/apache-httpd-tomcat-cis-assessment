@@ -42,6 +42,12 @@ def app_file(app, kind):
     return f"{BASE}/webapps/{app}/{relative}"
 
 
+def webapps_listing(apps):
+    """`commands.webapps`: application directories `apps` in webapps."""
+    stdout = "".join(f"root\troot\t755\td\t{BASE}/webapps/{a}\n" for a in apps)
+    return {"argv": ["find"], "rc": 0, "stdout": stdout, "stderr": ""}
+
+
 def config_bundle(
     server=None,
     conf=None,
@@ -64,7 +70,7 @@ def config_bundle(
         for kind, content in own.items():
             instance["files"][app_file(app, kind)] = {"content": content}
     instance["files"] |= files or {}
-    instance["webapps"] = sorted(apps)
+    instance["commands"] = {"webapps": webapps_listing(apps)}
     instance["stats"] = SECURE_LOGS if stats is None else stats
     instance["jvm_args"] = jvm_args
     return bundle
