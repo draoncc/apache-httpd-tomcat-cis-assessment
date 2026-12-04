@@ -22,6 +22,19 @@
       register: molecule_report_files
       delegate_to: localhost
 
+    # openssl verify against a full RHEL install's system CA bundle.
+    - name: Assert 7.2 judges the self-signed mod_ssl certificate untrusted
+      vars:
+        converge: "{{ lookup('ansible.builtin.file', (molecule_report_files.files | map(attribute='path') | sort | first)) | from_json }}"
+        record: "{{ converge.records | selectattr('instance', 'eq', 'httpd.service') | selectattr('control_id', 'eq', '7.2') | first }}"
+      ansible.builtin.assert:
+        that:
+          - record.status == 'MANUAL'
+          - record.verdict == 'FAIL'
+          - "'/etc/pki/tls/certs/localhost.crt untrusted: ' in record.message"
+          - record.evidence.contexts[0].SSLCertificateFile[0].expired == false
+        fail_msg: "{{ record | to_json }}"
+
     # Section 11 is Level 2: in the converge run, not the l1 check run.
     - name: Assert section 11 on an enforcing host, AppArmor NA
       vars:
