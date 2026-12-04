@@ -622,6 +622,252 @@ def test_policy_header_evidence_lists_header_directives(control_id, header):
     assert [d["line"] for d in evidence["Header"]] == [1]
 
 
+def _dir_match(pattern, *lines):
+    body = "".join(f"  {line}\n" for line in lines)
+    return f'<DirectoryMatch "{pattern}">\n{body}</DirectoryMatch>\n'
+
+
+def _judged(config, control_id, policy=None):
+    report = evaluate(_bundle(config), policy or {}, [], RUN)
+    [record] = [r for r in report["records"] if r["control_id"] == control_id]
+    return record["status"], record["verdict"], record["message"]
+
+
+@pytest.mark.parametrize(("control_id", "word"), [("5.11", "git"), ("5.12", "svn")])
+@pytest.mark.parametrize(
+    "config",
+    [
+        _dir_match("/\\.{word}", "Require all denied"),
+        _files_match("/\\.{word}", "Require all denied"),
+        _files_match("^\\.{word}", "Order allow,deny", "Deny from all"),
+        '<Files ".{word}*">\n  Require all denied\n</Files>\n',
+        _files_match("^\\.(git|svn)", "Require all denied"),
+    ],
+)
+def test_version_control_files_denied_judged_pass(control_id, word, config):
+    status, verdict, message = _judged(config.format(word=word), control_id)
+
+    assert (status, verdict) == ("MANUAL", "PASS")
+    assert f".{word}" in message
+
+
+@pytest.mark.parametrize(("control_id", "word"), [("5.11", "git"), ("5.12", "svn")])
+@pytest.mark.parametrize(
+    "config",
+    [
+        "",
+        _dir_match("/\\.{word}", "Require all granted"),
+        _vhost(_dir_match("/\\.{word}", "Require all denied")),
+        _files_match("\\.php$", "Require all denied"),
+        _files_match(
+            "^\\.{word}", "Order Deny,Allow", "Deny from all", "Allow from all"
+        ),
+    ],
+)
+def test_version_control_files_not_denied_judged_fail(control_id, word, config):
+    status, verdict, message = _judged(config.format(word=word), control_id)
+
+    assert (status, verdict) == ("MANUAL", "FAIL")
+    assert f"denies .{word}" in message
+
+
+@pytest.mark.parametrize(("control_id", "word"), [("5.11", "git"), ("5.12", "svn")])
+def test_version_control_regex_python_cannot_read_is_not_judged(control_id, word):
+    # PCRE possessive quantifier: valid for httpd, unreadable here.
+    config = _dir_match(f"/\\.{word}(?<x>/)?+", "Require all denied")
+
+    status, verdict, message = _judged(config, control_id)
+
+    assert (status, verdict) == ("MANUAL", None)
+    assert f"/\\.{word}" in message
+
+
+DENY_ALL = _files_match("^.*$", "Require all denied")
+# The CIS remediation's example.
+GRANT_APPROVED = _files_match(
+    "^.*\\.(css|html?|js|pdf|txt|xml|xsl|gif|ico|jpe?g|png)$", "Require all granted"
+)
+
+
+@pytest.mark.parametrize(
+    ("config", "policy"),
+    [
+        (DENY_ALL + GRANT_APPROVED, {}),
+        (
+            _files_match(".*", "Order allow,deny", "Deny from all")
+            + _files_match("\\.(html|css)$", "Require all granted"),
+            {},
+        ),
+        (
+            DENY_ALL + _files_match("\\.(html|woff2)$", "Require all granted"),
+            {"approved_file_extensions": ["html", "woff2"]},
+        ),
+    ],
+)
+def test_only_approved_extensions_granted_judged_pass(config, policy):
+    assert _judged(config, "5.13", policy)[:2] == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("config", "named"),
+    [
+        ("", "denies every file"),
+        (GRANT_APPROVED, "denies every file"),
+        (_vhost(DENY_ALL) + GRANT_APPROVED, "denies every file"),
+        (_files_match("\\.bak$", "Require all denied"), "denies every file"),
+        (DENY_ALL, "grants"),
+        (GRANT_APPROVED + DENY_ALL, "grants"),
+        (
+            DENY_ALL + _files_match("\\.(html|php)$", "Require all granted"),
+            "\\.(html|php)$> grants php",
+        ),
+        (
+            DENY_ALL + _files_match("\\.(html|woff2)$", "Require all granted"),
+            "grants woff2",
+        ),
+        (DENY_ALL + _files_match(".*", "Require all granted"), "grants bak"),
+    ],
+)
+def test_unapproved_extensions_reachable_judged_fail(config, named):
+    status, verdict, message = _judged(config, "5.13")
+
+    assert (status, verdict) == ("MANUAL", "FAIL")
+    assert named in message
+
+
+def test_extension_regex_python_cannot_read_is_not_judged():
+    config = DENY_ALL + _files_match("\\.(?<ext>html)$", "Require all granted")
+
+    status, verdict, message = _judged(config, "5.13")
+
+    assert (status, verdict) == ("MANUAL", None)
+    assert "(?<ext>html)" in message
+
+
+@pytest.mark.parametrize(
+    ("config", "policy"),
+    [
+        ('Header set Referrer-Policy "no-referrer"\n', {}),
+        ("Header always set Referrer-Policy strict-origin-when-cross-origin\n", {}),
+        ("Header set Referrer-Policy Same-Origin\n", {}),
+        (
+            "Header set Referrer-Policy origin\n",
+            {"referrer_policies_approved": ["origin"]},
+        ),
+    ],
+)
+def test_approved_referrer_policy_judged_pass(config, policy):
+    status, verdict, message = _judged(config, "5.17", policy)
+
+    assert (status, verdict) == ("MANUAL", "PASS")
+    assert "Referrer-Policy" in message
+
+
+@pytest.mark.parametrize(
+    ("config", "named"),
+    [
+        ("", "no server-level Header sets Referrer-Policy"),
+        ("Header set Referrer-Policy unsafe-url\n", "unsafe-url"),
+        (
+            '<Location "/">\n  Header set Referrer-Policy no-referrer\n</Location>\n',
+            "no server-level Header sets Referrer-Policy",
+        ),
+        (
+            "Header set Referrer-Policy no-referrer\nHeader unset Referrer-Policy\n",
+            "unset",
+        ),
+    ],
+)
+def test_unapproved_referrer_policy_judged_fail(config, named):
+    status, verdict, message = _judged(config, "5.17")
+
+    assert (status, verdict) == ("MANUAL", "FAIL")
+    assert named in message
+
+
+@pytest.mark.parametrize(
+    ("control_id", "header"),
+    [("5.17", "Referrer-Policy"), ("5.18", "Permissions-Policy")],
+)
+@pytest.mark.parametrize(
+    "line",
+    [
+        'Header set {header} "%{{POLICY}}e"\n',
+        'Header edit {header} "^(.*)$" "$1"\n',
+        "Header set {header} expr=%{{reqenv:POLICY}}\n",
+    ],
+)
+def test_policy_header_computed_at_request_time_is_not_judged(control_id, header, line):
+    status, verdict, message = _judged(line.format(header=header), control_id)
+
+    assert (status, verdict) == ("MANUAL", None)
+    assert "can't judge" in message
+
+
+PERMISSIONS = 'Header always set Permissions-Policy "geolocation=(), camera=()"\n'
+
+
+@pytest.mark.parametrize(
+    ("config", "policy"),
+    [
+        (PERMISSIONS, {}),
+        (PERMISSIONS, {"permissions_policy_required": "geolocation=(), camera=()"}),
+    ],
+)
+def test_permissions_policy_set_judged_pass(config, policy):
+    status, verdict, message = _judged(config, "5.18", policy)
+
+    assert (status, verdict) == ("MANUAL", "PASS")
+    assert "Permissions-Policy" in message
+
+
+@pytest.mark.parametrize(
+    ("config", "policy", "named"),
+    [
+        ("", {}, "no server-level Header sets Permissions-Policy"),
+        (_vhost(PERMISSIONS), {}, "no server-level Header sets Permissions-Policy"),
+        (
+            PERMISSIONS,
+            {"permissions_policy_required": "geolocation=()"},
+            "not the required 'geolocation=()'",
+        ),
+    ],
+)
+def test_permissions_policy_missing_or_different_judged_fail(config, policy, named):
+    status, verdict, message = _judged(config, "5.18", policy)
+
+    assert (status, verdict) == ("MANUAL", "FAIL")
+    assert named in message
+
+
+@pytest.mark.parametrize("control_id", ["5.11", "5.12", "5.13", "5.17", "5.18"])
+def test_judged_control_without_readable_config_is_an_error(control_id):
+    bundle = _bundle("Include conf.d/*.conf\n", {1: ("/etc/httpd/conf.d/a.conf", "")})
+    bundle["instances"][0]["files"]["/etc/httpd/conf.d/a.conf"] = {
+        "error": "Permission denied"
+    }
+
+    report = evaluate(bundle, {}, [], RUN)
+
+    [record] = [r for r in report["records"] if r["control_id"] == control_id]
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_default_config_verdicts(platform):
+    # The distro httpd.conf denies only .ht* files and sets no policy header.
+    report = evaluate(collected(platform), {}, [], RUN)
+
+    verdicts = {
+        r["control_id"]: (r["status"], r["verdict"])
+        for r in report["records"]
+        if r["control_id"] in ("5.11", "5.12", "5.13", "5.17", "5.18")
+    }
+    assert verdicts == dict.fromkeys(
+        ("5.11", "5.12", "5.13", "5.17", "5.18"), ("MANUAL", "FAIL")
+    )
+
+
 @pytest.mark.parametrize(
     ("control_id", "status"),
     [("4.1", "PASS"), ("4.3", "PASS"), ("5.1", "FAIL"), ("5.10", "PASS")],

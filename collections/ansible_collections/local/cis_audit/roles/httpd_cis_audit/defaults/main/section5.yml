@@ -18,3 +18,16 @@ httpd_cis_audit_rule_5_15: true
 httpd_cis_audit_rule_5_16: true
 httpd_cis_audit_rule_5_17: true
 httpd_cis_audit_rule_5_18: true
+
+# Policy, CIS values by default; override per group or host. 5.11-5.13,
+# 5.17 and 5.18 are Manual: the config is judged against these and reported
+# MANUAL with the result as verdict. Lists also take comma-separated extra
+# vars, e.g. -e httpd_cis_audit_approved_file_extensions=html,css
+# 5.13 File extensions a later <FilesMatch> may grant after one denying
+# every file (the CIS remediation's list).
+httpd_cis_audit_approved_file_extensions: [css, htm, html, js, pdf, txt, xml, xsl, gif, ico, jpeg, jpg, png]
+# 5.17 Referrer-Policy values the server-level Header may set.
+httpd_cis_audit_referrer_policies_approved: [no-referrer, same-origin, strict-origin, strict-origin-when-cross-origin]
+# 5.18 Permissions-Policy value the server-level Header must set, e.g.
+# "geolocation=(), camera=()"; empty: set to any value.
+httpd_cis_audit_permissions_policy_required: ""
