@@ -1,0 +1,12 @@
+---
+# autoindex.conf aliases and grants the icons directory. 8.3 is Level 2,
+# in the converge run only.
+- name: Assert icons directory verdict on the distro httpd
+  vars:
+    record: "{{ molecule_converge_report.records | selectattr('control_id', 'eq', '8.3') | first }}"
+  ansible.builtin.assert:
+    that:
+      - record.status == 'MANUAL'
+      - record.verdict == 'FAIL'
+      - molecule_check_report.records | selectattr('control_id', 'eq', '8.3') | list == []
+    fail_msg: "{{ record | to_json }}"

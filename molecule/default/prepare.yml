@@ -25,6 +25,16 @@
         name: httpd
         state: started
 
+    # CIS 5.5's sample CGI in the package's ScriptAlias directory.
+    - name: Install a printenv CGI
+      ansible.builtin.copy:
+        content: |
+          #!/bin/sh
+          printf 'Content-Type: text/plain\n\n'
+          env
+        dest: /var/www/cgi-bin/printenv
+        mode: "0755"
+
     - name: Create tarball-style trees
       ansible.builtin.file:
         path: /opt/{{ item.0.name }}/{{ item.1 }}

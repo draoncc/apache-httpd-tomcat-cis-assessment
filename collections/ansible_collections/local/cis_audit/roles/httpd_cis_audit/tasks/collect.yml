@@ -266,6 +266,20 @@
   failed_when: false
   no_log: true
 
+# Section 5: CIS sample CGI scripts in the directories Script, ScriptAlias
+# and ScriptAliasMatch map. Names and metadata only.
+- name: List printenv and test-cgi in CGI directories of {{ httpd_cis_audit_label }}
+  ansible.builtin.command:
+    argv: >-
+      {{ ['find', '-L'] + httpd_cis_audit_targets.script_directories
+         + ['-maxdepth', '1', '(', '-name', 'printenv', '-o', '-name', 'test-cgi', ')',
+            '-printf', '%u\t%g\t%m\t%y\t%p\n'] }}
+  when: httpd_cis_audit_targets.script_directories | length > 0
+  register: httpd_cis_audit_cgi_samples
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: Add to the evidence bundle {{ httpd_cis_audit_label }}
   ansible.builtin.set_fact:
     httpd_cis_audit_instances: >-
@@ -274,5 +288,6 @@
            httpd_cis_audit_owners, httpd_cis_audit_writable, httpd_cis_audit_dirs,
            httpd_cis_audit_login_defs)
          | local.cis_audit.httpd_logging_evidence(
-           httpd_cis_audit_log_paths, httpd_cis_audit_logrotate)] }}
+           httpd_cis_audit_log_paths, httpd_cis_audit_logrotate)
+         | local.cis_audit.httpd_cgi_evidence(httpd_cis_audit_cgi_samples)] }}
   no_log: true  # raw config must not reach logs

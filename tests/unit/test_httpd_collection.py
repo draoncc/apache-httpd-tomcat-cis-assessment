@@ -2,6 +2,7 @@
 
 from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_audit_targets,
+    httpd_cgi_evidence,
     httpd_logging_evidence,
     httpd_package_evidence,
     httpd_permission_evidence,
@@ -143,6 +144,37 @@ def test_unreadable_config_leaves_no_log_files_to_resolve():
     instance = _bundle(run_cfg=_failed("AH00526: Syntax error"))["instances"][0]
 
     assert httpd_audit_targets(instance, "", "")["log_files"] == []
+
+
+def test_cgi_directories_to_list_come_from_the_config():
+    config = 'ScriptAlias /cgi-bin/ "/var/www/cgi-bin/"\n'
+    config += 'ScriptAliasMatch ^/app(.*) "/srv/app/cgi$1"\n'
+    config += "Script PUT /put/handler\n"
+    instance = _bundle(config)["instances"][0]
+
+    targets = httpd_audit_targets(instance, "", "")
+
+    assert targets["script_directories"] == [
+        "/var/www/cgi-bin",
+        "/srv/app/cgi",
+        "/var/www/html/put",  # under the DocumentRoot
+    ]
+
+
+def test_unreadable_config_leaves_no_cgi_directories_to_list():
+    instance = _bundle(run_cfg=_failed("AH00526: Syntax error"))["instances"][0]
+
+    assert httpd_audit_targets(instance, "", "")["script_directories"] == []
+
+
+def test_cgi_evidence_adds_the_cgi_sample_listing():
+    instance = _bundle()["instances"][0]
+    found = _result("root\troot\t755\tf\t/var/www/cgi-bin/printenv\n")
+
+    evidence = httpd_cgi_evidence(instance, found)
+
+    assert evidence["commands"]["cgi_samples"]["stdout"].endswith("/printenv\n")
+    assert "cgi_samples" not in httpd_cgi_evidence(instance, SKIPPED)["commands"]
 
 
 def test_logging_evidence_adds_resolved_log_paths_and_logrotate_files():
