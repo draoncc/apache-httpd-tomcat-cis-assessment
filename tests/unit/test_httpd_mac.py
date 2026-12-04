@@ -1,9 +1,13 @@
 """CIS HTTPD sections 11 (SELinux) and 12 (AppArmor) on RHEL hosts."""
 
 import pytest
+from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
+    httpd_report,
+)
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
+from collected import PLATFORMS, collected
 
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
@@ -56,10 +60,10 @@ def _bundle(**commands):
     }
 
 
-def _record(bundle, control_id):
+def _record(bundle, control_id, policy=None):
     [record] = [
         r
-        for r in evaluate(bundle, {}, [], RUN)["records"]
+        for r in evaluate(bundle, policy or {}, [], RUN)["records"]
         if r["control_id"] == control_id
     ]
     return record
@@ -179,6 +183,49 @@ def test_httpd_process_contexts_are_manual_with_evidence():
     assert "httpd_t" in record["message"]
 
 
+PS_CONFINED = """\
+      1 systemd         system_u:system_r:init_t:s0
+   1366 httpd           system_u:system_r:httpd_t:s0
+   1367 httpd           system_u:system_r:httpd_t:s0
+"""
+
+
+def test_every_apache_process_in_httpd_t_is_judged_pass():
+    record = _record(_bundle(ps=_ran(PS_CONFINED)), "11.2")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert "all 2 Apache processes run in httpd_t" in record["message"]
+
+
+def test_apache_process_outside_httpd_t_is_judged_fail_naming_it():
+    record = _record(_bundle(ps=_ran(PS_SELINUX)), "11.2")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert "1 not in httpd_t: 1368 (unconfined_service_t)" in record["message"]
+
+
+def test_no_apache_process_is_no_verdict():
+    record = _record(_bundle(ps=_ran("      1 systemd         init_t\n")), "11.2")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+    assert "no Apache processes" in record["message"]
+
+
+PS_UNLABELED = """\
+      1 systemd         kernel
+    210 httpd           kernel
+    211 httpd           -
+"""
+
+
+def test_processes_without_an_selinux_context_are_no_verdict_not_fail():
+    # SELinux off, or a container on a host without it: nothing to judge.
+    record = _record(_bundle(ps=_ran(PS_UNLABELED)), "11.2")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+    assert "no SELinux context: 210 (kernel), 211 (-)" in record["message"]
+
+
 GETSEBOOL = """\
 antivirus_can_scan_system --> on
 httpd_builtin_scripting --> on
@@ -193,8 +240,50 @@ def test_enabled_httpd_booleans_are_manual_with_evidence():
 
     assert record["status"] == "MANUAL"
     assert record["evidence"] == {
-        "enabled_booleans": ["httpd_builtin_scripting", "httpd_enable_cgi"]
+        "enabled_booleans": ["httpd_builtin_scripting", "httpd_enable_cgi"],
+        "allowed_booleans": None,
     }
+
+
+def test_booleans_without_an_allowed_policy_are_no_verdict():
+    record = _record(_bundle(getsebool=_ran(GETSEBOOL)), "11.4")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+    assert "no allowed-boolean policy" in record["message"]
+
+
+def test_only_allowed_booleans_enabled_is_judged_pass():
+    policy = {
+        "selinux_booleans_allowed": ["httpd_builtin_scripting", "httpd_enable_cgi"]
+    }
+
+    record = _record(_bundle(getsebool=_ran(GETSEBOOL)), "11.4", policy)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert record["evidence"]["allowed_booleans"] == policy["selinux_booleans_allowed"]
+
+
+def test_enabled_boolean_outside_policy_is_judged_fail_naming_it():
+    policy = {"selinux_booleans_allowed": ["httpd_builtin_scripting"]}
+
+    record = _record(_bundle(getsebool=_ran(GETSEBOOL)), "11.4", policy)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert "1 enabled but not allowed: httpd_enable_cgi" in record["message"]
+
+
+def test_allowed_booleans_from_an_extra_var_string_are_a_list():
+    # `-e httpd_cis_audit_selinux_booleans_allowed=a,b` arrives as a string.
+    policy = {"selinux_booleans_allowed": "httpd_builtin_scripting, httpd_enable_cgi"}
+
+    report = httpd_report(_bundle(getsebool=_ran(GETSEBOOL)), policy, [], RUN)
+
+    [record] = [r for r in report["records"] if r["control_id"] == "11.4"]
+    assert record["verdict"] == "PASS"
+    assert record["evidence"]["allowed_booleans"] == [
+        "httpd_builtin_scripting",
+        "httpd_enable_cgi",
+    ]
 
 
 def _not_installed(command):
@@ -220,3 +309,17 @@ def test_selinux_status_without_usable_evidence_errors(commands, message):
 
     assert record["status"] == "ERROR"
     assert message in record["message"]
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_container_selinux_records_have_no_verdict(platform):
+    # A container shows no SELinux process contexts and lacks getsebool.
+    report = evaluate(collected(platform), {}, [], RUN)
+
+    records = {r["control_id"]: r for r in report["records"]}
+    assert (records["11.2"]["status"], records["11.2"]["verdict"]) == (
+        "MANUAL",
+        None,
+    )
+    assert "no SELinux context" in records["11.2"]["message"]
+    assert (records["11.4"]["status"], records["11.4"]["verdict"]) == ("ERROR", None)

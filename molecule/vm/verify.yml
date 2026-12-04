@@ -29,6 +29,8 @@
         records: "{{ converge.records | selectattr('instance', 'eq', 'httpd.service') | list }}"
         status: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
         evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
+        verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
+        messages: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='message'))) }}"
         labels: "{{ evidence['11.2'].processes | map(attribute='label') | list }}"
       ansible.builtin.assert:
         that:
@@ -40,14 +42,19 @@
           - status['11.2'] == 'MANUAL'
           - labels | select('search', ':httpd_t:') | list | length > 0
           - labels | reject('search', ':httpd_t:') | list | length > 0
+          # Processes match by command name, so web3's count too: FAIL,
+          # naming them.
+          - verdicts['11.2'] == 'FAIL'
+          - "'not in httpd_t' in messages['11.2']"
           - status['11.3'] == 'PASS'
           - "'permissive_httpd_t' not in evidence['11.3'].permissive_modules"
           # Booleans prepare.yml sets.
           - status['11.4'] == 'MANUAL'
+          - verdicts['11.4'] is none
           - "'httpd_can_network_connect' in evidence['11.4'].enabled_booleans"
           - "'httpd_enable_homedirs' not in evidence['11.4'].enabled_booleans"
           - "['12.1', '12.2', '12.3'] | map('extract', status) | unique | list == ['NA']"
-        fail_msg: "{{ status | to_json }} {{ evidence | to_json }}"
+        fail_msg: "{{ status | to_json }} {{ verdicts | to_json }} {{ evidence | to_json }}"
 
     # After the read-only proof above: the VM is torn down next.
     - name: Prove the failing side on the same host
