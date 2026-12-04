@@ -15,7 +15,7 @@ httpd_cis_audit_rule_7_12: true
 
 # Policy, CIS values by default; override per group or host. 7.2-7.12 are
 # Manual: each TLS context (server, virtual host) is checked against these
-# and reported MANUAL with the result. Lists also take comma-separated
+# reported MANUAL with the result as verdict. Lists also take comma-separated
 # extra vars, e.g. -e httpd_cis_audit_tls_protocols_approved=TLSv1.3
 # 7.4 Protocols SSLProtocol may enable.
 httpd_cis_audit_tls_protocols_approved: [TLSv1.2, TLSv1.3]

@@ -339,7 +339,51 @@ def test_unreadable_tree_errors_insufficient_privilege(control_id):
     record = _record(_bundle(writable=_failed(DENIED)), control_id)
 
     assert record["status"] == "ERROR"
+    assert record["verdict"] is None
     assert "insufficient privilege" in record["message"]
+
+
+@pytest.mark.parametrize("control_id", ["3.6", "3.11", "3.12"])
+def test_no_writable_entries_judged_pass(control_id):
+    record = _record(_bundle(), control_id)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert record["message"].endswith("; none found")
+
+
+@pytest.mark.parametrize(
+    ("control_id", "entry"),
+    [
+        ("3.6", ("root", "root", "777", "d", "/var/www/html/upload")),
+        ("3.11", ("root", "root", "775", "d", "/etc/httpd/conf.d")),
+        ("3.12", ("root", "apache", "775", "d", "/var/www/html/a")),
+    ],
+)
+def test_writable_entries_judged_fail_naming_them(control_id, entry):
+    record = _record(_bundle(**_writable(entry)), control_id)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(f"; 1 found: {entry[-1]}")
+
+
+@pytest.mark.parametrize(("run", "verdict"), [(True, "FAIL"), (False, None)])
+def test_waived_record_keeps_the_verdict_only_when_its_check_ran(run, verdict):
+    waiver = {"3.6": {"justification": "Upload area", "run": run}}
+    bundle = _bundle(**_writable(("root", "root", "777", "d", "/var/www/html/up")))
+
+    report = evaluate(bundle, {}, [waiver], RUN)
+
+    [record] = [r for r in report["records"] if r["control_id"] == "3.6"]
+    assert (record["status"], record["verdict"]) == ("WAIVED", verdict)
+
+
+def test_writable_entries_listed_beyond_the_cap_are_counted_in_the_message():
+    entries = [("root", "root", "777", "f", f"/var/www/html/f{i}") for i in range(30)]
+
+    record = _record(_bundle(**_writable(*entries)), "3.6")
+
+    assert record["verdict"] == "FAIL"
+    assert "; 30 found: /var/www/html/f0, " in record["message"]
 
 
 def _dirs(*entries):
@@ -436,6 +480,14 @@ def test_unreadable_runtime_directory_errors_insufficient_privilege():
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_collected_package_install(platform, control_id, status):
     assert _status(collected(platform), control_id) == status
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_package_install_has_no_writable_entries(platform):
+    report = evaluate(collected(platform), {}, [], RUN)
+
+    verdicts = {r["control_id"]: r["verdict"] for r in report["records"]}
+    assert [verdicts[c] for c in ("3.6", "3.11", "3.12")] == ["PASS"] * 3
 
 
 @pytest.mark.parametrize(

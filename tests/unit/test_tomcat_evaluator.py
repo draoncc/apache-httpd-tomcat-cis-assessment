@@ -239,6 +239,20 @@ def test_host_without_instances_gets_one_na_record():
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
+def test_tomcat_records_carry_a_verdict_and_the_summary_counts_them(platform):
+    # No Tomcat control is judged yet: every MANUAL record's verdict is null.
+    report = evaluate(tomcat_collected(platform, instance=None), {}, [], RUN)
+
+    assert {r["verdict"] for r in report["records"]} == {None}
+    summary = report["summary"]
+    assert summary["manual_verdict"] == {
+        "PASS": 0,
+        "FAIL": 0,
+        "null": summary["status"]["MANUAL"],
+    }
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
 def test_collected_instances_are_reported_separately(platform):
     report = evaluate(tomcat_collected(platform, instance=None), {}, [], RUN)
 

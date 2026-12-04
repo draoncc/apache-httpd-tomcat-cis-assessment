@@ -9,7 +9,7 @@ ServerRoot, as in ansible-lockdown/APACHE-2.4-CIS (MIT,
 import posixpath
 
 from .. import posix
-from ..report import Control, EvidenceError, Outcome
+from ..report import Control, EvidenceError, Outcome, manual
 
 # Shared by unrelated daemons; CIS 3.1 rationale rules them out.
 SHARED_ACCOUNTS = ("nobody", "daemon")
@@ -22,6 +22,8 @@ INVALID_SHELLS = (
 )
 # Listed entries per record; the count is always complete.
 MAX_ENTRIES = 25
+# Entries a verdict's message names.
+NAMED_ENTRIES = 5
 
 
 def _workers(instance):
@@ -119,6 +121,16 @@ def _entries(found, **evidence):
     }
 
 
+def _offending(evidence):
+    """Judge `_entries` evidence: PASS with no entry, FAIL naming the first few."""
+    count = evidence["count"]
+    if not count:
+        return "PASS", "none found"
+    named = [e["path"] for e in evidence["entries"][:NAMED_ENTRIES]]
+    more = ", ..." if count > len(named) else ""
+    return "FAIL", f"{count} found: {', '.join(named)}{more}"
+
+
 def _owners(instance):
     server_root = instance.run_config.server_root
     found = instance.listing("owners", f"find {server_root}")
@@ -162,8 +174,7 @@ def _writable(instance):
 
 def _other_writable(instance):
     found = [e for e in _writable(instance) if e.mode & 0o002]
-    evidence = _entries(found, roots=instance.writable_roots())
-    return Outcome("MANUAL", evidence, f"{len(found)} entries writable by other")
+    return _entries(found, roots=instance.writable_roots())
 
 
 def _group_writable(instance):
@@ -173,10 +184,7 @@ def _group_writable(instance):
         for e in _writable(instance)
         if e.mode & 0o020 and not posix.within(e.path, roots)
     ]
-    evidence = _entries(found, server_root=instance.run_config.server_root)
-    return Outcome(
-        "MANUAL", evidence, f"{len(found)} entries group-writable outside DocumentRoots"
-    )
+    return _entries(found, server_root=instance.run_config.server_root)
 
 
 def _document_root_group_writable(instance):
@@ -187,12 +195,7 @@ def _document_root_group_writable(instance):
         for e in _writable(instance)
         if e.mode & 0o020 and e.group == group and posix.within(e.path, roots)
     ]
-    evidence = _entries(found, document_roots=roots, group=group)
-    return Outcome(
-        "MANUAL",
-        evidence,
-        f"{len(found)} DocumentRoot entries writable by group {group}",
-    )
+    return _entries(found, document_roots=roots, group=group)
 
 
 def _directory(instance, path):
@@ -334,7 +337,7 @@ CONTROLS = (
         level=1,
         automated=False,
         section=3,
-        check=_other_writable,
+        check=manual("Review entries writable by other", _other_writable, _offending),
     ),
     Control(
         id="3.7",
@@ -375,7 +378,11 @@ CONTROLS = (
         level=1,
         automated=False,
         section=3,
-        check=_group_writable,
+        check=manual(
+            "Review entries group-writable outside DocumentRoots",
+            _group_writable,
+            _offending,
+        ),
     ),
     Control(
         id="3.12",
@@ -384,7 +391,11 @@ CONTROLS = (
         level=1,
         automated=False,
         section=3,
-        check=_document_root_group_writable,
+        check=manual(
+            "Review DocumentRoot entries writable by the Apache group",
+            _document_root_group_writable,
+            _offending,
+        ),
     ),
     Control(
         id="3.13",

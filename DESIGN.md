@@ -16,7 +16,7 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 - Control node: NixOS WSL with a pinned `flake.nix` dev shell (ansible-core, Python, lxml); `requirements.txt` as fallback. (Q19)
 - Toolchain in use: **ansible-core 2.16.x** and **Python 3.12.x** only, on the control node and as the target interpreter. Other versions are out of spec. (Q11)
 - One-off runs, but every result carries run timestamp and benchmark version. (Q13)
-- Playbook succeeds whenever the audit completes; task failures mean only "could not audit". Console prints per-host PASS/FAIL/MANUAL/WAIVED counts. (Q29)
+- Playbook succeeds whenever the audit completes; task failures mean only "could not audit". Console prints per-host PASS/FAIL/MANUAL/WAIVED counts and `MANUAL_FAIL`, the MANUAL records with verdict `FAIL`. (Q29)
 - Checks needing root that can't run → `ERROR (insufficient privilege)`, never `FAIL`. (Q10)
 
 ## Architecture
@@ -29,16 +29,17 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 - Host with nothing discovered → one `NA` record. Installed-but-stopped instances audited from config with `running: false`. (Q21)
 
 ## Policy, waivers, secrets
-- Policy choices are variables with CIS-default values, overridable per group/host. Non-automatable controls → `MANUAL` with evidence. (Q6)
+- Policy choices are variables with CIS-default values, overridable per group/host. Controls CIS marks Manual report `MANUAL` with evidence, and a `verdict` (`PASS`/`FAIL`) when the tool can judge them; `automated` stays CIS's flag. (Q6)
 - Waivers in **InSpec `waivers.yml` format**, one set per playbook (`httpd_cis_audit_waiver_files`, `tomcat_cis_audit_waiver_files`), attached per host/group, merged in order. Control IDs are plain CIS numbers (no prefix). Only extension: optional `@<instance>` suffix. `run: false` → `WAIVED` without running; expired waiver → real result. (Q14, Q18)
 - **Redaction** on the control node before anything is written: values of `password`, `keystorePass`, `truststorePass`, `certificateKeystorePassword` etc. masked as `***`; key/keystore files reported as metadata only; raw slurped data never written to disk. (Q25)
 
 ## Output
 - `reports/<run-ts>/{httpd,tomcat}/<host>.{json,html}` on the control node, plus one index page per playbook. Nothing stored on targets. (Q15, Q24)
 - Per-check JSON record (Q33):
-  `run_id`, `timestamp`, `playbook`, `benchmark_title`, `benchmark_version`, `host`, `os_family`, `os_version`, `instance`, `instance_path`, `running`, `product_version`, `benchmark_mismatch`, `out_of_spec`, `control_id`, `title`, `level`, `automated`, `status` (`PASS`/`FAIL`/`MANUAL`/`NA`/`ERROR`/`WAIVED`), `evidence` (redacted), `waiver`, `message`.
-  Each host file wraps records with a summary block of counts per status and level, plus `out_of_spec_reasons` (empty in spec).
-- HTML: self-contained (inline CSS/JS, no CDN), client-side filter by status, level, instance. (Q22)
+  `run_id`, `timestamp`, `playbook`, `benchmark_title`, `benchmark_version`, `host`, `os_family`, `os_version`, `instance`, `instance_path`, `running`, `product_version`, `benchmark_mismatch`, `out_of_spec`, `control_id`, `title`, `level`, `automated`, `status` (`PASS`/`FAIL`/`MANUAL`/`NA`/`ERROR`/`WAIVED`), `verdict`, `evidence` (redacted), `waiver`, `message`.
+  `verdict` is `PASS`, `FAIL` or `null`: non-null only on a `MANUAL` record the tool could judge, or a `WAIVED` one over such a check that ran (`null` with `run: false`). Missing or unusable evidence gives `null` or `ERROR`, never `FAIL`; the message explains the verdict, naming what failed.
+  Each host file wraps records with a summary block of counts per status and level, `manual_verdict` (MANUAL records by verdict: `PASS`, `FAIL`, `null`), plus `out_of_spec_reasons` (empty in spec).
+- HTML: self-contained (inline CSS/JS, no CDN), client-side filter by status, verdict, level, instance. (Q22)
 
 ## Testing
 - **Unit**: pytest on evaluator plugins with a compliant and a non-compliant fixture config per control. (Q26)
