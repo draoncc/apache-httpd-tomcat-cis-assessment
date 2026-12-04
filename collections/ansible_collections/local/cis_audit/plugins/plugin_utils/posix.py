@@ -119,6 +119,20 @@ def uid_min(files, path="/etc/login.defs"):
     return int(match["value"]), path
 
 
+# Mount types (`find -printf %F`) whose files live on another host.
+NETWORK_FILESYSTEMS = frozenset(
+    (
+        "nfs nfs4 cifs smb3 smbfs ncpfs afs coda 9p ceph lustre glusterfs "
+        "gfs2 ocfs2 davfs beegfs gpfs orangefs pvfs2 sshfs s3fs"
+    ).split()
+)
+
+
+def network_filesystem(fstype):
+    """True for a mount type served over the network (`fuse.<type>` too)."""
+    return fstype.removeprefix("fuse.") in NETWORK_FILESYSTEMS
+
+
 def within(path, roots):
     """True when `path` is one of `roots` or below one."""
     path = posixpath.normpath(path)
