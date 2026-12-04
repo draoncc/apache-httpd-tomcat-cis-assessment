@@ -105,6 +105,16 @@ def httpd_instance_evidence(
     )
 
 
+def httpd_package_evidence(instance, verify, signature):
+    """Instance evidence plus CIS 1.3 results: `rpm -V` and the signing key
+    of the package owning the binary."""
+    commands = {
+        "package_verify": _command(verify),
+        "package_signature": _command(signature),
+    }
+    return wrap_var(instance | {"commands": dict(instance["commands"]) | commands})
+
+
 def httpd_audit_targets(instance, service_user, service_group):
     """Accounts and paths collection reads for section 3 (overrides win)."""
     return wrap_var(collection_targets(instance, service_user, service_group))
@@ -217,6 +227,7 @@ class FilterModule:
             "httpd_launch_siblings": discovery.launch_siblings,
             "httpd_launch": httpd_launch,
             "httpd_instance_evidence": httpd_instance_evidence,
+            "httpd_package_evidence": httpd_package_evidence,
             "httpd_policy_var_names": httpd_policy_var_names,
             "httpd_audit_targets": httpd_audit_targets,
             "httpd_permission_evidence": httpd_permission_evidence,
