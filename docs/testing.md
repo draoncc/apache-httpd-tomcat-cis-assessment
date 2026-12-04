@@ -77,10 +77,10 @@ top, `molecule/vm/verify.yml` proves section 11 against the VM's kernel,
 policy store and process labels:
 
 - 11.1 PASS while enforcing, FAIL after `setenforce 0`;
-- 11.2 MANUAL, with `httpd.service` in `httpd_t` and the hand-started
-  `/opt` copy outside it;
+- 11.2 MANUAL with verdict FAIL: `httpd.service` in `httpd_t`, the
+  hand-started `/opt` copy outside it;
 - 11.3 PASS, FAIL after `semanage permissive -a httpd_t`;
-- 11.4 MANUAL, with the booleans prepare sets;
+- 11.4 MANUAL, no verdict (no policy), with the booleans prepare sets;
 - section 12 NA.
 
 The failing side is a third audit, after the read-only proof, and is
