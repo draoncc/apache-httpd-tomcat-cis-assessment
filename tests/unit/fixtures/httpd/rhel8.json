@@ -29,7 +29,7 @@
                 ],
                 "rc": 0,
                 "stderr": "",
-                "stdout": "      1 systemd         kernel\n     11 systemd-journal kernel\n     19 dbus-daemon     kernel\n    191 httpd           kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    204 httpd           kernel\n    685 httpd           kernel\n    686 httpd           kernel\n    687 httpd           kernel\n    688 httpd           kernel\n   2517 sh              kernel\n   2518 python3.12      kernel\n   2519 ps              kernel"
+                "stdout": "      1 systemd         kernel\n     10 systemd-journal kernel\n     20 dbus-daemon     kernel\n    191 httpd           kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    207 httpd           kernel\n    685 httpd           kernel\n    686 httpd           kernel\n    687 httpd           kernel\n    688 httpd           kernel\n   2517 sh              kernel\n   2518 python3.12      kernel\n   2519 ps              kernel"
             },
             "semodule_list": {
                 "argv": "semodule -l",
@@ -402,7 +402,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
