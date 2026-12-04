@@ -191,9 +191,36 @@ def test_host_html_offers_filters_for_present_statuses_levels_and_instances():
 
     assert page.filters == {
         "status": ["", "FAIL", "ERROR"],
+        "verdict": [""],
         "level": ["", "1"],
         "instance": ["", "httpd.service", "httpd-b.service"],
     }
+
+
+def _verdict_report():
+    """Records MANUAL with verdict FAIL, MANUAL with none, MANUAL PASS."""
+    report = _report()
+    first = report["records"][0]
+    report["records"] = [
+        first | {"status": "MANUAL", "verdict": "FAIL", "control_id": "3.6"},
+        first | {"status": "MANUAL", "verdict": None, "control_id": "3.13"},
+        first | {"status": "MANUAL", "verdict": "PASS", "control_id": "3.11"},
+    ]
+    return report
+
+
+def test_verdict_appears_per_record():
+    rows = _parse(host_html(_verdict_report())).rows
+
+    assert [r["attrs"]["data-verdict"] for r in rows] == ["FAIL", "", "PASS"]
+    assert "FAIL" in rows[0]["text"]
+    assert "PASS" in rows[2]["text"]
+
+
+def test_host_html_filters_by_present_verdicts():
+    page = _parse(host_html(_verdict_report()))
+
+    assert page.filters["verdict"] == ["", "PASS", "FAIL"]
 
 
 def test_index_lists_every_host_with_counts_and_links():
