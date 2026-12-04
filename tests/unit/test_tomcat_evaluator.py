@@ -240,15 +240,17 @@ def test_host_without_instances_gets_one_na_record():
 
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_tomcat_records_carry_a_verdict_and_the_summary_counts_them(platform):
-    # No Tomcat control is judged yet: every MANUAL record's verdict is null.
+    # Stock config: server info (2.1-2.3) and the plaintext UserDatabase
+    # Realm (10.19) fail on each of the three instances.
     report = evaluate(tomcat_collected(platform, instance=None), {}, [], RUN)
 
-    assert {r["verdict"] for r in report["records"]} == {None}
+    judged = {r["control_id"] for r in report["records"] if r["verdict"]}
+    assert judged == {"2.1", "2.2", "2.3", "10.19"}
     summary = report["summary"]
     assert summary["manual_verdict"] == {
         "PASS": 0,
-        "FAIL": 0,
-        "null": summary["status"]["MANUAL"],
+        "FAIL": 12,
+        "null": summary["status"]["MANUAL"] - 12,
     }
 
 

@@ -395,6 +395,61 @@ def test_manager_evidence_is_manual():
     assert digest["evidence"]["auth_method"] == ["BASIC"]
 
 
+USER_DATABASE = "org.apache.catalina.realm.UserDatabaseRealm"
+LOCK_OUT = '<Realm className="org.apache.catalina.realm.LockOutRealm">{}</Realm>'
+SHA256 = (
+    '<CredentialHandler className="org.apache.catalina.realm.'
+    'MessageDigestCredentialHandler" algorithm="SHA-256"/>'
+)
+
+
+def _realms(*realms):
+    """server.xml with `realms` in the Engine."""
+    return _server(host="").replace(
+        'defaultHost="localhost">', 'defaultHost="localhost">' + "".join(realms)
+    )
+
+
+def _user_database(attrs="", body=""):
+    return f'<Realm className="{USER_DATABASE}" {attrs}>{body}</Realm>'
+
+
+@pytest.mark.parametrize(
+    "realm",
+    [
+        _user_database(body=SHA256),
+        _user_database('digest="SHA-256"'),
+        LOCK_OUT.format(_user_database(body=SHA256)),
+    ],
+)
+def test_realm_storing_digests_judged_pass(realm):
+    record = _record(config_bundle(_realms(realm)), "10.19")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    "realm",
+    [
+        # Tomcat's stock server.xml.
+        LOCK_OUT.format(_user_database()),
+        _user_database('digest=""'),
+        _user_database(body=SHA256.replace(' algorithm="SHA-256"', "")),
+    ],
+)
+def test_realm_without_digest_judged_fail_naming_it(realm):
+    record = _record(config_bundle(_realms(realm)), "10.19")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert f"{USER_DATABASE} (line 6)" in record["message"]
+
+
+def test_unparseable_server_xml_leaves_realms_unjudged():
+    record = _record(config_bundle("<Server"), "10.19")
+
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
+
+
 def test_partition_evidence_is_manual():
     record = _record(config_bundle(_server()), "10.1")
 

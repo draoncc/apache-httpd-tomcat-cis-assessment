@@ -18,6 +18,8 @@
       - tomcat9_number.evidence['server.number'] is match('9\.0\.98\.')
       - app1_built.status == 'MANUAL'
       - app1_built.evidence['server.built'] | length > 0
+      # catalina.jar's stock ServerInfo.properties, no override.
+      - (app1 + tomcat9) | selectattr('control_id', 'in', ['2.1', '2.2', '2.3']) | map(attribute='verdict') | unique | list == ['FAIL']
       - (app1 + tomcat9) | selectattr('control_id', 'eq', '2.4') | map(attribute='status') | unique | list == ['PASS']
       - (app1 + tomcat9) | selectattr('control_id', 'eq', '2.7') | map(attribute='status') | unique | list == ['FAIL']
 
