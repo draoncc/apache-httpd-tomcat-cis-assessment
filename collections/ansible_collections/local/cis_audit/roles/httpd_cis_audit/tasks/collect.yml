@@ -144,11 +144,40 @@
   failed_when: false
   check_mode: false
 
+# CIS 7.2: openssl verify against the system CA bundle (the default CAfile;
+# not the default CApath, /etc/pki/tls/certs, which holds localhost.crt),
+# the certificate file itself and its chain as untrusted intermediates.
+# Only result lines and expiry leave the target: grep drops the subject
+# lines openssl prints with an error. `missing` when the file is absent.
+- name: Verify certificates of {{ httpd_cis_audit_label }}
+  vars:
+    httpd_cis_audit_verify: |
+      cert=$1
+      shift
+      [ -e "$cert" ] || { echo missing; exit 0; }
+      command -v openssl >/dev/null || exit 127
+      for f do set -- "$@" -untrusted "$f"; shift; done
+      openssl x509 -noout -enddate -checkend 0 -in "$cert" 2>/dev/null \
+        | grep -E '^(notAfter=|Certificate will )'
+      openssl verify -no-CApath -purpose sslserver "$@" "$cert" 2>&1 \
+        | grep -E '^error [0-9]+ at [0-9]+ depth lookup: |: OK$'
+      exit 0
+  ansible.builtin.command:
+    argv: "{{ ['sh', '-c', httpd_cis_audit_verify, 'sh', item.certificate] + item.untrusted }}"
+  loop: "{{ httpd_cis_audit_tls_files.certificate_chains }}"
+  loop_control:
+    label: "{{ item.certificate }}"
+  register: httpd_cis_audit_certificate_verify
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: Add TLS file metadata of {{ httpd_cis_audit_label }}
   ansible.builtin.set_fact:
     httpd_cis_audit_instance: >-
       {{ httpd_cis_audit_instance | local.cis_audit.httpd_tls_evidence(
-           httpd_cis_audit_key_files, httpd_cis_audit_certificates_with_keys) }}
+           httpd_cis_audit_key_files, httpd_cis_audit_certificates_with_keys,
+           httpd_cis_audit_certificate_verify) }}
   no_log: true  # raw config must not reach logs
 
 # Section 3: service account and file metadata. Underivable targets are

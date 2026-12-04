@@ -237,12 +237,12 @@ TLS_VHOST = "<VirtualHost *:443>\n  SSLEngine on\n  SSLProtocol all\n</VirtualHo
 
 
 def test_summary_counts_manual_records_by_verdict():
-    # 7.4 FAIL (TLSv1 enabled), 7.6 and 7.7 PASS (defaults off), 7.2 null;
+    # 7.4 FAIL (TLSv1 enabled), 7.6 and 7.7 PASS (defaults off), 7.9 null;
     # the waived 7.7 counts as WAIVED, not by its verdict.
     waivers = [{"7.7": {"justification": "x"}}]
 
     report = evaluate(
-        _bundle(TLS_VHOST), only("7.2", "7.4", "7.6", "7.7"), waivers, RUN
+        _bundle(TLS_VHOST), only("7.9", "7.4", "7.6", "7.7"), waivers, RUN
     )
 
     summary = report["summary"]

@@ -192,9 +192,10 @@ def httpd_tls_files(instance):
     return wrap_var(section7.tls_files(Instance(instance, policy={}, host={})))
 
 
-def httpd_tls_evidence(instance, key_files, certificates_with_keys):
-    """Instance evidence plus section 7 command results; skipped ones are
-    left out."""
+def httpd_tls_evidence(instance, key_files, certificates_with_keys, verified):
+    """Instance evidence plus section 7 command results, and `openssl
+    verify` per certificate (`verified`, looped over certificate_chains);
+    skipped ones are left out."""
     commands = {
         key: _command(result)
         for key, result in (
@@ -203,7 +204,15 @@ def httpd_tls_evidence(instance, key_files, certificates_with_keys):
         )
         if not result.get("skipped")
     }
-    return wrap_var(instance | {"commands": dict(instance["commands"]) | commands})
+    verify = [
+        dict(r["item"]) | _command(r)
+        for r in verified.get("results", [])
+        if not r.get("skipped")
+    ]
+    evidence = {"commands": dict(instance["commands"]) | commands}
+    if verify:
+        evidence["certificate_verify"] = verify
+    return wrap_var(instance | evidence)
 
 
 def httpd_host_commands(looped):

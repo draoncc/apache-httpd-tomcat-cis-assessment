@@ -6,6 +6,7 @@
     records: "{{ molecule_report.records | selectattr('control_id', 'match', '7\\.') | list }}"
     statuses: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
     verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
+    messages: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='message'))) }}"
     keys: "{{ records | selectattr('control_id', 'eq', '7.3') | map(attribute='evidence') | first }}"
     protocols: "{{ records | selectattr('control_id', 'eq', '7.4') | map(attribute='evidence') | first }}"
   ansible.builtin.assert:
@@ -14,9 +15,11 @@
       - records | rejectattr('automated') | map(attribute='status') | unique | list == ['MANUAL']
       # mod_ssl's defaults: renegotiation and compression off, nothing else
       # CIS's (key 0600, all protocols, no cipher exclusions, stapling or
-      # HSTS). 7.2 and 7.9 are not judged; 7.10-7.12 are Level 2 only.
-      - verdicts['7.2'] is none
+      # HSTS). 7.9 is not judged; 7.10-7.12 are Level 2 only.
       - verdicts['7.9'] is none
+      # sscg's localhost.crt chains to its own CA, not the system bundle.
+      - verdicts['7.2'] == 'FAIL'
+      - "'/etc/pki/tls/certs/localhost.crt untrusted: ' in messages['7.2']"
       - verdicts['7.6'] == 'PASS'
       - verdicts['7.7'] == 'PASS'
       - "['7.3', '7.4', '7.5', '7.8'] | map('extract', verdicts) | unique | list == ['FAIL']"
@@ -25,7 +28,7 @@
       - keys.contexts[0].SSLCertificateKeyFile[0].path == '/etc/pki/tls/private/localhost.key'
       - keys.contexts[0].SSLCertificateKeyFile[0].owner == 'root'
       - "keys.contexts[0].SSLCertificateFile == [{'path': '/etc/pki/tls/certs/localhost.crt', 'private_key': false}]"
-    fail_msg: "{{ statuses | to_json }} {{ verdicts | to_json }} {{ keys | to_json }}"
+    fail_msg: "{{ statuses | to_json }} {{ verdicts | to_json }} {{ messages['7.2'] }} {{ keys | to_json }}"
   loop: "{{ [molecule_converge_report, molecule_check_report] }}"
   loop_control:
     loop_var: molecule_report
