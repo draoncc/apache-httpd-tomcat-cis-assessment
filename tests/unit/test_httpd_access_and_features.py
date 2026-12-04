@@ -10,8 +10,9 @@ RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
 
 
-def _bundle(config, includes=None):
-    """Instance whose main config includes `includes` {line: (path, content)}."""
+def _bundle(config, includes=None, **commands):
+    """Instance whose main config includes `includes` {line: (path, content)},
+    with `commands` results besides DUMP_INCLUDES."""
     dump = f"Included configuration files:\n  (*) {CONF}\n"
     files = {CONF: {"content": config}}
     for line, (path, content) in sorted((includes or {}).items()):
@@ -33,15 +34,16 @@ def _bundle(config, includes=None):
                 "path": CONF,
                 "running": True,
                 "product_version": "2.4.62",
-                "commands": {"dump_includes": {"rc": 0, "stdout": dump, "stderr": ""}},
+                "commands": {"dump_includes": {"rc": 0, "stdout": dump, "stderr": ""}}
+                | commands,
                 "files": files,
             }
         ],
     }
 
 
-def _record(config, control_id, includes=None):
-    report = evaluate(_bundle(config, includes), {}, [], RUN)
+def _record(config, control_id, includes=None, **commands):
+    report = evaluate(_bundle(config, includes, **commands), {}, [], RUN)
     [record] = [r for r in report["records"] if r["control_id"] == control_id]
     return record
 
@@ -540,7 +542,7 @@ def test_unreadable_included_file_is_an_error(control_id):
     report = evaluate(bundle, {}, [], RUN)
 
     [record] = [r for r in report["records"] if r["control_id"] == control_id]
-    assert record["status"] == "ERROR"
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
     assert "Permission denied" in record["message"]
 
 
@@ -581,21 +583,98 @@ def test_default_content_evidence_lists_handlers_and_manual_aliases():
     assert [d["line"] for d in evidence["aliases"]] == [4]
 
 
+SCRIPT_ALIAS = 'ScriptAlias /cgi-bin/ "/var/www/cgi-bin/"\n'
+
+
+def _samples(*paths, stderr="", rc=0):
+    stdout = "".join(f"root\troot\t755\tf\t{p}\n" for p in paths)
+    return {"rc": rc, "stdout": stdout, "stderr": stderr}
+
+
 @pytest.mark.parametrize("control_id", ["5.5", "5.6"])
 def test_default_cgi_evidence_lists_script_aliases(control_id):
-    config = 'ScriptAlias /cgi-bin/ "/var/www/cgi-bin/"\n'
+    evidence = _record(SCRIPT_ALIAS, control_id, cgi_samples=_samples())["evidence"]
 
-    evidence = _record(config, control_id)["evidence"]
+    assert evidence["cgi"] == [
+        {
+            "directive": "ScriptAlias /cgi-bin/ /var/www/cgi-bin/",
+            "file": CONF,
+            "line": 1,
+        }
+    ]
+    assert evidence["directories"] == ["/var/www/cgi-bin"]
 
-    assert evidence == {
-        "cgi": [
-            {
-                "directive": "ScriptAlias /cgi-bin/ /var/www/cgi-bin/",
-                "file": CONF,
-                "line": 1,
-            }
-        ]
-    }
+
+@pytest.mark.parametrize(
+    ("config", "samples"),
+    [
+        (ROOT_DENIED, None),  # no CGI directory: nothing listed
+        (SCRIPT_ALIAS, _samples()),
+        # A mapped directory that does not exist holds nothing.
+        (
+            SCRIPT_ALIAS,
+            _samples(
+                stderr="find: '/var/www/cgi-bin': No such file or directory\n", rc=1
+            ),
+        ),
+    ],
+)
+@pytest.mark.parametrize("control_id", ["5.5", "5.6"])
+def test_no_cgi_sample_judged_pass(config, samples, control_id):
+    commands = {"cgi_samples": samples} if samples else {}
+
+    record = _record(config, control_id, **commands)
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("config", "control_id", "path"),
+    [
+        (SCRIPT_ALIAS, "5.5", "/var/www/cgi-bin/printenv"),
+        (SCRIPT_ALIAS, "5.6", "/var/www/cgi-bin/test-cgi"),
+        ('ScriptAliasMatch ^/cgi-bin(.*) "/srv/cgi$1"\n', "5.5", "/srv/cgi/printenv"),
+        (
+            'ScriptAlias /cgi/ "/srv/cgi/"\nScript PUT /cgi/put/handler\n',
+            "5.6",
+            "/srv/cgi/put/test-cgi",
+        ),
+    ],
+)
+def test_cgi_sample_in_a_mapped_directory_judged_fail_naming_it(
+    config, control_id, path
+):
+    samples = _samples(path.rsplit("/", 1)[0] + "/other", path)
+
+    record = _record(config, control_id, cgi_samples=samples)
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert path in record["message"]
+    assert path.rsplit("/", 1)[0] in record["evidence"]["directories"]
+
+
+def test_only_the_named_cgi_sample_fails():
+    samples = _samples("/var/www/cgi-bin/test-cgi")
+
+    record = _record(SCRIPT_ALIAS, "5.5", cgi_samples=samples)
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    "samples",
+    [
+        None,  # not collected
+        _samples(stderr="find: '/var/www/cgi-bin': Permission denied\n", rc=1),
+    ],
+)
+@pytest.mark.parametrize("control_id", ["5.5", "5.6"])
+def test_unlisted_cgi_directory_is_an_error(samples, control_id):
+    commands = {"cgi_samples": samples} if samples else {}
+
+    record = _record(SCRIPT_ALIAS, control_id, **commands)
+
+    assert _verdict(record) == ("ERROR", None)
 
 
 def test_version_control_evidence_lists_matching_sections():
@@ -878,3 +957,114 @@ def test_collected_default_config(platform, control_id, status):
 
     [record] = [r for r in report["records"] if r["control_id"] == control_id]
     assert record["status"] == status
+
+
+def _verdict(record):
+    return record["status"], record["verdict"]
+
+
+def test_no_default_content_judged_pass():
+    record = _record(ROOT_DENIED, "5.4")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("config", "named"),
+    [
+        (
+            "<Location /server-status>\n  SetHandler server-status\n</Location>\n",
+            f"SetHandler server-status at {CONF}:2",
+        ),
+        ("<Location /i>\n  SetHandler server-info\n</Location>\n", "server-info"),
+        ("<Location /p>\n  SetHandler perl-status\n</Location>\n", "perl-status"),
+        (
+            'AliasMatch ^/manual(?:/(?:da|de|en))?(/.*)?$ "/usr/share/httpd/manual$1"\n',
+            "AliasMatch ^/manual",
+        ),
+        # RHEL's welcome.conf.
+        (
+            '<LocationMatch "^/+$">\n  ErrorDocument 403 /.noindex.html\n'
+            "</LocationMatch>\n"
+            "Alias /.noindex.html /usr/share/httpd/noindex/index.html\n",
+            "ErrorDocument 403 /.noindex.html",
+        ),
+        (
+            "<Directory /usr/share/httpd/noindex>\n  Require all granted\n"
+            "</Directory>\n",
+            f"<Directory /usr/share/httpd/noindex> at {CONF}:1",
+        ),
+    ],
+)
+def test_default_content_in_effect_judged_fail_naming_it(config, named):
+    record = _record(config, "5.4")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert named in record["message"]
+
+
+def _modules(*names):
+    lines = ["Loaded Modules:", " core_module (static)"]
+    lines += [f" {n} (shared)" for n in names]
+    return {"rc": 0, "stdout": "\n".join(lines) + "\n", "stderr": ""}
+
+
+def _dirs(*bodies):
+    return ROOT_DENIED + "".join(
+        _dir(f"/srv/{n}", *body.splitlines()) for n, body in enumerate(bodies)
+    )
+
+
+LIMIT_EXCEPT = "<LimitExcept GET POST OPTIONS>\n  Require all denied\n</LimitExcept>"
+ALLOW_METHODS = "AllowMethods GET POST OPTIONS"
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        ROOT_DENIED,  # only the root directory
+        _dirs(LIMIT_EXCEPT, ALLOW_METHODS),
+        _dirs("<LimitExcept GET POST>\n  Deny from all\n</LimitExcept>"),
+        _dirs("AllowMethods GET"),
+    ],
+)
+def test_methods_limited_in_every_directory_judged_pass(config):
+    record = _record(config, "5.7", modules=_modules("allowmethods_module"))
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("config", "modules"),
+    [
+        (_dirs(LIMIT_EXCEPT, "Options None"), ("allowmethods_module",)),
+        (
+            _dirs(
+                LIMIT_EXCEPT,
+                "<LimitExcept GET POST PUT>\n  Require all denied\n</LimitExcept>",
+            ),
+            (),
+        ),
+        (
+            _dirs(
+                LIMIT_EXCEPT, "<LimitExcept GET>\n  Require all granted\n</LimitExcept>"
+            ),
+            (),
+        ),
+        (_dirs(LIMIT_EXCEPT, "AllowMethods GET DELETE"), ("allowmethods_module",)),
+        (_dirs(LIMIT_EXCEPT, ALLOW_METHODS), ()),  # module not loaded
+    ],
+)
+def test_methods_not_limited_judged_fail_naming_the_directory(config, modules):
+    record = _record(config, "5.7", modules=_modules(*modules))
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert f"<Directory /srv/1> at {CONF}:" in record["message"]
+    assert "/srv/0>" not in record["message"]
+
+
+def test_methods_allowed_without_known_modules_not_judged():
+    record = _record(_dirs(ALLOW_METHODS), "5.7")
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "httpd -M" in record["message"]

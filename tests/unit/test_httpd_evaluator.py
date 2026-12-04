@@ -615,33 +615,57 @@ def test_server_signature_enabled_fails(config):
     assert record["evidence"]["ServerSignature"][-1]["value"].lower() != "off"
 
 
-def test_default_content_is_manual_with_icons_access_as_evidence():
-    record = _record(evaluate(collected("rhel10"), {}, [], RUN), "8.3")
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_icons_access_judged_fail_naming_it(platform):
+    record = _record(evaluate(collected(platform), {}, [], RUN), "8.3")
 
-    assert record["status"] == "MANUAL"
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
     autoindex = "/etc/httpd/conf.d/autoindex.conf"
-    assert record["evidence"]["icons_access"][:2] == [
-        {
-            "directive": "Alias",
-            "value": "/icons/ /usr/share/httpd/icons/",
-            "file": autoindex,
-            "line": 21,
-        },
-        {
-            "directive": "<Directory",
-            "value": "/usr/share/httpd/icons",
-            "file": autoindex,
-            "line": 23,
-        },
-    ]
+    assert f"Alias /icons/ /usr/share/httpd/icons/ at {autoindex}:" in record["message"]
+    alias, directory = record["evidence"]["icons_access"][:2]
+    assert alias == {
+        "directive": "Alias",
+        "value": "/icons/ /usr/share/httpd/icons/",
+        "file": autoindex,
+        "line": alias["line"],
+    }
+    assert directory == {
+        "directive": "<Directory",
+        "value": "/usr/share/httpd/icons",
+        "file": autoindex,
+        "line": directory["line"],
+        "denied": False,
+    }
 
 
-def test_default_content_without_icons_access_is_still_manual():
-    report = evaluate(_bundle("Alias /app /srv/app\n"), {}, [], RUN)
+def test_container_granting_icons_access_judged_fail():
+    report = evaluate(_bundle("<Location /icons>\n</Location>\n"), {}, [], RUN)
 
     record = _record(report, "8.3")
-    assert record["status"] == "MANUAL"
-    assert record["evidence"]["icons_access"] == []
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert f"<Location /icons> at {CONF}:1" in record["message"]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        "Alias /app /srv/app\n",
+        "<Directory /usr/share/httpd/icons>\n  Require all denied\n</Directory>\n",
+    ],
+)
+def test_no_icons_access_judged_pass(config):
+    record = _record(evaluate(_bundle(config), {}, [], RUN), "8.3")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+
+
+def test_icons_access_with_unreadable_config_not_judged():
+    bundle = _bundle("Alias /icons/ /usr/share/httpd/icons/\n")
+    bundle["instances"][0]["files"][CONF] = {"error": "Permission denied"}
+
+    record = _record(evaluate(bundle, {}, [], RUN), "8.3")
+
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
 
 
 @pytest.mark.parametrize(

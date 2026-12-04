@@ -178,6 +178,15 @@ def httpd_logging_evidence(instance, log_paths, logrotate):
     )
 
 
+def httpd_cgi_evidence(instance, cgi_samples):
+    """Instance evidence plus the section 5 CGI sample listing (left out when
+    skipped: no CGI directory)."""
+    if cgi_samples.get("skipped"):
+        return wrap_var(instance)
+    commands = dict(instance["commands"]) | {"cgi_samples": _command(cgi_samples)}
+    return wrap_var(instance | {"commands": commands})
+
+
 def httpd_tls_files(instance):
     """Key and certificate files to inspect for section 7 (metadata only)."""
     return wrap_var(section7.tls_files(Instance(instance, policy={}, host={})))
@@ -232,6 +241,7 @@ class FilterModule:
             "httpd_audit_targets": httpd_audit_targets,
             "httpd_permission_evidence": httpd_permission_evidence,
             "httpd_logging_evidence": httpd_logging_evidence,
+            "httpd_cgi_evidence": httpd_cgi_evidence,
             "httpd_tls_files": httpd_tls_files,
             "httpd_tls_evidence": httpd_tls_evidence,
             "httpd_report": httpd_report,

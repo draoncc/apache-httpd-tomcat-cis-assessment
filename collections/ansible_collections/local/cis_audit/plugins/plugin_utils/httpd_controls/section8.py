@@ -1,8 +1,8 @@
 """CIS section 8: Information Leakage."""
 
 from ..httpd_config import Directive
-from ..report import Control, Outcome
-from ._common import occurrences
+from ..report import Control, Outcome, manual
+from ._common import denies, none_found, occurrences
 
 
 def _server_tokens(instance):
@@ -41,27 +41,38 @@ _URL_MAPPINGS = {
 }
 
 
-def _default_content(instance):
+def _icons_access(instance):
     # CIS audit: no alias or directory access to the Apache icons directory.
     icons = []
     for item in instance.config.items:
-        name = item.name if isinstance(item, Directive) else f"<{item.name}"
+        directive = isinstance(item, Directive)
+        name = item.name if directive else f"<{item.name}"
         value = " ".join(item.args)
         if name.lower() in _URL_MAPPINGS and "icons" in value.lower():
+            entry = {"directive": name, "value": value}
+            entry |= {"file": item.file, "line": item.line}
+            # A container denying everyone gives no access.
             icons.append(
-                {
-                    "directive": name,
-                    "value": value,
-                    "file": item.file,
-                    "line": item.line,
-                }
+                entry
+                if directive
+                else entry | {"denied": denies(instance.inside(item))}
             )
-    return Outcome(
-        "MANUAL",
-        {"icons_access": icons},
-        f"Verify no access to the icons directory; {len(icons)} alias or"
-        " container(s) reference icons",
-    )
+    return {"icons_access": icons}
+
+
+def _no_icons_access(evidence):
+    access = [
+        {
+            "directive": f"{e['directive']} {e['value']}"
+            + ("" if "denied" not in e else ">"),
+            "file": e["file"],
+            "line": e["line"],
+        }
+        for e in evidence["icons_access"]
+        if not e.get("denied")
+    ]
+    verdict, finding = none_found(access)
+    return verdict, f"access {finding}" if access else finding
 
 
 def _file_etag(instance):
@@ -102,7 +113,11 @@ CONTROLS = (
         level=2,
         automated=False,
         section=8,
-        check=_default_content,
+        check=manual(
+            "Verify no alias or container gives access to the icons directory",
+            _icons_access,
+            _no_icons_access,
+        ),
     ),
     Control(
         id="8.4",
