@@ -468,7 +468,181 @@ def test_unreadable_runtime_directory_errors_insufficient_privilege():
     record = _record(_bundle(dirs=_failed(DENIED)), "3.9")
 
     assert record["status"] == "ERROR"
+    assert record["verdict"] is None
     assert "insufficient privilege" in record["message"]
+
+
+SECURE_RUN = ("root", "root", "700", "d", "tmpfs", "/etc/httpd/run")
+LOCK = RUN_CFG.replace("mechanism=default", "mechanism=fcntl")
+SCOREBOARD = RUN_CFG + 'ScoreBoardFile: "/etc/httpd/run/sb"\n'
+CORE = "CoreDumpDirectory /var/core\n"
+# Controls on lock/scoreboard directories, which must also be local.
+LOCAL_RUNTIME = [
+    pytest.param("3.8", LOCK, id="3.8"),
+    pytest.param("3.10", SCOREBOARD, id="3.10"),
+]
+RUNTIME = [*LOCAL_RUNTIME, pytest.param("3.9", RUN_CFG, id="3.9")]
+
+
+def _verdict(record):
+    return record["status"], record["verdict"]
+
+
+def test_unset_core_dump_directory_judged_pass():
+    record = _record(_bundle(), "3.7")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert "not set" in record["message"]
+
+
+def test_secured_core_dump_directory_judged_pass():
+    dirs = _dirs(SECURE_RUN, ("root", "apache", "750", "d", "xfs", "/var/core"))
+
+    record = _record(_bundle(CORE, dirs=dirs), "3.7")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("entry", "finding"),
+    [
+        (("apache", "apache", "750", "d", "xfs", "/var/core"), "owner apache"),
+        (("root", "root", "750", "d", "xfs", "/var/core"), "group root"),
+        (("root", "apache", "751", "d", "xfs", "/var/core"), "mode 0751"),
+    ],
+)
+def test_insecure_core_dump_directory_judged_fail_naming_it(entry, finding):
+    record = _record(_bundle(CORE, dirs=_dirs(SECURE_RUN, entry)), "3.7")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert f"/var/core: {finding}" in record["message"]
+
+
+def test_core_dump_directory_in_document_root_judged_fail():
+    dirs = _dirs(SECURE_RUN, ("root", "apache", "750", "d", "xfs", "/var/www/html/c"))
+
+    record = _record(_bundle("CoreDumpDirectory /var/www/html/c\n", dirs=dirs), "3.7")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "/var/www/html/c: inside a DocumentRoot" in record["message"]
+
+
+def test_missing_core_dump_directory_not_judged():
+    dirs = _failed(
+        "find: '/var/core': No such file or directory",
+        stdout=COMMANDS["dirs"]["stdout"],
+    )
+
+    record = _record(_bundle(CORE, dirs=dirs), "3.7")
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "/var/core: does not exist" in record["message"]
+
+
+@pytest.mark.parametrize("control_id", ["3.8", "3.10"])
+def test_no_lock_or_scoreboard_file_judged_pass(control_id):
+    record = _record(_bundle(), control_id)
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert record["message"].endswith("; not used")
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), RUNTIME)
+def test_secured_runtime_directory_judged_pass(control_id, run_cfg):
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=_dirs(SECURE_RUN)), control_id)
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert "/etc/httpd/run" in record["message"]
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), RUNTIME)
+def test_runtime_directory_in_apache_group_judged_fail_naming_it(control_id, run_cfg):
+    # The RHEL package's /run/httpd: root:apache 710.
+    record = _record(_bundle(run_cfg=_ok(run_cfg)), control_id)
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "/etc/httpd/run: group apache" in record["message"]
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), RUNTIME)
+def test_runtime_directory_writable_by_group_judged_fail(control_id, run_cfg):
+    dirs = _dirs(("root", "root", "770", "d", "tmpfs", "/etc/httpd/run"))
+
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "mode 0770" in record["message"]
+
+
+@pytest.mark.parametrize("control_id", ["3.8", "3.9", "3.10"])
+def test_runtime_directory_in_document_root_judged_fail(control_id):
+    run_cfg = SCOREBOARD.replace("/etc/httpd/run", "/var/www/html/run")
+    run_cfg = run_cfg.replace("mechanism=default", "mechanism=flock")
+    dirs = _dirs(("root", "root", "700", "d", "xfs", "/var/www/html/run"))
+
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "/var/www/html/run: inside a DocumentRoot" in record["message"]
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), LOCAL_RUNTIME)
+def test_lock_or_scoreboard_directory_on_network_filesystem_judged_fail(
+    control_id, run_cfg
+):
+    dirs = _dirs(("root", "root", "700", "d", "nfs4", "/etc/httpd/run"))
+
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "/etc/httpd/run: network filesystem nfs4" in record["message"]
+
+
+def test_pid_file_directory_may_be_on_a_network_filesystem():
+    dirs = _dirs(("root", "root", "700", "d", "nfs4", "/etc/httpd/run"))
+
+    assert _record(_bundle(dirs=dirs), "3.9")["verdict"] == "PASS"
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), LOCAL_RUNTIME)
+@pytest.mark.parametrize("fstype", [None, "unknown"])
+def test_unknown_filesystem_type_not_judged(control_id, run_cfg, fstype):
+    entry = ("root", "root", "700", "d", fstype, "/etc/httpd/run")
+    dirs = _dirs(*[tuple(f for f in entry if f is not None)])
+
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "/etc/httpd/run: filesystem type unknown" in record["message"]
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), RUNTIME)
+def test_missing_runtime_directory_not_judged(control_id, run_cfg):
+    dirs = _failed("find: '/etc/httpd/run': No such file or directory")
+
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "/etc/httpd/run: does not exist" in record["message"]
+
+
+def test_insecure_directory_fails_even_beside_a_missing_one():
+    run_cfg = LOCK + 'Mutex rewrite-map: dir="/var/lock" mechanism=flock\n'
+    dirs = _failed(
+        "find: '/var/lock': No such file or directory",
+        stdout="root\tapache\t710\td\ttmpfs\t/etc/httpd/run\n",
+    )
+
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), "3.8")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "/var/lock: does not exist" in record["message"]
+
+
+def test_pid_file_not_listed_errors():
+    run_cfg = RUN_CFG.replace('PidFile: "/etc/httpd/run/httpd.pid"\n', "")
+
+    assert _verdict(_record(_bundle(run_cfg=_ok(run_cfg)), "3.9")) == ("ERROR", None)
 
 
 @pytest.mark.parametrize(
@@ -488,6 +662,18 @@ def test_collected_package_install_has_no_writable_entries(platform):
 
     verdicts = {r["control_id"]: r["verdict"] for r in report["records"]}
     assert [verdicts[c] for c in ("3.6", "3.11", "3.12")] == ["PASS"] * 3
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_package_install_runtime_directories(platform):
+    # No CoreDumpDirectory, lock file or ScoreBoardFile; /run/httpd is
+    # root:apache, not root:root.
+    report = evaluate(collected(platform), {}, [], RUN)
+
+    records = {r["control_id"]: r for r in report["records"]}
+    verdicts = {c: records[c]["verdict"] for c in ("3.7", "3.8", "3.9", "3.10")}
+    assert verdicts == {"3.7": "PASS", "3.8": "PASS", "3.9": "FAIL", "3.10": "PASS"}
+    assert "/etc/httpd/run: group apache, not root" in records["3.9"]["message"]
 
 
 @pytest.mark.parametrize(

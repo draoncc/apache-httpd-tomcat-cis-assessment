@@ -210,73 +210,101 @@ def _directory(instance, path):
     raise EvidenceError(f"{path} was not listed")
 
 
+def _judge_directories(directories, group, denied_mode, local=False):
+    """Judge `_directory` evidence: owned by root, in `group`, no `denied_mode`
+    bits, outside DocumentRoots and, with `local`, on a local filesystem.
+
+    FAIL naming each failing directory; None when one can't be judged (missing,
+    unknown filesystem type) and none fails.
+    """
+    failed, unjudged = [], []
+    for directory in directories:
+        path = directory["path"]
+        if directory.get("missing"):
+            unjudged.append(f"{path}: does not exist")
+            continue
+        problems, unknown = [], []
+        if directory["owner"] != "root":
+            problems.append(f"owner {directory['owner']}")
+        if directory["group"] != group:
+            problems.append(f"group {directory['group']}, not {group}")
+        if int(directory["mode"], 8) & denied_mode:
+            problems.append(f"mode {directory['mode']}")
+        if directory["in_document_root"]:
+            problems.append("inside a DocumentRoot")
+        if local:
+            fstype = directory.get("fstype")
+            if fstype in (None, "unknown"):
+                unknown.append("filesystem type unknown")
+            elif posix.network_filesystem(fstype):
+                problems.append(f"network filesystem {fstype}")
+        finding = f"{path}: {', '.join(problems + unknown)}"
+        if problems:
+            failed.append(finding)
+        elif unknown:
+            unjudged.append(finding)
+    if failed:
+        return "FAIL", "; ".join(failed + unjudged)
+    if unjudged:
+        return None, "; ".join(unjudged)
+    return "PASS", "compliant: " + ", ".join(d["path"] for d in directories)
+
+
 def _core_dump_directory(instance):
     path = instance.core_dump_directory
     if path is None:
-        evidence = {
-            "CoreDumpDirectory": None,
-            "default": instance.run_config.server_root,
-        }
-        return Outcome(
-            "MANUAL", evidence, "CoreDumpDirectory not set; the server root is used"
-        )
+        return {"CoreDumpDirectory": None, "default": instance.run_config.server_root}
     _, group = instance.account()
-    evidence = {"CoreDumpDirectory": _directory(instance, path)}
-    return Outcome(
-        "MANUAL",
-        evidence,
-        f"Review {path}: owned by root, group {group}, no access for other, "
-        "outside DocumentRoot",
-    )
+    return {"CoreDumpDirectory": _directory(instance, path), "group": group}
+
+
+def _secured_core_dump_directory(evidence):
+    directory = evidence["CoreDumpDirectory"]
+    if directory is None:
+        return "PASS", "not set; the server root is used"
+    return _judge_directories([directory], evidence["group"], 0o007)
 
 
 def _lock_file(instance):
-    dirs = [_directory(instance, d) for d in instance.lock_directories]
-    evidence = {"lock_directories": dirs}
-    if not dirs:
-        return Outcome("MANUAL", evidence, "No Mutex uses a lock file")
-    return Outcome(
-        "MANUAL",
-        evidence,
-        "Review lock directories: root:root, writable by root only, local "
-        "filesystem, outside DocumentRoot",
-    )
+    return {
+        "lock_directories": [_directory(instance, d) for d in instance.lock_directories]
+    }
+
+
+def _secured_lock_directories(evidence):
+    if not evidence["lock_directories"]:
+        return "PASS", "not used"
+    return _judge_directories(evidence["lock_directories"], "root", 0o022, local=True)
 
 
 def _pid_file(instance):
     pid_file = instance.run_config.pid_file
     if pid_file is None:
         raise EvidenceError("httpd -t -D DUMP_RUN_CFG listed no PidFile")
-    evidence = {
+    return {
         "PidFile": pid_file,
         "directory": _directory(instance, posixpath.dirname(pid_file)),
     }
-    return Outcome(
-        "MANUAL",
-        evidence,
-        "Review PidFile directory: root:root, writable by root only, outside "
-        "DocumentRoot",
-    )
+
+
+def _secured_pid_file_directory(evidence):
+    return _judge_directories([evidence["directory"]], "root", 0o022)
 
 
 def _scoreboard_file(instance):
     scoreboard = instance.run_config.scoreboard_file
     if scoreboard is None:
-        return Outcome(
-            "MANUAL",
-            {"ScoreBoardFile": None},
-            "ScoreBoardFile not set; shared memory used",
-        )
-    evidence = {
+        return {"ScoreBoardFile": None}
+    return {
         "ScoreBoardFile": scoreboard,
         "directory": _directory(instance, posixpath.dirname(scoreboard)),
     }
-    return Outcome(
-        "MANUAL",
-        evidence,
-        "Review ScoreBoardFile directory: root:root, writable by root only, "
-        "local filesystem, outside DocumentRoot",
-    )
+
+
+def _secured_scoreboard_directory(evidence):
+    if evidence["ScoreBoardFile"] is None:
+        return "PASS", "not used"
+    return _judge_directories([evidence["directory"]], "root", 0o022, local=True)
 
 
 def _application_writable(instance):
@@ -345,7 +373,12 @@ CONTROLS = (
         level=1,
         automated=False,
         section=3,
-        check=_core_dump_directory,
+        check=manual(
+            "Review CoreDumpDirectory: owned by root, in the Apache group, no "
+            "access for other, outside DocumentRoots",
+            _core_dump_directory,
+            _secured_core_dump_directory,
+        ),
     ),
     Control(
         id="3.8",
@@ -353,7 +386,12 @@ CONTROLS = (
         level=1,
         automated=False,
         section=3,
-        check=_lock_file,
+        check=manual(
+            "Review lock file directories: root:root, writable only by root, "
+            "local filesystem, outside DocumentRoots",
+            _lock_file,
+            _secured_lock_directories,
+        ),
     ),
     Control(
         id="3.9",
@@ -361,7 +399,12 @@ CONTROLS = (
         level=1,
         automated=False,
         section=3,
-        check=_pid_file,
+        check=manual(
+            "Review PidFile directory: root:root, writable only by root, outside "
+            "DocumentRoots",
+            _pid_file,
+            _secured_pid_file_directory,
+        ),
     ),
     Control(
         id="3.10",
@@ -369,7 +412,12 @@ CONTROLS = (
         level=1,
         automated=False,
         section=3,
-        check=_scoreboard_file,
+        check=manual(
+            "Review ScoreBoardFile directory: root:root, writable only by root, "
+            "local filesystem, outside DocumentRoots",
+            _scoreboard_file,
+            _secured_scoreboard_directory,
+        ),
     ),
     Control(
         id="3.11",
