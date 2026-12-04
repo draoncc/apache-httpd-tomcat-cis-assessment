@@ -72,6 +72,16 @@ passes. Other controls judge a directive in every context it appears, so one
 non-compliant virtual host fails the control. Conditional containers
 (`<IfModule>` etc.) are read as if their condition holds.
 
+### Installation (section 1)
+
+1.3 (Manual) reports `MANUAL` with verdict `PASS` when the server binary
+belongs to an installed package that verifies clean (`rpm -V`; changed
+config files aside, other controls audit them) and is signed by a trusted
+key, `FAIL` when the binary is in no package, the package has modified or
+missing files, or it is unsigned or signed by another key. Trusted keys
+(long key ids): `httpd_cis_audit_package_signing_keys_trusted` in
+`defaults/main/section1.yml`, Red Hat's release keys by default.
+
 ### Service account
 
 Section 3 (permissions and ownership) audits the account each instance runs

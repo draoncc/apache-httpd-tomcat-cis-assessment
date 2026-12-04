@@ -9,6 +9,10 @@ from collected import PLATFORMS, collected
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
 MINIMAL = ("core_module", "so_module", "http_module", "log_config_module")
+BINARY = "/usr/sbin/httpd"
+SIGNATURE_FORMAT = "%{RSAHEADER:pgpsig}\\n"
+# As `rpm -q --qf '%{RSAHEADER:pgpsig}'` prints it for UBI 10's httpd-core.
+RH_SIGNATURE = "RSA/SHA256, Wed Oct 21 07:52:46 2026, Key ID 199e2f91fd431d51"
 
 
 def _modules_output(modules):
@@ -52,6 +56,18 @@ def _bundle(modules=MINIMAL):
                         "argv": ["rpm", "-qf", "/usr/sbin/httpd"],
                         "rc": 0,
                         "stdout": "httpd-2.4.62-4.el10.x86_64\n",
+                        "stderr": "",
+                    },
+                    "package_verify": {
+                        "argv": ["rpm", "-V", "-f", "/usr/sbin/httpd"],
+                        "rc": 0,
+                        "stdout": "",
+                        "stderr": "",
+                    },
+                    "package_signature": {
+                        "argv": ["rpm", "-q", "--qf", SIGNATURE_FORMAT, "-f", BINARY],
+                        "rc": 0,
+                        "stdout": f"{RH_SIGNATURE}\n",
                         "stderr": "",
                     },
                     "dump_includes": {
@@ -191,7 +207,111 @@ def test_binary_origin_is_evidence_for_installation_review():
         "server_version": "Apache/2.4.62 (Red Hat Enterprise Linux)",
         "package_query": "rpm -qf /usr/sbin/httpd",
         "package": "httpd-2.4.62-4.el10.x86_64",
+        "verify": [],
+        "signing_keys": ["199e2f91fd431d51"],
+        "trusted_signing_keys": [
+            "199e2f91fd431d51",
+            "f76f66c3d4082792",
+            "5054e4a45a6340b3",
+            "fcd355b305707a62",
+        ],
+        "unjudged": None,
     }
+
+
+def _with(command, **result):
+    bundle = _bundle()
+    bundle["instances"][0]["commands"][command] |= result
+    return bundle
+
+
+def test_clean_package_signed_by_red_hat_judged_pass():
+    record = _record(evaluate(_bundle(), {}, [], RUN), "1.3")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert "199e2f91fd431d51" in record["message"]
+
+
+def test_changed_config_files_alone_judged_pass():
+    bundle = _with(
+        "package_verify", rc=1, stdout="S.5....T.  c /etc/httpd/conf/httpd.conf\n"
+    )
+
+    record = _record(evaluate(bundle, {}, [], RUN), "1.3")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("command", "result", "named"),
+    [
+        (
+            "package_verify",
+            {"rc": 1, "stdout": "S.5....T.    /usr/sbin/httpd\n"},
+            "S.5....T.    /usr/sbin/httpd",
+        ),
+        (
+            "package_verify",
+            {"rc": 1, "stdout": "missing     /usr/lib64/httpd/modules/mod_ssl.so\n"},
+            "mod_ssl.so",
+        ),
+        ("package_signature", {"stdout": "(none)\n"}, "not signed"),
+        (
+            "package_signature",
+            {"stdout": "RSA/SHA256, Mon 01 Jan 2026, Key ID 0123456789abcdef\n"},
+            "untrusted key 0123456789abcdef",
+        ),
+        (
+            "package",
+            {"rc": 1, "stdout": "file /usr/sbin/httpd is not owned by any package\n"},
+            "not owned",
+        ),
+    ],
+)
+def test_modified_unsigned_or_unowned_binary_judged_fail(command, result, named):
+    record = _record(evaluate(_with(command, **result), {}, [], RUN), "1.3")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert named in record["message"]
+
+
+def test_trusted_signing_keys_are_policy():
+    policy = {"package_signing_keys_trusted": ["0123456789ABCDEF"]}
+
+    report = evaluate(_bundle(), policy, [], RUN)
+
+    record = _record(report, "1.3")
+    assert record["verdict"] == "FAIL"
+    assert "untrusted key 199e2f91fd431d51" in record["message"]
+    bundle = _with("package_signature", stdout="Key ID 0123456789abcdef\n")
+    assert _record(evaluate(bundle, policy, [], RUN), "1.3")["verdict"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("command", "result", "reason"),
+    [
+        ("package_verify", None, "not collected"),
+        ("package_signature", None, "not collected"),
+        ("package_verify", {"rc": None, "stdout": "", "stderr": "[Errno 2]"}, "Errno"),
+        ("package_verify", {"rc": 1, "stdout": "", "stderr": "rpmdb: error"}, "rpmdb"),
+        ("package_verify", {"rc": 1, "stdout": "Unsatisfied dependencies\n"}, "rpm -V"),
+        ("package_signature", {"stdout": "garbage\n"}, "garbage"),
+        ("package_signature", {"stdout": ""}, "printed nothing"),
+    ],
+)
+def test_unusable_package_evidence_leaves_binary_unjudged(command, result, reason):
+    bundle = _bundle()
+    commands = bundle["instances"][0]["commands"]
+    if result is None:
+        del commands[command]
+    else:
+        commands[command] |= result
+
+    record = _record(evaluate(bundle, {}, [], RUN), "1.3")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+    assert "can't judge" in record["message"]
+    assert reason in record["message"]
 
 
 def test_binary_outside_any_package_is_evidence_not_error():

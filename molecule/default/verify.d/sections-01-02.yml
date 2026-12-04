@@ -4,6 +4,7 @@
     records: "{{ molecule_converge_report.records }}"
     status: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
     evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
+    verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
   ansible.builtin.assert:
     that:
       # RHEL loads log_config and, by default, dav/status/autoindex/proxy.
@@ -16,5 +17,7 @@
       - "'getty@.service' in evidence['1.2'].enabled_services"
       - status['1.3'] == 'MANUAL'
       - evidence['1.3'].package is search('^httpd')
+      # Untouched Red Hat package.
+      - verdicts['1.3'] == 'PASS'
       - status['2.1'] == 'MANUAL'
-    fail_msg: "{{ status | to_json }} {{ evidence | to_json }}"
+    fail_msg: "{{ status | to_json }} {{ verdicts | to_json }} {{ evidence | to_json }}"
