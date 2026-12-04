@@ -9,6 +9,29 @@ def where(directive):
     return {"directive": directive.text, "file": directive.file, "line": directive.line}
 
 
+def where_section(section):
+    text = f"<{' '.join((section.name, *section.args))}>"
+    return {"directive": text, "file": section.file, "line": section.line}
+
+
+def none_found(found, shown=5):
+    """Judge `where` items: PASS when there are none, FAIL naming the first few."""
+    if not found:
+        return "PASS", "none found"
+    names = [f"{f['directive']} at {f['file']}:{f['line']}" for f in found[:shown]]
+    more = ", ..." if len(found) > shown else ""
+    return "FAIL", f"{len(found)} found: {', '.join(names)}{more}"
+
+
+def denies(directives):
+    """Access directives of one section deny everyone."""
+    require = [lowered_args(d) for d in named(directives, "Require")]
+    deny = [lowered_args(d) for d in named(directives, "Deny")]
+    return require == [("all", "denied")] or (
+        not require and not named(directives, "Allow") and ("from", "all") in deny
+    )
+
+
 def named(directives, name):
     return [d for d in directives if d.is_(name)]
 

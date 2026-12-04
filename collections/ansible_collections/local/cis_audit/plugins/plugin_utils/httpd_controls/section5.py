@@ -5,13 +5,15 @@ import ipaddress
 import posixpath
 import re
 
-from ..report import Control, Outcome, manual
+from ..report import Control, EvidenceError, Outcome, manual
 from ._common import (
     lowered_args,
     named,
+    none_found,
     root_single,
     sections_with_access,
     where,
+    where_section,
 )
 
 # Policy (role vars `httpd_cis_audit_<key>`), CIS values by default.
@@ -451,18 +453,106 @@ def _mentioning(instance, names, words):
 
 
 def _default_html_evidence(instance):
+    # RHEL's welcome.conf serves /.noindex.html from /usr/share/httpd/noindex.
+    welcome = [
+        where(d) for d in instance.directives if any("noindex" in a for a in d.args)
+    ] + [
+        where_section(s)
+        for s in instance.config.sections
+        if any("noindex" in a for a in s.args)
+    ]
     return {
         "handlers": _mentioning(
             instance, ("SetHandler",), ("server-status", "server-info", "perl-status")
         ),
         "aliases": _mentioning(instance, ("Alias", "AliasMatch"), ("manual",)),
+        "welcome": sorted(welcome, key=lambda w: (w["file"], w["line"])),
     }
 
 
-def _cgi(instance):
-    names = ("Script", "ScriptAlias", "ScriptAliasMatch")
-    return {
-        "cgi": [where(d) for d in instance.directives if any(d.is_(n) for n in names)]
+def _default_html_in_effect(evidence):
+    return none_found(evidence["handlers"] + evidence["aliases"] + evidence["welcome"])
+
+
+_CGI = ("Script", "ScriptAlias", "ScriptAliasMatch")
+CGI_SAMPLES = ("printenv", "test-cgi")
+
+
+def _url_directories(instance, url):
+    """Filesystem directories a URL path maps to: through the first Alias or
+    ScriptAlias whose prefix matches, else under every DocumentRoot."""
+    for d in instance.directives:
+        if (d.is_("Alias") or d.is_("ScriptAlias")) and len(d.args) == 2:
+            prefix = d.args[0].rstrip("/")
+            if url == prefix or url.startswith(prefix + "/"):
+                return [d.args[1].rstrip("/") + url[len(prefix) :]]
+    return [posixpath.join(root, url.lstrip("/")) for root in instance.document_roots]
+
+
+def _match_directory(target):
+    """Directory of a ScriptAliasMatch target: its path before the first
+    substitution, e.g. /var/www/cgi-bin for `/var/www/cgi-bin$1`."""
+    return target.split("$", 1)[0]
+
+
+def script_directories(instance):
+    """Directories the Script, ScriptAlias and ScriptAliasMatch directives map,
+    listed for CGI samples (5.5/5.6)."""
+    found = []
+    for d in instance.directives:
+        if d.is_("ScriptAlias") and len(d.args) == 2:
+            found.append(d.args[1])
+        elif d.is_("ScriptAliasMatch") and len(d.args) == 2:
+            found.append(_match_directory(d.args[1]))
+        elif d.is_("Script") and len(d.args) == 2:
+            found += _url_directories(instance, posixpath.dirname(d.args[1]))
+    return list(dict.fromkeys(_path(posixpath.normpath(p)) for p in found))
+
+
+def _cgi_sample(name):
+    def collect(instance):
+        cgi = [where(d) for d in instance.directives if any(d.is_(n) for n in _CGI)]
+        directories = script_directories(instance)
+        evidence = {"cgi": cgi, "directories": directories, "missing": [], name: []}
+        if directories:
+            found = instance.listing("cgi_samples", "find CGI directories")
+            evidence["missing"] = list(found.missing)
+            evidence[name] = [
+                e.path for e in found.entries if posixpath.basename(e.path) == name
+            ]
+        return evidence
+
+    def judge(evidence):
+        found = evidence[name]
+        if found:
+            return "FAIL", f"{len(found)} found: {', '.join(found)}"
+        if not evidence["directories"]:
+            return "PASS", "no CGI directory mapped"
+        return "PASS", f"none in {', '.join(evidence['directories'])}"
+
+    return manual(f"Check no listed cgi-bin directory holds {name}", collect, judge)
+
+
+_METHODS = frozenset(("GET", "POST", "OPTIONS"))
+
+
+def _only_allowed(directive_or_section):
+    methods = {a.upper() for a in directive_or_section.args}
+    return bool(methods) and methods <= _METHODS
+
+
+def _limited(instance, directory):
+    """How a `<Directory>` limits methods to GET, POST and OPTIONS."""
+    own = instance.inside(directory)
+    limit_except = [
+        s
+        for s in instance.sections("LimitExcept")
+        if s.scope[-1:] == (directory,) and _only_allowed(s) and _denies(instance, s)
+    ]
+    allow = named(own, "AllowMethods")
+    return where_section(directory) | {
+        "LimitExcept": bool(limit_except),
+        "AllowMethods": bool(allow) and _only_allowed(allow[-1]),
     }
 
 
@@ -471,7 +561,35 @@ def _methods(instance):
     evidence["AllowMethods"] = [
         where(d) for d in instance.all_directives("AllowMethods")
     ]
+    evidence["directories"] = [
+        _limited(instance, s)
+        for s in instance.sections("Directory")
+        if not (s.args and _path(s.args[0]) == "/")
+    ]
+    try:
+        loaded = "allowmethods_module" in instance.loaded_modules
+    except EvidenceError:
+        loaded = None
+    evidence["allowmethods_module"] = loaded
     return evidence
+
+
+def _methods_limited(evidence):
+    loaded = evidence["allowmethods_module"]
+    failed, unknown = [], False
+    for d in evidence["directories"]:
+        if d["LimitExcept"] or (d["AllowMethods"] and loaded):
+            continue
+        if d["AllowMethods"] and loaded is None:
+            unknown = True
+            continue
+        failed.append(d)
+    if failed:
+        verdict, finding = none_found(failed)
+        return verdict, f"not limited: {finding}"
+    if unknown:
+        return None, "AllowMethods relies on allowmethods_module; httpd -M unusable"
+    return "PASS", "every <Directory> but the root limits methods"
 
 
 _SETTING = ("set", "append", "merge", "add", "setifempty")
@@ -601,6 +719,7 @@ CONTROLS = (
             "Review that no welcome page, manual, server-status or server-info "
             "content is served",
             _default_html_evidence,
+            _default_html_in_effect,
         ),
     ),
     Control(
@@ -609,7 +728,7 @@ CONTROLS = (
         level=2,
         automated=False,
         section=5,
-        check=manual("Check no listed cgi-bin directory holds printenv", _cgi),
+        check=_cgi_sample("printenv"),
     ),
     Control(
         id="5.6",
@@ -617,7 +736,7 @@ CONTROLS = (
         level=2,
         automated=False,
         section=5,
-        check=manual("Check no listed cgi-bin directory holds test-cgi", _cgi),
+        check=_cgi_sample("test-cgi"),
     ),
     Control(
         id="5.7",
@@ -626,7 +745,9 @@ CONTROLS = (
         automated=False,
         section=5,
         check=manual(
-            "Review that each <Directory> allows only GET, POST and OPTIONS", _methods
+            "Review that each <Directory> allows only GET, POST and OPTIONS",
+            _methods,
+            _methods_limited,
         ),
     ),
     Control(

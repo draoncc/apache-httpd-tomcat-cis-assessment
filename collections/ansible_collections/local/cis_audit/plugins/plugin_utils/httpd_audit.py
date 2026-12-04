@@ -6,6 +6,7 @@ from functools import cached_property
 
 from . import httpd_config, posix
 from .httpd_controls import CONTROLS, POLICY_DEFAULTS
+from .httpd_controls.section5 import script_directories
 from .httpd_controls.section6 import log_files
 from .report import (
     LEVELS,
@@ -173,6 +174,7 @@ def collection_targets(evidence, service_user="", service_group=""):
         "writable_roots": [],
         "runtime_directories": [],
         "log_files": [],
+        "script_directories": [],
     }
     if config is None:
         return targets
@@ -181,6 +183,7 @@ def collection_targets(evidence, service_user="", service_group=""):
         targets["writable_roots"] = instance.writable_roots()
         targets["runtime_directories"] = instance.runtime_directories()
         targets["log_files"] = log_files(instance)
+        targets["script_directories"] = script_directories(instance)
     except EvidenceError:
         # Unreadable config: ServerRoot and the main DocumentRoot only.
         main = [config.document_root] if config.document_root else []
