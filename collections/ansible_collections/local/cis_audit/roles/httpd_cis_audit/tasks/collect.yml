@@ -69,6 +69,23 @@
   failed_when: false
   check_mode: false
 
+# CIS 1.3: rpm -V reads the rpm database and the files; rc 1 is evidence.
+- name: Verify package owning the binary of {{ httpd_cis_audit_label }}
+  ansible.builtin.command:
+    argv: [rpm, -V, -f, "{{ httpd_cis_audit_launch.binary }}"]
+  register: httpd_cis_audit_package_verify
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Read signing key of package owning the binary of {{ httpd_cis_audit_label }}
+  ansible.builtin.command:
+    argv: [rpm, -q, --qf, '%{RSAHEADER:pgpsig}\n', -f, "{{ httpd_cis_audit_launch.binary }}"]
+  register: httpd_cis_audit_package_signature
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 # Unreadable files are evidence too (ERROR, never FAIL).
 - name: Read config files of {{ httpd_cis_audit_label }}
   ansible.builtin.slurp:
@@ -96,7 +113,9 @@
       {{ httpd_cis_audit_candidate | local.cis_audit.httpd_instance_evidence(
            httpd_cis_audit_launch, httpd_cis_audit_version,
            httpd_cis_audit_dump, httpd_cis_audit_modules, httpd_cis_audit_package,
-           httpd_cis_audit_run_cfg, httpd_cis_audit_slurped) }}
+           httpd_cis_audit_run_cfg, httpd_cis_audit_slurped)
+         | local.cis_audit.httpd_package_evidence(
+           httpd_cis_audit_package_verify, httpd_cis_audit_package_signature) }}
   no_log: true  # raw config must not reach logs
 
 # Section 7: key and certificate files by metadata only; their content

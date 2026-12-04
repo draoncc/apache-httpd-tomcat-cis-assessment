@@ -68,6 +68,8 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `commands.<key>` | Read-only command output: `argv`, `rc`, `stdout`, `stderr`. A non-zero `rc` is evidence, not a collection failure. `rc` is `null` when the command could not start (e.g. not installed); `stderr` then holds the reason. |
 | `commands.modules` | `httpd -M`: loaded modules (section 2). |
 | `commands.package` | `rpm -qf` on `binary` (CIS 1.3); `rc` 1 means not owned by a package. |
+| `commands.package_verify` | `rpm -V -f <binary>`: files of the owning package that differ from the rpm database, one per line (CIS 1.3); `rc` 1 with lines means discrepancies. |
+| `commands.package_signature` | `rpm -q --qf '%{RSAHEADER:pgpsig}\n' -f <binary>`: the owning package's signature, e.g. `RSA/SHA256, <date>, Key ID 199e2f91fd431d51`, or `(none)` (CIS 1.3). |
 | `commands.run_cfg` | `httpd -t -D DUMP_RUN_CFG`: ServerRoot, main DocumentRoot, User, Group, PidFile, Mutex, ScoreBoardFile as httpd resolves them (section 3). |
 | `account` | Service `user`/`group` looked up for section 3: `User`/`Group` from `run_cfg`, or `httpd_cis_audit_service_user`/`_group`. `null` when neither gives one. |
 | `commands.passwd`, `commands.group` | `getent passwd <user>`, `getent group <group>` (CIS 3.1, 3.2). |
@@ -102,7 +104,8 @@ it is `null` or the record `ERROR`.
 Every report record carries `verdict`: `PASS` or `FAIL` when the tool judged
 a control CIS marks Manual from this evidence (status stays `MANUAL`; a
 waiver over a check that ran keeps it), else `null`. Judged so far: HTTPD
-3.6, 3.11, 3.12 (PASS with no offending entry in `commands.writable`) and
+1.3 (PASS when `binary`'s package verifies clean, config files aside, and
+is signed by a key in `package_signing_keys_trusted`), 3.6, 3.11, 3.12 (PASS with no offending entry in `commands.writable`) and
 7.3-7.8, 7.10-7.12 (PASS when every TLS context is compliant). The summary's
 `manual_verdict` counts MANUAL records by verdict.
 

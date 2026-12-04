@@ -3,3 +3,14 @@
 httpd_cis_audit_rule_1_1: true
 httpd_cis_audit_rule_1_2: true
 httpd_cis_audit_rule_1_3: true
+
+# Policy; override per group or host. 1.3 is Manual: reported MANUAL with
+# verdict PASS when the binary's package verifies clean (rpm -V, config
+# files aside) and is signed by one of these keys (long key ids, as
+# `rpm -qi` prints them). Default: Red Hat's release keys. Also takes a
+# comma-separated extra var.
+httpd_cis_audit_package_signing_keys_trusted:
+  - 199e2f91fd431d51  # release key 2
+  - f76f66c3d4082792  # auxiliary key (RHEL 8)
+  - 5054e4a45a6340b3  # auxiliary key 3 (RHEL 9+)
+  - fcd355b305707a62  # release key 4 (RHEL 10)

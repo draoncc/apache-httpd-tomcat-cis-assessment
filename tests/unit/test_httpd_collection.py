@@ -3,6 +3,7 @@
 from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_audit_targets,
     httpd_logging_evidence,
+    httpd_package_evidence,
     httpd_permission_evidence,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
@@ -168,3 +169,23 @@ def test_logging_evidence_adds_resolved_log_paths_and_logrotate_files():
     assert evidence["files"]["/etc/logrotate.d/httpd"] == {
         "error": "file is not readable"
     }
+
+
+def test_package_evidence_adds_verification_and_signature():
+    verify = _result("S.5....T.  c /etc/httpd/conf/httpd.conf\n", rc=1)
+    signature = _result("RSA/SHA256, Wed Oct 21 2026, Key ID 199e2f91fd431d51\n")
+
+    evidence = httpd_package_evidence(RHEL, verify, signature)
+
+    assert evidence["commands"]["package_verify"]["rc"] == 1
+    assert evidence["commands"]["package_signature"]["stdout"].endswith("1d51\n")
+    assert evidence["commands"].items() >= RHEL["commands"].items()
+
+
+def test_package_evidence_without_rpm_has_no_rc():
+    missing = {"cmd": "rpm", "rc": 2, "failed": True, "msg": "[Errno 2] No such file"}
+
+    evidence = httpd_package_evidence(RHEL, missing, missing)
+
+    assert evidence["commands"]["package_verify"]["rc"] is None
+    assert "Errno 2" in evidence["commands"]["package_signature"]["stderr"]

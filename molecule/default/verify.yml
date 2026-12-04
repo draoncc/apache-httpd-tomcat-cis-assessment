@@ -86,6 +86,11 @@
           - web3.instance_path == '/opt/web3/conf/httpd.conf'
           - web3.running
           - web3.status == ('WAIVED' if waived else 'PASS')
+          # CIS 1.3: tarball-style copies belong to no package.
+          - >-
+            report.records | selectattr('control_id', 'eq', '1.3')
+            | selectattr('instance', 'search', 'web') | map(attribute='verdict')
+            | list == ['FAIL', 'FAIL']
           - report.summary.status.WAIVED == (3 if waived else 0)
           # RHEL 8.10 / 10 with Python 3.12: in spec.
           - report.summary.out_of_spec_reasons == []
