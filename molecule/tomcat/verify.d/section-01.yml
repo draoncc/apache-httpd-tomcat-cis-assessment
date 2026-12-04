@@ -21,4 +21,7 @@
       - app1_1_2.status == 'MANUAL'
       - app1_1_2.evidence.connectors | map(attribute='port') | list == ['8080']
       - tomcat9_1_2.evidence.connectors | map(attribute='port') | list == ['8090']
+      # No required connector ports set: not judged.
+      - app1_1_2.verdict is none
+      - tomcat9_1_2.verdict is none
       - molecule_check_report.records | selectattr('control_id', 'in', ['1.1', '1.2']) | list == []

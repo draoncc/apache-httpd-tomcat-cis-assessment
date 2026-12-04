@@ -2,8 +2,14 @@
 
 import posixpath
 
-from ..report import Control, Outcome
+from ..report import Control, Outcome, manual
 from ._common import connector, connectors, webapps
+
+POLICY_DEFAULTS = {
+    # CIS 1.2: ports of the Connectors the instance needs; any other
+    # Connector is unused. Empty: not judged.
+    "required_connector_ports": [],
+}
 
 # Web applications shipped with Tomcat (CIS 1.1).
 STOCK_WEBAPPS = ("docs", "examples", "host-manager", "manager", "ROOT")
@@ -29,14 +35,33 @@ def _extraneous_resources(instance):
     )
 
 
-def _unused_connectors(instance):
-    found = [connector(c, "protocol", "address") for c in connectors(instance)]
-    evidence = {"file": instance.evidence["path"], "connectors": found}
-    return Outcome(
-        "MANUAL",
-        evidence,
-        f"{len(found)} Connector(s) configured; confirm each is needed",
-    )
+def _connectors(instance):
+    return {
+        "file": instance.evidence["path"],
+        "connectors": [
+            connector(c, "protocol", "address") for c in connectors(instance)
+        ],
+        "required_ports": [str(p) for p in instance.policy["required_connector_ports"]],
+    }
+
+
+def _judge_connectors(evidence):
+    required = evidence["required_ports"]
+    if not required:
+        return None, "no required ports set (tomcat_cis_audit_required_connector_ports)"
+    found = evidence["connectors"]
+    if any("${" in (c["port"] or "") for c in found):
+        return None, "a Connector port is a ${property}; not judged"
+    unused = [c for c in found if c["port"] not in required]
+    if not unused:
+        return "PASS", "every Connector is on a required port"
+    names = ", ".join(f"port {c['port']} (line {c['line']})" for c in unused)
+    return "FAIL", f"{len(unused)} Connector(s) not required: {names}"
+
+
+_unused_connectors = manual(
+    "Connectors configured; confirm each is needed", _connectors, _judge_connectors
+)
 
 
 def _controls():

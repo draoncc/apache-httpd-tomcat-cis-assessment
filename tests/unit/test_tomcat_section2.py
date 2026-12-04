@@ -273,30 +273,92 @@ def _info_bundle(server_info=JAR_INFO, base=None, home=None):
     return bundle
 
 
-@pytest.mark.parametrize(
-    ("control_id", "key"),
-    [("2.1", "server.info"), ("2.2", "server.number"), ("2.3", "server.built")],
-)
-def test_server_info_from_catalina_jar_is_listed_for_manual_review(control_id, key):
-    record = control_record(evaluate(_info_bundle(), {}, [], RUN), control_id)
+INFO_CONTROLS = [
+    ("2.1", "server.info"),
+    ("2.2", "server.number"),
+    ("2.3", "server.built"),
+]
+HARDENED = {
+    "server.info": "Web Server",
+    "server.number": "0.0",
+    "server.built": "Jan 1 2000 00:00:00 UTC",
+}
 
-    assert record["status"] == "MANUAL"
+
+def _override(values):
+    return {"content": "".join(f"{k}={v}\n" for k, v in values.items())}
+
+
+def _info_record(control_id, **bundle):
+    return control_record(evaluate(_info_bundle(**bundle), {}, [], RUN), control_id)
+
+
+@pytest.mark.parametrize(("control_id", "key"), INFO_CONTROLS)
+def test_stock_server_info_from_catalina_jar_judged_fail(control_id, key):
+    record = _info_record(control_id)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
     assert record["evidence"] == {
         "source": f"{HOME}/lib/catalina.jar",
         key: JAR_INFO[key],
+        "catalina_jar": {"stock": True, key: JAR_INFO[key]},
+        "version": "10.1.60",
     }
+    assert f"{JAR_INFO[key]!r} is catalina.jar's stock value" in record["message"]
 
 
-def test_server_info_override_in_catalina_base_wins():
-    override = {"content": "# hardened\nserver.info=Web Server\nserver.number=0.0\n"}
+@pytest.mark.parametrize(("control_id", "key"), INFO_CONTROLS)
+def test_altered_server_info_override_judged_pass(control_id, key):
+    record = _info_record(control_id, base=_override(HARDENED))
 
-    record = control_record(evaluate(_info_bundle(base=override), {}, [], RUN), "2.1")
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert record["evidence"]["source"] == f"{BASE}/{SERVER_INFO}"
+    assert record["evidence"][key] == HARDENED[key]
 
-    assert record["status"] == "MANUAL"
-    assert record["evidence"] == {
-        "source": f"{BASE}/{SERVER_INFO}",
-        "server.info": "Web Server",
-    }
+
+@pytest.mark.parametrize(("control_id", "key"), INFO_CONTROLS)
+def test_server_info_altered_in_catalina_jar_judged_pass(control_id, key):
+    # CIS's remediation rewrites ServerInfo.properties inside the jar.
+    record = _info_record(control_id, server_info=HARDENED)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert record["evidence"]["catalina_jar"] == {"stock": False, key: HARDENED[key]}
+
+
+@pytest.mark.parametrize(
+    ("control_id", "key", "value"),
+    [
+        ("2.1", "server.info", "Web Server 10.1.60"),
+        ("2.2", "server.number", "10.1"),
+    ],
+)
+def test_server_info_revealing_the_version_judged_fail(control_id, key, value):
+    record = _info_record(control_id, base=_override(HARDENED | {key: value}))
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert f"{value!r} reveals version 10.1.60" in record["message"]
+
+
+def test_override_keeping_the_stock_value_judged_fail():
+    record = _info_record("2.3", base=_override(HARDENED | JAR_INFO))
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+
+
+def test_override_without_the_key_is_not_judged():
+    override = _override({k: v for k, v in HARDENED.items() if k != "server.built"})
+
+    record = _info_record("2.3", base=override)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+    assert "server.built not set" in record["message"]
+
+
+def test_server_info_not_compared_when_catalina_jar_unread():
+    record = _info_record("2.3", server_info=None, base=_override(HARDENED))
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+    assert record["evidence"]["catalina_jar"] is None
 
 
 @pytest.mark.parametrize(
