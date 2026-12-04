@@ -4,7 +4,7 @@ import posixpath
 import re
 
 from ..posix import privilege
-from ..report import Control, EvidenceError, Outcome
+from ..report import Control, EvidenceError, Outcome, manual
 from ..tomcat_config import SERVER_INFO, properties, server_info_overrides
 from ._common import (
     app_path,
@@ -39,17 +39,54 @@ def _server_info(instance):
     return jar, evidence["server_info"]
 
 
-def _advertised(key):
-    def check(instance):
-        source, properties = _server_info(instance)
-        evidence = {"source": source, key: properties.get(key)}
-        return Outcome(
-            "MANUAL",
-            evidence,
-            f"{key} is {properties.get(key)!r}; confirm it is altered",
-        )
+def _catalina_jar(instance, key):
+    """catalina.jar's `key`, and whether its ServerInfo.properties is
+    stock: server.info still CIS's default `Apache Tomcat/<version>`, so
+    not rewritten in the jar as CIS's remediation does. None: not read."""
+    jar = instance.evidence.get("server_info")
+    if jar is None:
+        return None
+    stock = (jar.get("server.info") or "").startswith("Apache Tomcat/")
+    return {"stock": stock, key: jar.get(key)}
 
-    return check
+
+def _reveals(value, version):
+    """Whether `value` names `version`'s major.minor (10.1 of 10.1.34)."""
+    major_minor = re.escape(".".join(version.split(".")[:2]))
+    return re.search(rf"(?<![\d.]){major_minor}(?!\d)", value) is not None
+
+
+def _advertised(key, revealing):
+    """Check of ServerInfo.properties `key` as Tomcat loads it: FAIL when
+    it is catalina.jar's stock value or, when `revealing`, names the
+    version."""
+
+    def collect(instance):
+        source, properties = _server_info(instance)
+        return {
+            "source": source,
+            key: properties.get(key),
+            "catalina_jar": _catalina_jar(instance, key),
+            "version": instance.evidence.get("product_version"),
+        }
+
+    def judge(evidence):
+        value, jar, version = (
+            evidence[key],
+            evidence["catalina_jar"],
+            evidence["version"],
+        )
+        if value is None:
+            return None, f"{key} not set"
+        if jar is not None and jar["stock"] and value == jar[key]:
+            return "FAIL", f"{key} {value!r} is catalina.jar's stock value"
+        if revealing and version and _reveals(value, version):
+            return "FAIL", f"{key} {value!r} reveals version {version}"
+        if jar is None:
+            return None, "catalina.jar not read; stock value unknown"
+        return "PASS", f"{key} {value!r} is altered"
+
+    return manual(f"{key} as Tomcat loads it", collect, judge)
 
 
 def _x_powered_by(instance):
@@ -192,12 +229,12 @@ def _controls():
                 level=2,
                 automated=False,
                 section=2,
-                check=_advertised(key),
+                check=_advertised(key, revealing),
             )
-            for n, key, kind in (
-                (1, "server.info", "String"),
-                (2, "server.number", "String"),
-                (3, "server.built", "Date"),
+            for n, key, kind, revealing in (
+                (1, "server.info", "String", True),
+                (2, "server.number", "String", True),
+                (3, "server.built", "Date", False),
             )
         ),
         Control(

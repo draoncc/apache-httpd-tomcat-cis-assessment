@@ -3,7 +3,7 @@
 import posixpath
 import re
 
-from ..report import Control, EvidenceError, Outcome
+from ..report import Control, EvidenceError, Outcome, manual
 from . import _common as common
 
 POLICY_DEFAULTS = {
@@ -27,6 +27,13 @@ REMOTE_ADDR_VALVES = (
 MEMORY_LEAK_LISTENER = "org.apache.catalina.core.JreMemoryLeakPreventionListener"
 SECURITY_LISTENER = "org.apache.catalina.security.SecurityListener"
 MANAGER = "manager"
+# Realms that hold no credentials of their own: wrappers around nested
+# Realms (each judged itself), and NullRealm (no users).
+_NON_AUTHENTICATING_REALMS = (
+    "org.apache.catalina.realm.CombinedRealm",
+    "org.apache.catalina.realm.LockOutRealm",
+    "org.apache.catalina.realm.NullRealm",
+)
 
 
 def _is_ajp(connector):
@@ -108,7 +115,7 @@ def _manager_renamed(instance):
     )
 
 
-def _manager_digest(instance):
+def _realms(instance):
     realms = [
         common.location(instance.evidence["path"], r)
         | {
@@ -121,14 +128,39 @@ def _manager_digest(instance):
         }
         for r in instance.server_xml.getroot().iter("Realm")
     ]
-    return Outcome(
-        "MANUAL",
-        {
-            "auth_method": _manager_web_values(instance, "auth-method"),
-            "realms": realms,
-        },
-        "Check manager passwords are stored as digests",
+    return {
+        "auth_method": _manager_web_values(instance, "auth-method"),
+        "realms": realms,
+    }
+
+
+def _stores_digests(realm):
+    return bool(realm["digest"]) or any(
+        h["algorithm"] for h in realm["credential_handlers"]
     )
+
+
+def _judge_digests(evidence):
+    """CIS: a Realm without a digest fails; a CredentialHandler with an
+    algorithm is how Tomcat 9 and 10.1 configure one."""
+    plain = [
+        r
+        for r in evidence["realms"]
+        if r["className"] not in _NON_AUTHENTICATING_REALMS and not _stores_digests(r)
+    ]
+    if not plain:
+        return "PASS", "every authenticating Realm stores digests"
+    names = ", ".join(f"{r['className']} (line {r['line']})" for r in plain)
+    return (
+        "FAIL",
+        f"{len(plain)} Realm(s) without a digest or CredentialHandler "
+        f"algorithm: {names}",
+    )
+
+
+_manager_digest = manual(
+    "Check manager passwords are stored as digests", _realms, _judge_digests
+)
 
 
 def _partition(instance):

@@ -2,3 +2,7 @@
 # CIS section 1: Remove Extraneous Resources.
 tomcat_cis_audit_rule_1_1: true
 tomcat_cis_audit_rule_1_2: true
+
+# CIS 1.2: ports of the Connectors the instance needs; a Connector on any
+# other port is unused (verdict FAIL). Empty: 1.2 is not judged.
+tomcat_cis_audit_required_connector_ports: []
