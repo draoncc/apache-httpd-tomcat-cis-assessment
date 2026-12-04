@@ -1,0 +1,21 @@
+---
+# The distro httpd.conf denies only .ht* files and sets no Referrer-Policy
+# or Permissions-Policy. 5.11/5.12 are Level 1, so both reports carry them;
+# 5.13, 5.17 and 5.18 are Level 2, in the converge run only.
+- name: Assert section 5 verdicts on the distro httpd
+  vars:
+    records: "{{ molecule_report.records | selectattr('control_id', 'match', '5\\.') | list }}"
+    statuses: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
+    verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
+  ansible.builtin.assert:
+    that:
+      - statuses['5.10'] == 'PASS'
+      - "['5.11', '5.12'] | map('extract', statuses) | unique | list == ['MANUAL']"
+      - "['5.11', '5.12'] | map('extract', verdicts) | unique | list == ['FAIL']"
+      - "['5.13', '5.17', '5.18'] | select('in', verdicts) | map('extract', verdicts) | unique | list in [[], ['FAIL']]"
+      - "['5.13', '5.17', '5.18'] | select('in', verdicts) | list | length == (3 if molecule_report.levels == [1, 2] else 0)"
+    fail_msg: "{{ statuses | to_json }} {{ verdicts | to_json }}"
+  loop: "{{ [molecule_converge_report, molecule_check_report] }}"
+  loop_control:
+    loop_var: molecule_report
+    label: "{{ molecule_report.run_id }}"
