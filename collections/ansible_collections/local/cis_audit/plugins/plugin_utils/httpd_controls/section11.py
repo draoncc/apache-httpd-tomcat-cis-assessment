@@ -3,6 +3,10 @@
 from .. import httpd_mac
 from ..report import Control
 
+# Policy (role vars `httpd_cis_audit_<key>`). 11.4: the httpd booleans that
+# may be on; unset (None), 11.4 has no verdict.
+POLICY_DEFAULTS = {"selinux_booleans_allowed": None}
+
 CONTROLS = (
     Control(
         id="11.1",

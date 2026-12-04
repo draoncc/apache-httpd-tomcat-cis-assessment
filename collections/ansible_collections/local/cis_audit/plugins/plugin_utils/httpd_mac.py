@@ -7,7 +7,7 @@ NA without evidence.
 import posixpath
 
 from . import httpd_config
-from .report import EvidenceError, Outcome
+from .report import EvidenceError, Outcome, manual
 
 
 def _stdout(instance, key):
@@ -55,13 +55,27 @@ def _apache_processes(instance):
     return processes
 
 
-def httpd_process_contexts(instance):
-    evidence = {"processes": _apache_processes(instance)}
-    return Outcome(
-        "MANUAL",
-        evidence,
-        "Review that every Apache process runs in the httpd_t context",
-    )
+def _judge_process_contexts(evidence):
+    processes = evidence["processes"]
+    if not processes:
+        return None, "no Apache processes are running"
+    # An SELinux context is user:role:type[:level].
+    fields = {p["pid"]: p["label"].split(":") for p in processes}
+    unlabeled = [f"{pid} ({':'.join(f)})" for pid, f in fields.items() if len(f) < 3]
+    if unlabeled:
+        return None, f"no SELinux context: {', '.join(unlabeled)}"
+    types = {pid: f[2] for pid, f in fields.items()}
+    outside = [f"{pid} ({t})" for pid, t in types.items() if t != "httpd_t"]
+    if outside:
+        return "FAIL", f"{len(outside)} not in httpd_t: {', '.join(outside)}"
+    return "PASS", f"all {len(processes)} Apache processes run in httpd_t"
+
+
+httpd_process_contexts = manual(
+    "Review that every Apache process runs in the httpd_t context",
+    lambda instance: {"processes": _apache_processes(instance)},
+    _judge_process_contexts,
+)
 
 
 def httpd_t_not_permissive(instance):
@@ -81,18 +95,41 @@ def apparmor_not_applicable(instance):
     return Outcome("NA", None, "AppArmor does not apply to RHEL hosts")
 
 
-def httpd_booleans(instance):
+def _enabled_booleans(instance):
     # getsebool -a: `name --> on`
     pairs = (
         line.split(" --> ") for line in _stdout(instance, "getsebool").splitlines()
     )
-    enabled = [
-        p[0]
-        for p in pairs
-        if len(p) == 2 and p[0].startswith("httpd_") and p[1] == "on"
-    ]
-    return Outcome(
-        "MANUAL",
-        {"enabled_booleans": enabled},
-        "Review that only the necessary httpd SELinux booleans are enabled",
-    )
+    return {
+        "enabled_booleans": [
+            p[0]
+            for p in pairs
+            if len(p) == 2 and p[0].startswith("httpd_") and p[1] == "on"
+        ],
+        "allowed_booleans": _names(instance.policy["selinux_booleans_allowed"]),
+    }
+
+
+def _names(value):
+    """A list policy whose default is unset (None): coerce_policy can't type
+    it, so an extra var's comma-separated string is split here."""
+    if isinstance(value, str):
+        return [v.strip() for v in value.split(",") if v.strip()]
+    return value
+
+
+def _judge_booleans(evidence):
+    allowed = evidence["allowed_booleans"]
+    if allowed is None:
+        return None, "no allowed-boolean policy is set"
+    extra = [b for b in evidence["enabled_booleans"] if b not in allowed]
+    if extra:
+        return "FAIL", f"{len(extra)} enabled but not allowed: {', '.join(extra)}"
+    return "PASS", "every enabled httpd boolean is allowed"
+
+
+httpd_booleans = manual(
+    "Review that only the necessary httpd SELinux booleans are enabled",
+    _enabled_booleans,
+    _judge_booleans,
+)

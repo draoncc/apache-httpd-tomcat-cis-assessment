@@ -8,3 +8,20 @@
     that:
       - mac_records | map(attribute='control_id') | sort == ['11.1', '11.2', '11.3', '11.4', '12.1', '12.2', '12.3']
       - mac_records | selectattr('control_id', 'match', '12\.') | map(attribute='status') | unique | list == ['NA']
+
+# The container's process labels are the host's: no SELinux context (no
+# verdict) on most hosts, container_t (FAIL) on an SELinux one. 11.4 has no
+# allowed-boolean policy by default.
+- name: Assert SELinux verdicts follow the container's evidence
+  vars:
+    records: "{{ molecule_converge_report.records | selectattr('instance', 'eq', 'httpd.service') | list }}"
+    verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
+    evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
+    labels: "{{ evidence['11.2'].processes | map(attribute='label') | list }}"
+    unlabeled: "{{ labels | reject('search', '^[^:]*:[^:]*:') | list | length > 0 }}"
+  ansible.builtin.assert:
+    that:
+      - labels | length > 0
+      - (verdicts['11.2'] is none) if unlabeled else (verdicts['11.2'] == 'FAIL')
+      - verdicts['11.4'] is none
+    fail_msg: "{{ verdicts | to_json }} {{ labels | to_json }}"
