@@ -677,6 +677,14 @@ def test_collected_mod_ssl_default_config(platform):
         {"path": "/etc/pki/tls/certs/localhost.crt", "private_key": False}
     ]
     assert {r["status"] for i, r in records.items() if i != "7.1"} == {"MANUAL"}
+    # mod_ssl's defaults: no renegotiation or compression, nothing else CIS's.
+    assert {i: r["verdict"] for i, r in records.items()} == {
+        "7.1": None,
+        "7.2": None,
+        "7.9": None,
+        "7.6": "PASS",
+        "7.7": "PASS",
+    } | {i: "FAIL" for i in ("7.3", "7.4", "7.5", "7.8", "7.10", "7.11", "7.12")}
 
 
 def test_skipped_tls_file_commands_are_left_out():
@@ -694,3 +702,98 @@ def test_unset_cipher_suite_is_not_forward_secret():
     [context] = record["evidence"]["contexts"]
     assert context["SSLCipherSuite"] == {"value": None, "default": True}
     assert not context["compliant"]
+
+
+BAD_KEY = "/etc/pki/tls/private/bad.key"
+# Per control judged per TLS context: (server-level config, a compliant
+# context's lines, a non-compliant context's lines, commands).
+JUDGED = {
+    "7.3": (
+        "",
+        TLS_FILES,
+        (f"SSLCertificateFile {CERT}", f"SSLCertificateKeyFile {BAD_KEY}"),
+        {
+            "key_files": _key_files(
+                f"root\troot\t400\tf\t{KEY}", f"root\troot\t644\tf\t{BAD_KEY}"
+            ),
+            "certificates_with_keys": _key_files(rc=1),
+        },
+    ),
+    "7.4": ("", ("SSLProtocol TLSv1.2",), ("SSLProtocol all",), {}),
+    "7.5": (
+        "",
+        ("SSLHonorCipherOrder on", f"SSLCipherSuite {CIS_WEAK}"),
+        ("SSLCipherSuite ALL",),
+        {},
+    ),
+    "7.6": (
+        "",
+        ("SSLInsecureRenegotiation off",),
+        ("SSLInsecureRenegotiation on",),
+        {},
+    ),
+    "7.7": ("", ("SSLCompression off",), ("SSLCompression on",), {}),
+    "7.8": (
+        "",
+        (f"SSLCipherSuite {CIS_WEAK}:!3DES:!IDEA",),
+        ("SSLCipherSuite ALL",),
+        {},
+    ),
+    "7.10": (STAPLING_CACHE, ("SSLUseStapling on",), ("SSLUseStapling off",), {}),
+    "7.11": (
+        "",
+        ('Header always set Strict-Transport-Security "max-age=600"',),
+        (),
+        {},
+    ),
+    "7.12": (
+        "",
+        ("SSLCipherSuite ECDHE-RSA-AES256-GCM-SHA384",),
+        ("SSLCipherSuite ALL",),
+        {},
+    ),
+}
+
+
+@pytest.mark.parametrize("control_id", JUDGED)
+def test_every_tls_context_compliant_is_judged_pass(control_id):
+    server, good, _, commands = JUDGED[control_id]
+    config = server + _vhost("a.example:443", *good) + _vhost("b.example:443", *good)
+
+    record = _record(_bundle(config, **commands), control_id)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert "all 2 TLS context(s) compliant" in record["message"]
+
+
+@pytest.mark.parametrize("control_id", JUDGED)
+def test_non_compliant_tls_context_is_judged_fail_naming_it(control_id):
+    server, good, bad, commands = JUDGED[control_id]
+    config = server + _vhost("a.example:443", *good) + _vhost("b.example:443", *bad)
+
+    record = _record(_bundle(config, **commands), control_id)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(
+        "1 of 2 TLS context(s) not compliant: <VirtualHost b.example:443>"
+    )
+
+
+@pytest.mark.parametrize("control_id", JUDGED)
+def test_without_a_tls_context_there_is_no_verdict(control_id):
+    record = _record(_bundle(_vhost("*:80", engine="off")), control_id)
+
+    assert (record["status"], record["verdict"]) == ("NA", None)
+
+
+@pytest.mark.parametrize("control_id", ["7.2", "7.9"])
+def test_tls_controls_the_tool_cannot_judge_have_no_verdict(control_id):
+    record = _record(_tls_bundle(), control_id)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+
+
+def test_uncollected_key_evidence_is_no_verdict_not_fail():
+    record = _key_record(*TLS_FILES)
+
+    assert (record["status"], record["verdict"]) == ("ERROR", None)

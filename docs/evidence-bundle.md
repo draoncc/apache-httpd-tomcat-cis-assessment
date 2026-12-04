@@ -96,6 +96,15 @@ privilege); `No such file or directory` marks that path missing.
 
 Controls that need missing or failed evidence report `ERROR`, never `FAIL`;
 unreadable files and `Permission denied` from httpd say `insufficient privilege`.
+Likewise a MANUAL control's `verdict` is never `FAIL` for lack of evidence:
+it is `null` or the record `ERROR`.
+
+Every report record carries `verdict`: `PASS` or `FAIL` when the tool judged
+a control CIS marks Manual from this evidence (status stays `MANUAL`; a
+waiver over a check that ran keeps it), else `null`. Judged so far: HTTPD
+3.6, 3.11, 3.12 (PASS with no offending entry in `commands.writable`) and
+7.3-7.8, 7.10-7.12 (PASS when every TLS context is compliant). The summary's
+`manual_verdict` counts MANUAL records by verdict.
 
 ### Discovery
 

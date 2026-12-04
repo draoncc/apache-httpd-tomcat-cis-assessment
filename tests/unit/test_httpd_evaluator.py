@@ -170,6 +170,7 @@ def test_record_carries_run_benchmark_and_instance_metadata():
         "level",
         "automated",
         "status",
+        "verdict",
         "evidence",
         "waiver",
         "message",
@@ -194,6 +195,7 @@ def test_record_carries_run_benchmark_and_instance_metadata():
         "level": 1,
         "automated": True,
         "status": "PASS",
+        "verdict": None,
         "evidence": None,
         "waiver": None,
         "message": None,
@@ -226,8 +228,26 @@ def test_summary_counts_per_status_and_level():
     assert summary == {
         "status": none | {"PASS": 3, "FAIL": 1},
         "level": {"1": none | {"PASS": 1, "FAIL": 1}, "2": none | {"PASS": 2}},
+        "manual_verdict": {"PASS": 0, "FAIL": 0, "null": 0},
         "out_of_spec_reasons": [],
     }
+
+
+TLS_VHOST = "<VirtualHost *:443>\n  SSLEngine on\n  SSLProtocol all\n</VirtualHost>\n"
+
+
+def test_summary_counts_manual_records_by_verdict():
+    # 7.4 FAIL (TLSv1 enabled), 7.6 and 7.7 PASS (defaults off), 7.2 null;
+    # the waived 7.7 counts as WAIVED, not by its verdict.
+    waivers = [{"7.7": {"justification": "x"}}]
+
+    report = evaluate(
+        _bundle(TLS_VHOST), only("7.2", "7.4", "7.6", "7.7"), waivers, RUN
+    )
+
+    summary = report["summary"]
+    assert summary["status"]["MANUAL"] == 3
+    assert summary["manual_verdict"] == {"PASS": 1, "FAIL": 1, "null": 1}
 
 
 def test_host_without_instances_gets_one_na_record():
@@ -480,6 +500,7 @@ def test_summary_counts_waived():
     assert report["summary"] == {
         "status": none | {"FAIL": 1, "WAIVED": 1},
         "level": {"1": none | {"FAIL": 1, "WAIVED": 1}, "2": none},
+        "manual_verdict": {"PASS": 0, "FAIL": 0, "null": 0},
         "out_of_spec_reasons": [],
     }
 

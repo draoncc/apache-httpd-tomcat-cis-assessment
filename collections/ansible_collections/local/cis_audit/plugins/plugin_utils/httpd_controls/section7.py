@@ -6,7 +6,8 @@ A setting's effective value in a virtual host is its own directive, else the
 main server's (as mod_ssl merges them), else the mod_ssl default.
 
 The PDF marks 7.2-7.12 Manual: they report MANUAL, with each context's
-setting and a config check against policy as evidence. Key and certificate
+setting and a config check against policy as evidence, and that check as
+verdict (7.2 has none). Key and certificate
 files are reported by metadata only (path, owner, group, mode, whether a
 certificate file holds a private key); their content is never collected.
 
@@ -41,8 +42,8 @@ import posixpath
 import re
 from dataclasses import dataclass
 
-from ..report import Control, EvidenceError, Outcome
-from ._common import manual, where
+from ..report import Control, EvidenceError, Outcome, manual
+from ._common import where
 
 # Policy (role vars `httpd_cis_audit_<key>`), CIS values by default.
 POLICY_DEFAULTS = {
@@ -115,7 +116,9 @@ def _setting(directive, default):
 
 def _per_context(subject, judge, policy=lambda instance: {}):
     """MANUAL check: `judge(instance, context)` gives each TLS context's
-    evidence, with `compliant` the config check against policy."""
+    evidence, with `compliant` the config check against policy. The verdict
+    is PASS when every context is compliant, else FAIL; None without
+    `compliant`."""
 
     def check(instance):
         contexts = _tls_contexts(instance)
@@ -130,13 +133,16 @@ def _per_context(subject, judge, policy=lambda instance: {}):
         if "compliant" not in entries[0]:
             return Outcome("MANUAL", evidence, f"Review {subject}")
         if failing:
+            verdict = "FAIL"
             finding = (
                 f"{len(failing)} of {len(entries)} TLS context(s) not compliant:"
                 f" {', '.join(failing)}"
             )
         else:
+            verdict = "PASS"
             finding = f"all {len(entries)} TLS context(s) compliant"
-        return Outcome("MANUAL", evidence, f"Review {subject}; config check: {finding}")
+        message = f"Review {subject}; config check: {finding}"
+        return Outcome("MANUAL", evidence, message, verdict)
 
     return check
 

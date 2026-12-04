@@ -4,7 +4,7 @@ import json
 from html import escape
 from urllib.parse import quote
 
-from .report import STATUSES
+from .report import STATUSES, VERDICTS
 
 _CSS = """
 body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: #1a1a1a; }
@@ -18,6 +18,8 @@ pre { margin: 0; white-space: pre-wrap; font-size: 12px; }
 tr[data-status="PASS"] .status { color: #116611; }
 tr[data-status="FAIL"] .status { color: #b00020; font-weight: 600; }
 tr[data-status="ERROR"] .status { color: #b35900; font-weight: 600; }
+tr[data-verdict="PASS"] .verdict { color: #116611; }
+tr[data-verdict="FAIL"] .verdict { color: #b00020; font-weight: 600; }
 tr[hidden] { display: none; }
 .filters label { margin-right: 1rem; }
 .out-of-spec { color: #b00020; font-weight: 600; }
@@ -48,6 +50,7 @@ def _json(value):
 def _row(rec):
     return (
         f'<tr data-status="{_text(rec["status"])}"'
+        f' data-verdict="{_text(rec["verdict"])}"'
         f' data-level="{_text(rec["level"])}"'
         f' data-instance="{_text(rec["instance"])}">'
         f"<td>{_text(rec['control_id'])}</td>"
@@ -55,6 +58,7 @@ def _row(rec):
         f"<td>{_text(rec['level'])}</td>"
         f"<td>{_text(rec['instance'])}</td>"
         f'<td class="status">{_text(rec["status"])}</td>'
+        f'<td class="verdict">{_text(rec["verdict"])}</td>'
         f"<td>{_text(rec['message'])}</td>"
         f"<td>{_json(rec['evidence'])}</td>"
         f"<td>{_json(rec['waiver'])}</td>"
@@ -78,9 +82,11 @@ def _filters(records):
         return [v for v in dict.fromkeys(r[key] for r in records) if v is not None]
 
     statuses = present("status")
+    verdicts = present("verdict")
     return "".join(
         (
             _filter("status", [s for s in STATUSES if s in statuses]),
+            _filter("verdict", [v for v in VERDICTS if v in verdicts]),
             _filter("level", sorted(present("level"))),
             _filter("instance", present("instance")),
         )
@@ -138,7 +144,7 @@ def host_html(report):
         f"<dl><dt>Playbook</dt><dd>{playbook}</dd>{_run_meta([report])}</dl>\n"
         f'<p class="filters">{_filters(report["records"])}</p>\n'
         "<table><thead><tr><th>Control</th><th>Title</th><th>Level</th>"
-        "<th>Instance</th><th>Status</th><th>Message</th><th>Evidence</th>"
+        "<th>Instance</th><th>Status</th><th>Verdict</th><th>Message</th><th>Evidence</th>"
         "<th>Waiver</th></tr></thead>\n"
         f"<tbody>\n{rows}\n</tbody></table>\n"
         f"<script>{_JS}</script>",

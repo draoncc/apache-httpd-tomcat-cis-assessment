@@ -6,6 +6,8 @@ from typing import Any
 
 REPORT_SCHEMA_VERSION = 1
 STATUSES = ("PASS", "FAIL", "MANUAL", "NA", "ERROR", "WAIVED")
+# A MANUAL check's judgement; None when the tool can't judge.
+VERDICTS = ("PASS", "FAIL")
 LEVELS = (1, 2)
 
 
@@ -15,9 +17,39 @@ class EvidenceError(Exception):
 
 @dataclass(frozen=True)
 class Outcome:
+    """A check's result. `verdict` ("PASS", "FAIL" or None) judges a MANUAL
+    check; any other status carries None."""
+
     status: str
     evidence: Any
     message: str
+    verdict: str | None = None
+
+    def __post_init__(self):
+        if self.verdict not in (None, *VERDICTS):
+            raise ValueError(f"verdict {self.verdict!r}")
+        if self.verdict is not None and self.status != "MANUAL":
+            raise ValueError(f"verdict on a {self.status} outcome")
+
+
+def manual(message, collect, judge=None):
+    """Check for a control CIS marks Manual: status MANUAL, evidence to review.
+
+    `collect(instance)` gives the evidence. `judge(evidence)`, when the tool
+    can judge the control, gives `(verdict, finding)`: verdict "PASS",
+    "FAIL" or None (can't judge), and a finding, naming what failed, that
+    follows the message. It judges from the evidence alone, so the record
+    shows what the verdict rests on.
+    """
+
+    def check(instance):
+        evidence = collect(instance)
+        if judge is None:
+            return Outcome("MANUAL", evidence, message)
+        verdict, finding = judge(evidence)
+        return Outcome("MANUAL", evidence, f"{message}; {finding}", verdict)
+
+    return check
 
 
 @dataclass(frozen=True)
@@ -107,6 +139,7 @@ def record(run, playbook, benchmark, host, instance, control, outcome, mismatch=
         "level": control.level if control else None,
         "automated": control.automated if control else None,
         "status": outcome.status,
+        "verdict": outcome.verdict,
         "evidence": outcome.evidence,
         "waiver": None,
         "message": outcome.message,
@@ -146,13 +179,17 @@ def instance_records(
 
 
 def host_report(run, playbook, host, levels, records):
-    """Records wrapped with the evaluated levels and counts per status and level."""
+    """Records wrapped with the evaluated levels, counts per status and level,
+    and MANUAL records counted by verdict ("null": not judged)."""
     by_status = dict.fromkeys(STATUSES, 0)
     by_level = {str(level): dict.fromkeys(STATUSES, 0) for level in LEVELS}
+    by_verdict = dict.fromkeys((*VERDICTS, "null"), 0)
     for rec in records:
         by_status[rec["status"]] += 1
         if rec["level"] is not None:
             by_level[str(rec["level"])][rec["status"]] += 1
+        if rec["status"] == "MANUAL":
+            by_verdict[rec["verdict"] or "null"] += 1
     return {
         "schema_version": REPORT_SCHEMA_VERSION,
         "run_id": run["run_id"],
@@ -163,6 +200,7 @@ def host_report(run, playbook, host, levels, records):
         "summary": {
             "status": by_status,
             "level": by_level,
+            "manual_verdict": by_verdict,
             "out_of_spec_reasons": out_of_spec_reasons(host),
         },
         "records": records,

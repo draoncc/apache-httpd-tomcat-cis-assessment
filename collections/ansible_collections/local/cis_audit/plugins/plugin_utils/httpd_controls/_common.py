@@ -57,15 +57,6 @@ def root_single(name, allowed, also=()):
     return check
 
 
-def manual(message, collect):
-    """Check for a non-automatable control: evidence to review, status MANUAL."""
-
-    def check(instance):
-        return Outcome("MANUAL", collect(instance), message)
-
-    return check
-
-
 def sections_with_access(instance, names, keep=lambda section: True):
     return {
         "sections": [

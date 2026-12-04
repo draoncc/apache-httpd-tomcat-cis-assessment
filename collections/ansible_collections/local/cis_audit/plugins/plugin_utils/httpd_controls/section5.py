@@ -4,10 +4,9 @@ import fnmatch
 import ipaddress
 import re
 
-from ..report import Control, Outcome
+from ..report import Control, Outcome, manual
 from ._common import (
     lowered_args,
-    manual,
     named,
     root_single,
     sections_with_access,

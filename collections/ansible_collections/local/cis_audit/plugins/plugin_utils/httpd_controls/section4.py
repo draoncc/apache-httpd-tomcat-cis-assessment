@@ -1,10 +1,9 @@
 """CIS section 4: Apache Access Control."""
 
-from ..report import Control, Outcome
+from ..report import Control, Outcome, manual
 from ._common import (
     ACCESS,
     lowered_args,
-    manual,
     named,
     no_root_directory,
     root_directives,

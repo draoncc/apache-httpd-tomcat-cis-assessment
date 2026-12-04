@@ -81,4 +81,6 @@
     msg: >-
       {%- set s = tomcat_cis_audit_report.summary.status -%}
       {%- set reasons = tomcat_cis_audit_report.summary.out_of_spec_reasons -%}
-      PASS={{ s.PASS }} FAIL={{ s.FAIL }} MANUAL={{ s.MANUAL }} WAIVED={{ s.WAIVED }}{%- if reasons %} OUT OF SPEC ({{ reasons | join(', ') }}){% endif %}
+      {%- set v = tomcat_cis_audit_report.summary.manual_verdict -%}
+      PASS={{ s.PASS }} FAIL={{ s.FAIL }} MANUAL={{ s.MANUAL }} WAIVED={{ s.WAIVED }}
+      MANUAL_FAIL={{ v.FAIL }}{%- if reasons %} OUT OF SPEC ({{ reasons | join(', ') }}){% endif %}
