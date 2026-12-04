@@ -98,6 +98,21 @@ errors. 6.4 (manual) matches each log file, symlinks resolved, to its
 `/etc/logrotate.conf` / `/etc/logrotate.d` rule and shows its retention
 against `httpd_cis_audit_log_retention_days_min` (91, 13 weeks).
 
+### Deny rules and security headers (section 5)
+
+The CIS PDF marks 5.11-5.13, 5.17 and 5.18 Manual; they report `MANUAL`
+with a verdict from the server-level config (sections inside a
+`<VirtualHost>` or `<Directory>` don't count). 5.11/5.12, like 5.10: a
+`<DirectoryMatch>`, `<FilesMatch>` or `<Files>` covering `.git` / `.svn`
+paths denies access. 5.13: a `<FilesMatch>` denies every file and later
+ones grant only `httpd_cis_audit_approved_file_extensions` (a grant's regex
+is probed with common inappropriate extensions and the words it contains).
+5.17: the last Header on Referrer-Policy sets a value in
+`httpd_cis_audit_referrer_policies_approved`. 5.18: it sets
+Permissions-Policy, equal to `httpd_cis_audit_permissions_policy_required`
+when that is not empty. A regex Python can't read, or a header computed per
+request, leaves the verdict `null`.
+
 ### TLS (section 7)
 
 7.1 (mod_ssl/mod_nss loaded) is PASS/FAIL. The CIS PDF marks 7.2-7.12
