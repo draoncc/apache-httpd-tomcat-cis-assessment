@@ -5,7 +5,10 @@ from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_logging_evidence,
     httpd_permission_evidence,
 )
-from test_httpd_section3 import RUN_CFG, _bundle, _failed, _ok
+from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
+    evaluate,
+)
+from test_httpd_section3 import RUN, RUN_CFG, _bundle, _failed, _ok
 
 SECTION3 = ["passwd", "group", "shadow", "workers", "owners", "writable", "dirs"]
 # What collection holds before the section 3 commands run.
@@ -92,6 +95,36 @@ def test_permission_evidence_feeds_the_evaluator():
     assert evidence["commands"]["passwd"]["stdout"].startswith("apache:x:48")
     assert "workers" not in evidence["commands"]  # skipped: not running
     assert evidence["files"]["/etc/login.defs"] == {"content": "UID_MIN 1000\n"}
+
+
+def test_runtime_directory_filesystem_type_reaches_the_evaluator():
+    targets = httpd_audit_targets(RHEL, "", "")
+    stat = _result("root\troot\t700\td\tnfs4\t/etc/httpd/run\n")
+    getent = {"results": []}
+
+    evidence = httpd_permission_evidence(
+        RHEL, targets, getent, SKIPPED, SKIPPED, SKIPPED, stat, {"content": ""}
+    )
+
+    report = evaluate({**_bundle(), "instances": [evidence]}, {}, [], RUN)
+    [record] = [r for r in report["records"] if r["control_id"] == "3.9"]
+    assert record["evidence"]["directory"]["fstype"] == "nfs4"
+
+
+def test_failed_runtime_directory_stat_errors():
+    targets = httpd_audit_targets(RHEL, "", "")
+    failed = _result("", rc=1) | {"stderr": "find: unknown predicate"}
+
+    evidence = httpd_permission_evidence(
+        RHEL, targets, {"results": []}, SKIPPED, SKIPPED, SKIPPED, failed, {}
+    )
+
+    report = evaluate({**_bundle(), "instances": [evidence]}, {}, [], RUN)
+    records = [r for r in report["records"] if r["control_id"] in ("3.8", "3.9")]
+    assert {(r["status"], r["verdict"]) for r in records} == {
+        ("MANUAL", "PASS"),  # no lock file: nothing to stat
+        ("ERROR", None),
+    }
 
 
 def test_log_files_to_resolve_come_from_the_config():

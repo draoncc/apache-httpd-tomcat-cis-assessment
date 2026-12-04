@@ -19,6 +19,12 @@
       - verdicts['3.6'] == 'PASS'
       - verdicts['3.11'] == 'PASS'
       - verdicts['3.12'] == 'PASS'
+      # No CoreDumpDirectory, lock file or ScoreBoardFile; the package's
+      # /run/httpd is root:apache 0710, not root:root.
+      - verdicts['3.7'] == 'PASS'
+      - verdicts['3.8'] == 'PASS'
+      - verdicts['3.9'] == 'FAIL'
+      - verdicts['3.10'] == 'PASS'
       - account.account.user == 'apache'
       - account.account.group == 'apache'
       # Workers may not have forked yet right after prepare starts httpd.
