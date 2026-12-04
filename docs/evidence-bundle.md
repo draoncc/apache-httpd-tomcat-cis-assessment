@@ -82,6 +82,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `commands.cgi_samples` | `find -L <Script/ScriptAlias/ScriptAliasMatch dirs> -maxdepth 1 ( -name printenv -o -name test-cgi ) -printf ...`: owner, group, mode, type, path of each CGI sample (CIS 5.5/5.6). Directories: a ScriptAlias target, a ScriptAliasMatch target before its first `$`, a Script URL's directory through Alias/ScriptAlias or under each DocumentRoot. Absent when the config maps none. |
 | `commands.key_files` | `find -L <every SSLCertificateKeyFile> -maxdepth 0 -printf ...`: owner, group, mode, path (CIS 7.3). Absent when the config names none. |
 | `commands.certificates_with_keys` | `grep -l -e 'PRIVATE KEY' -- <every SSLCertificateFile>`: names of certificate files holding a private key (CIS 7.3); `rc` 1 means none. Absent when the config names none. Key and certificate content never enters the bundle. |
+| `certificate_verify` | One entry per `SSLCertificateFile` of a TLS context (CIS 7.2): `certificate`, `untrusted` (the file itself, then the context's `SSLCertificateChainFile` and `SSLCACertificateFile`), and the command fields of `sh -c <script> sh <certificate> <untrusted...>`. The script runs `openssl x509 -enddate -checkend 0` and `openssl verify -no-CApath -purpose sslserver -untrusted ...` against the system CA bundle and keeps only `notAfter=`, `Certificate will [not] expire`, `<file>: OK` and `error <n> at <depth> depth lookup: <reason>` lines; `stdout` is `missing` when the file is absent; `rc` 127 means no `openssl`. Absent when the config names no certificate. |
 | `files.<path>` | Every file listed by `DUMP_INCLUDES`, plus `/etc/login.defs` (UID_MIN, CIS 3.1), `/etc/logrotate.conf` and every file in `/etc/logrotate.d` (CIS 6.4): UTF-8 `content`, or `error` when it could not be read. A missing `/etc/logrotate.conf` (`file not found`) means logrotate is not installed. |
 
 `host.distribution`, `host.os_version` and `host.python_version` decide
@@ -106,8 +107,10 @@ Every report record carries `verdict`: `PASS` or `FAIL` when the tool judged
 a control CIS marks Manual from this evidence (status stays `MANUAL`; a
 waiver over a check that ran keeps it), else `null`. Judged so far: HTTPD
 1.3 (PASS when `binary`'s package verifies clean, config files aside, and
-is signed by a key in `package_signing_keys_trusted`), 3.6, 3.11, 3.12 (PASS with no offending entry in `commands.writable`) and
-7.3-7.8, 7.10-7.12 (PASS when every TLS context is compliant). The summary's
+is signed by a key in `package_signing_keys_trusted`), 3.6, 3.11, 3.12 (PASS with no offending entry in `commands.writable`),
+7.2 (PASS when every certificate verifies and has not expired, per
+`certificate_verify`) and 7.3-7.8, 7.10-7.12 (PASS when every TLS context is
+compliant). The summary's
 `manual_verdict` counts MANUAL records by verdict.
 
 ### Discovery

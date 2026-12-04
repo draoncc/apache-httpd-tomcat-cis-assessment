@@ -419,7 +419,7 @@ def _key_files(*lines, stderr="", rc=0):
     }
 
 
-def test_certificate_files_of_each_context_are_listed_for_review():
+def test_certificate_files_of_each_context_are_verified():
     config = (
         f"SSLCertificateFile {CERT}\n"
         + _vhost(
@@ -427,8 +427,12 @@ def test_certificate_files_of_each_context_are_listed_for_review():
         )
         + _vhost("*:8443")
     )
+    bundle = _bundle(config)
+    bundle["instances"][0]["certificate_verify"] = [
+        _verified(c) for c in (CERT, "/etc/pki/a.crt", "/etc/httpd/b.crt")
+    ]
 
-    record = _record(_bundle(config), "7.2")
+    record = _record(bundle, "7.2")
 
     assert record["status"] == "MANUAL"
     assert {
@@ -588,6 +592,7 @@ def _tls_bundle(**commands):
         KEY: {"content": PEM_KEY},
         CERT: {"content": PEM_CERT + PEM_KEY},
     }
+    bundle["instances"][0]["certificate_verify"] = [_verified(CERT)]
     return bundle
 
 
@@ -632,6 +637,9 @@ def test_collection_targets_key_and_certificate_files_the_config_names():
     assert httpd_tls_files(instance) == {
         "key_files": ["/etc/httpd/site.key"],
         "certificate_files": [CERT, "/etc/httpd/site.crt"],
+        "certificate_chains": [
+            {"certificate": "/etc/httpd/site.crt", "untrusted": ["/etc/httpd/site.crt"]}
+        ],
     }
 
 
@@ -639,7 +647,11 @@ def test_collection_targets_nothing_when_the_config_is_unreadable():
     instance = _bundle()["instances"][0]
     instance["files"][CONF] = {"error": "file is not readable"}
 
-    assert httpd_tls_files(instance) == {"key_files": [], "certificate_files": []}
+    assert httpd_tls_files(instance) == {
+        "key_files": [],
+        "certificate_files": [],
+        "certificate_chains": [],
+    }
 
 
 def _registered(stdout, rc=0, stderr=""):
@@ -655,6 +667,7 @@ def test_tls_file_evidence_feeds_the_evaluator():
         instance,
         _registered(f"root\troot\t400\tf\t{KEY}"),
         _registered("", rc=1),  # grep: no certificate holds a key
+        {"results": []},
     )
 
     bundle = _bundle() | {"instances": [evidence]}
@@ -676,11 +689,12 @@ def test_collected_mod_ssl_default_config(platform):
     assert context["SSLCertificateFile"] == [
         {"path": "/etc/pki/tls/certs/localhost.crt", "private_key": False}
     ]
-    assert {r["status"] for i, r in records.items() if i != "7.1"} == {"MANUAL"}
+    assert {r["status"] for i, r in records.items() if i not in ("7.1", "7.2")} == {
+        "MANUAL"
+    }
     # mod_ssl's defaults: no renegotiation or compression, nothing else CIS's.
-    assert {i: r["verdict"] for i, r in records.items()} == {
+    assert {i: r["verdict"] for i, r in records.items() if i != "7.2"} == {
         "7.1": None,
-        "7.2": None,
         "7.9": None,
         "7.6": "PASS",
         "7.7": "PASS",
@@ -691,7 +705,7 @@ def test_skipped_tls_file_commands_are_left_out():
     instance = _bundle(_vhost("*:443"))["instances"][0]
     skipped = {"skipped": True}
 
-    evidence = httpd_tls_evidence(instance, skipped, skipped)
+    evidence = httpd_tls_evidence(instance, skipped, skipped, skipped)
 
     assert evidence["commands"] == instance["commands"]
 
@@ -786,11 +800,179 @@ def test_without_a_tls_context_there_is_no_verdict(control_id):
     assert (record["status"], record["verdict"]) == ("NA", None)
 
 
-@pytest.mark.parametrize("control_id", ["7.2", "7.9"])
-def test_tls_controls_the_tool_cannot_judge_have_no_verdict(control_id):
-    record = _record(_tls_bundle(), control_id)
+def test_tls_control_the_tool_cannot_judge_has_no_verdict():
+    record = _record(_tls_bundle(), "7.9")
 
     assert (record["status"], record["verdict"]) == ("MANUAL", None)
+
+
+CHAIN = "/etc/pki/tls/certs/chain.pem"
+NOT_AFTER = "notAfter=Dec  1 12:00:00 2027 GMT"
+
+
+def _verified(certificate, *untrusted, result="OK", expired=False):
+    """`certificate_verify` entry as collection records it."""
+    will = "will expire" if expired else "will not expire"
+    line = f"{certificate}: OK" if result == "OK" else f"error {result}"
+    return {
+        "certificate": certificate,
+        "untrusted": [certificate, *untrusted],
+        "rc": 0,
+        "stdout": f"{NOT_AFTER}\nCertificate {will}\n{line}\n",
+        "stderr": "",
+    }
+
+
+def _trust_record(*vhosts, verify=None, server=""):
+    bundle = _bundle(server + "".join(vhosts))
+    if verify is not None:
+        bundle["instances"][0]["certificate_verify"] = verify
+    return _record(bundle, "7.2")
+
+
+def test_trusted_unexpired_certificates_are_judged_pass():
+    record = _trust_record(
+        _vhost("a.example:443", f"SSLCertificateFile {CERT}"),
+        _vhost(
+            "b.example:443",
+            "SSLCertificateFile /etc/pki/b.crt",
+            f"SSLCertificateChainFile {CHAIN}",
+        ),
+        verify=[_verified(CERT), _verified("/etc/pki/b.crt", CHAIN)],
+    )
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert "all 2 TLS context(s) compliant" in record["message"]
+    assert record["evidence"]["contexts"][1]["SSLCertificateFile"] == [
+        {
+            "path": "/etc/pki/b.crt",
+            "untrusted": ["/etc/pki/b.crt", CHAIN],
+            "verify": "OK",
+            "not_after": "Dec  1 12:00:00 2027 GMT",
+            "expired": False,
+        }
+    ]
+
+
+def test_untrusted_certificate_is_judged_fail_naming_it():
+    reason = "20 at 0 depth lookup: unable to get local issuer certificate"
+    record = _trust_record(
+        _vhost("a.example:443", f"SSLCertificateFile {CERT}"),
+        _vhost("b.example:443", "SSLCertificateFile /etc/pki/b.crt"),
+        verify=[_verified(CERT), _verified("/etc/pki/b.crt", result=reason)],
+    )
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(
+        "1 of 2 TLS context(s) not compliant: <VirtualHost b.example:443>"
+        " (/etc/pki/b.crt untrusted: unable to get local issuer certificate)"
+    )
+
+
+def test_expired_certificate_is_judged_fail_naming_it():
+    record = _trust_record(
+        _vhost("*:443", f"SSLCertificateFile {CERT}"),
+        verify=[_verified(CERT, expired=True)],
+    )
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(f"({CERT} expired: Dec  1 12:00:00 2027 GMT)")
+
+
+def test_ca_certificate_file_is_untrusted_chain_too():
+    record = _trust_record(
+        _vhost(
+            "*:443",
+            f"SSLCertificateFile {CERT}",
+            f"SSLCertificateChainFile {CHAIN}",
+            "SSLCACertificateFile /etc/pki/ca.pem",
+        ),
+        verify=[_verified(CERT, CHAIN, "/etc/pki/ca.pem")],
+    )
+
+    assert record["verdict"] == "PASS"
+
+
+def test_missing_certificate_file_is_judged_fail():
+    record = _trust_record(
+        _vhost("*:443", f"SSLCertificateFile {CERT}"),
+        verify=[_verified(CERT) | {"stdout": "missing\n"}],
+    )
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(f"({CERT} missing)")
+
+
+def test_context_without_a_certificate_is_judged_fail():
+    record = _trust_record(_vhost("*:443"), verify=[])
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert record["message"].endswith("(no SSLCertificateFile)")
+
+
+@pytest.mark.parametrize(
+    "verify",
+    [
+        None,
+        [],
+        [_verified(CERT) | {"rc": 127, "stdout": ""}],
+        [_verified(CERT) | {"stdout": f"{NOT_AFTER}\nCertificate will not expire\n"}],
+        [_verified(CERT) | {"untrusted": [CERT, CHAIN]}],
+    ],
+    ids=["not-collected", "not-run", "no-openssl", "no-result", "other-chain"],
+)
+def test_unverified_certificate_is_an_error_not_fail(verify):
+    record = _trust_record(_vhost("*:443", f"SSLCertificateFile {CERT}"), verify=verify)
+
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
+    assert CERT in record["message"]
+
+
+def test_collection_targets_each_certificate_with_its_context_chain():
+    config = (
+        f"SSLCertificateFile {CERT}\nSSLCertificateChainFile {CHAIN}\n"
+        + _vhost("*:443", "SSLCertificateFile site.crt", "SSLCACertificateFile ca.pem")
+        + _vhost("*:8443")
+    )
+    instance = _bundle(config)["instances"][0]
+
+    assert httpd_tls_files(instance)["certificate_chains"] == [
+        {
+            "certificate": "/etc/httpd/site.crt",
+            "untrusted": ["/etc/httpd/site.crt", CHAIN, "/etc/httpd/ca.pem"],
+        },
+        {"certificate": CERT, "untrusted": [CERT, CHAIN]},
+    ]
+
+
+def test_certificate_verification_feeds_the_evaluator():
+    instance = _bundle(_vhost("*:443", f"SSLCertificateFile {CERT}"))["instances"][0]
+    looped = {
+        "results": [
+            {
+                "item": {"certificate": CERT, "untrusted": [CERT]},
+                "cmd": ["sh", "-c", "..."],
+                "rc": 0,
+                "stdout": f"{NOT_AFTER}\nCertificate will not expire\n{CERT}: OK",
+                "stderr": "",
+            }
+        ]
+    }
+
+    evidence = httpd_tls_evidence(
+        instance, {"skipped": True}, {"skipped": True}, looped
+    )
+
+    assert _record(_bundle() | {"instances": [evidence]}, "7.2")["verdict"] == "PASS"
+
+
+def test_verification_skipped_without_certificates_is_left_out():
+    instance = _bundle(_vhost("*:443"))["instances"][0]
+    skipped = {"skipped": True}
+
+    evidence = httpd_tls_evidence(instance, skipped, skipped, {"results": []})
+
+    assert "certificate_verify" not in evidence
 
 
 def test_uncollected_key_evidence_is_no_verdict_not_fail():

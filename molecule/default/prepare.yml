@@ -15,9 +15,10 @@
     # logrotate: as on a full RHEL install, for CIS 6.4.
     # mod_ssl: its ssl.conf adds a TLS virtual host (section 7); the key and
     # certificate are made on first start (httpd-init.service).
-    - name: Install httpd, logrotate and mod_ssl
+    # openssl: on a full RHEL install, for CIS 7.2's openssl verify.
+    - name: Install httpd, logrotate, mod_ssl and openssl
       ansible.builtin.dnf:
-        name: [httpd, logrotate, mod_ssl]
+        name: [httpd, logrotate, mod_ssl, openssl]
         state: present
 
     - name: Start httpd

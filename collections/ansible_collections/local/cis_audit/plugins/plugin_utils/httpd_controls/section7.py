@@ -7,9 +7,10 @@ main server's (as mod_ssl merges them), else the mod_ssl default.
 
 The PDF marks 7.2-7.12 Manual: they report MANUAL, with each context's
 setting and a config check against policy as evidence, and that check as
-verdict (7.2 has none). Key and certificate
-files are reported by metadata only (path, owner, group, mode, whether a
-certificate file holds a private key); their content is never collected.
+verdict. 7.2's check is `openssl verify` run on the target. Key and
+certificate files are reported by metadata only (path, owner, group, mode,
+whether a certificate file holds a private key, verify result and expiry);
+their content is never collected.
 
 Parts adapted from ansible-lockdown/APACHE-2.4-CIS, marked where used:
 
@@ -114,11 +115,11 @@ def _setting(directive, default):
     return {"value": directive.value, "file": directive.file, "line": directive.line}
 
 
-def _per_context(subject, judge, policy=lambda instance: {}):
+def _per_context(subject, judge, policy=lambda instance: {}, explain=None):
     """MANUAL check: `judge(instance, context)` gives each TLS context's
     evidence, with `compliant` the config check against policy. The verdict
     is PASS when every context is compliant, else FAIL; None without
-    `compliant`."""
+    `compliant`. `explain(entry)` says why a context is not compliant."""
 
     def check(instance):
         contexts = _tls_contexts(instance)
@@ -128,7 +129,11 @@ def _per_context(subject, judge, policy=lambda instance: {}):
             {"context": c.name, "file": c.file, "line": c.line} | judge(instance, c)
             for c in contexts
         ]
-        failing = [e["context"] for e in entries if not e.get("compliant", True)]
+        failing = [
+            e["context"] + (f" ({explain(e)})" if explain else "")
+            for e in entries
+            if not e.get("compliant", True)
+        ]
         evidence = {"contexts": entries} | policy(instance)
         if "compliant" not in entries[0]:
             return Outcome("MANUAL", evidence, f"Review {subject}")
@@ -352,11 +357,30 @@ def _paths(instance, context, name):
     return [_path(instance, d) for d in _effective_all(instance, context, name)]
 
 
+def _chains(instance, context):
+    """(certificate, untrusted chain) pairs `openssl verify` checks for a
+    context: each SSLCertificateFile with itself (it may carry
+    intermediates), then SSLCertificateChainFile and SSLCACertificateFile."""
+    chain = [
+        _path(instance, found)
+        for found in (
+            _effective(instance, context, "SSLCertificateChainFile"),
+            _effective(instance, context, "SSLCACertificateFile"),
+        )
+        if found is not None
+    ]
+    return [
+        (certificate, list(dict.fromkeys([certificate, *chain])))
+        for certificate in _paths(instance, context, "SSLCertificateFile")
+    ]
+
+
 def tls_files(instance):
     """Key and certificate files the configuration names, for collection:
-    {"key_files": [...], "certificate_files": [...]}. Empty when the
-    configuration can't be read; the controls then report ERROR."""
-    files = {"key_files": [], "certificate_files": []}
+    {"key_files": [...], "certificate_files": [...], "certificate_chains":
+    [{"certificate", "untrusted"}, ...]}. Empty when the configuration can't
+    be read; the controls then report ERROR."""
+    files = {"key_files": [], "certificate_files": [], "certificate_chains": []}
     try:
         for key, name in (
             ("key_files", "SSLCertificateKeyFile"),
@@ -364,18 +388,86 @@ def tls_files(instance):
         ):
             paths = (_path(instance, d) for d in instance.all_directives(name))
             files[key] = list(dict.fromkeys(paths))
+        chains = {}
+        for context in _tls_contexts(instance):
+            for certificate, untrusted in _chains(instance, context):
+                chains[(certificate, tuple(untrusted))] = untrusted
+        files["certificate_chains"] = [
+            {"certificate": certificate, "untrusted": untrusted}
+            for (certificate, _), untrusted in chains.items()
+        ]
     except EvidenceError:
         pass
     return files
 
 
-def _certificates(instance, context):
+# `openssl verify` result lines: `<file>: OK`, or `error <n> at <depth>
+# depth lookup: <reason>`; `x509 -checkend 0` says whether it has expired.
+_VERIFY_ERROR = re.compile(r"^error \d+ at \d+ depth lookup: (?P<reason>.*)$")
+
+
+def _verification(instance, certificate, untrusted):
+    """Evidence entry for one certificate from `certificate_verify`."""
+    found = [
+        r
+        for r in instance.evidence.get("certificate_verify") or []
+        if r.get("certificate") == certificate and r.get("untrusted") == untrusted
+    ]
+    if not found:
+        raise EvidenceError(f"openssl verify of {certificate} was not collected")
+    result = found[-1]
+    lines = result.get("stdout", "").splitlines()
+    if result.get("rc") != 0:
+        raise EvidenceError(
+            f"openssl verify of {certificate} exited {result.get('rc')}"
+            + (": openssl not found" if result.get("rc") == 127 else "")
+        )
+    if lines == ["missing"]:
+        return {"path": certificate, "missing": True}
+    errors = [m["reason"] for m in map(_VERIFY_ERROR.match, lines) if m]
+    not_after = [
+        line.split("=", 1)[1] for line in lines if line.startswith("notAfter=")
+    ]
+    if not ((f"{certificate}: OK" in lines or errors) and not_after):
+        raise EvidenceError(f"openssl verify of {certificate} gave no result")
     return {
-        "SSLCertificateFile": [
-            {"path": _path(instance, d), "file": d.file, "line": d.line}
-            for d in _effective_all(instance, context, "SSLCertificateFile")
-        ]
+        "path": certificate,
+        "untrusted": untrusted,
+        "verify": "OK" if not errors else "; ".join(errors),
+        "not_after": not_after[0],
+        "expired": "Certificate will expire" in lines,
     }
+
+
+def _trusted(entry):
+    return not entry.get("missing") and entry["verify"] == "OK" and not entry["expired"]
+
+
+def _trust(instance, context):
+    entries = [
+        _verification(instance, certificate, untrusted)
+        for certificate, untrusted in _chains(instance, context)
+    ]
+    return {
+        "SSLCertificateFile": entries,
+        "compliant": bool(entries) and all(_trusted(e) for e in entries),
+    }
+
+
+def _untrusted(entry):
+    """Why a context's certificates fail CIS 7.2."""
+    if not entry["SSLCertificateFile"]:
+        return "no SSLCertificateFile"
+    reasons = []
+    for found in entry["SSLCertificateFile"]:
+        if found.get("missing"):
+            reasons.append(f"{found['path']} missing")
+            continue
+        if found["verify"] != "OK":
+            reasons.append(f"{found['path']} untrusted: {found['verify']}")
+        if found["expired"]:
+            reasons.append(f"{found['path']} expired: {found['not_after']}")
+    return "; ".join(reasons)
 
 
 _GREP_ERROR = re.compile(r"^grep: (?P<path>.*): (?P<reason>[^:]+)$")
@@ -485,8 +577,9 @@ CONTROLS = (
         automated=False,
         section=7,
         check=_per_context(
-            "that each certificate is valid and trusted (openssl verify)",
-            lambda instance, context: _certificates(instance, context),
+            "that each certificate is valid and trusted",
+            _trust,
+            explain=_untrusted,
         ),
     ),
     Control(
