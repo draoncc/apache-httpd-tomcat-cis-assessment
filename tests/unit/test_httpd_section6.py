@@ -304,6 +304,19 @@ def test_log_rotation_matches_each_log_file_to_its_logrotate_rule():
     assert "1 of 3 log file(s) match no logrotate rule" in record["message"]
 
 
+def test_log_rotation_matches_every_pattern_of_a_multi_line_stanza():
+    rotate = '/srv/a/access_log\n"/srv/b/*log"\n' + HTTPD_ROTATE
+
+    files = _rotation(rotate=rotate)["evidence"]["files"]
+
+    assert [(f["path"], f["rotation"]["pattern"]) for f in files] == [
+        ("/etc/httpd/logs/error_log", "/var/log/httpd/*log"),
+        ("/etc/httpd/logs/access_log", "/var/log/httpd/*log"),
+        ("/srv/a/access_log", "/srv/a/access_log"),
+    ]
+    assert files[2]["rotation"]["line"] == 1
+
+
 def test_log_rotation_retention_comes_from_the_global_settings():
     [error_log, *_] = _rotation()["evidence"]["files"]
 
