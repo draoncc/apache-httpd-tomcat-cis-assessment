@@ -35,9 +35,40 @@
       {{ httpd_cis_audit_candidate | local.cis_audit.httpd_launch(
            httpd_cis_audit_cmdline, httpd_cis_audit_exe, httpd_cis_audit_siblings) }}
 
+# Nothing runs the server binary before it is vetted: a binary or directory
+# a non-root user could change would run as root. Symlinks are resolved
+# first; the resolved path is what runs.
+- name: Resolve server binary of {{ httpd_cis_audit_label }}
+  ansible.builtin.stat:
+    path: "{{ httpd_cis_audit_launch.binary }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  when: httpd_cis_audit_launch.binary is not none
+  register: httpd_cis_audit_binary
+  failed_when: false
+
+- name: Stat server binary and its directory of {{ httpd_cis_audit_label }}
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop: "{{ httpd_cis_audit_launch | local.cis_audit.httpd_binary_paths(httpd_cis_audit_binary) }}"
+  register: httpd_cis_audit_binary_files
+  failed_when: false
+
+- name: Vet server binary of {{ httpd_cis_audit_label }}
+  ansible.builtin.set_fact:
+    httpd_cis_audit_launch: >-
+      {{ httpd_cis_audit_launch | local.cis_audit.httpd_trusted_launch(httpd_cis_audit_binary_files) }}
+
 - name: Read compile settings of {{ httpd_cis_audit_label }}
   ansible.builtin.command:
     argv: "{{ httpd_cis_audit_launch.argv + ['-V'] }}"
+  when: httpd_cis_audit_launch.trust.refused is none
   register: httpd_cis_audit_version
   changed_when: false
   failed_when: false
@@ -47,6 +78,7 @@
 - name: List included config files of {{ httpd_cis_audit_label }}
   ansible.builtin.command:
     argv: "{{ httpd_cis_audit_launch.argv + ['-t', '-D', 'DUMP_INCLUDES'] }}"
+  when: httpd_cis_audit_launch.trust.refused is none
   register: httpd_cis_audit_dump
   changed_when: false
   failed_when: false
@@ -55,6 +87,7 @@
 - name: List loaded modules of {{ httpd_cis_audit_label }}
   ansible.builtin.command:
     argv: "{{ httpd_cis_audit_launch.argv + ['-M'] }}"
+  when: httpd_cis_audit_launch.trust.refused is none
   register: httpd_cis_audit_modules
   changed_when: false
   failed_when: false
@@ -102,6 +135,7 @@
 - name: Read run settings of {{ httpd_cis_audit_label }}
   ansible.builtin.command:
     argv: "{{ httpd_cis_audit_launch.argv + ['-t', '-D', 'DUMP_RUN_CFG'] }}"
+  when: httpd_cis_audit_launch.trust.refused is none
   register: httpd_cis_audit_run_cfg
   changed_when: false
   failed_when: false

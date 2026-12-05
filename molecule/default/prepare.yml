@@ -4,13 +4,16 @@
 # - web2: tarball-style copy under /opt with its own unit, installed but
 #   stopped (found via ExecStart);
 # - web3: tarball-style copy under /opt started by hand, no unit (found via
-#   its process and -f).
+#   its process and -f);
+# - web4: like web2, but its binary is owned by nobody: the audit must not
+#   run it.
 - name: Prepare
   hosts: all
   vars:
     molecule_instances:
       - {name: web2, port: 8082}
       - {name: web3, port: 8083}
+      - {name: web4, port: 8084, binary_owner: nobody}
   tasks:
     # logrotate: as on a full RHEL install, for CIS 6.4.
     # mod_ssl: its ssl.conf adds a TLS virtual host (section 7); the key and
@@ -59,6 +62,7 @@
         src: /usr/sbin/httpd
         remote_src: true
         dest: /opt/{{ item.name }}/bin/httpd
+        owner: "{{ item.binary_owner | default('root') }}"
         mode: "0755"
       loop: "{{ molecule_instances }}"
 
@@ -85,16 +89,17 @@
         mode: "0644"
       loop: "{{ molecule_instances }}"
 
-    - name: Install web2 unit (left stopped)
+    - name: Install web2 and web4 units (left stopped)
       ansible.builtin.copy:
         content: |
           [Unit]
-          Description=Tarball HTTPD web2
+          Description=Tarball HTTPD {{ item }}
 
           [Service]
-          ExecStart=/opt/web2/bin/httpd -DFOREGROUND -f /opt/web2/conf/httpd.conf
-        dest: /etc/systemd/system/web2.service
+          ExecStart=/opt/{{ item }}/bin/httpd -DFOREGROUND -f /opt/{{ item }}/conf/httpd.conf
+        dest: /etc/systemd/system/{{ item }}.service
         mode: "0644"
+      loop: [web2, web4]
 
     - name: Reload systemd
       ansible.builtin.systemd_service:

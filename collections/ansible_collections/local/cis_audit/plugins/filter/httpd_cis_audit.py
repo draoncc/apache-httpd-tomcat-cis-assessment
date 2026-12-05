@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import posixpath
 import re
 
 from ansible.utils.unsafe_proxy import wrap_var
@@ -58,6 +59,38 @@ def httpd_launch(candidate, cmdline, exe, siblings):
     return discovery.launch(candidate, argv, target, existing)
 
 
+def httpd_binary_paths(launch, resolved):
+    """The server binary, symlinks resolved, and its directory: what
+    `httpd_trusted_launch` vets. `resolved` stats the binary unfollowed."""
+    if launch["binary"] is None:
+        return []
+    stat = resolved.get("stat", {})
+    real = stat["lnk_source"] if stat.get("islnk") else launch["binary"]
+    return [real, posixpath.dirname(real)]
+
+
+def _owner(result):
+    if "stat" not in result:
+        return {"path": result["item"], "error": result.get("msg", "not collected")}
+    stat = result["stat"]
+    if not stat.get("exists"):
+        return {"path": result["item"], "error": "not found"}
+    return {
+        "path": result["item"],
+        "owner": stat["pw_name"],
+        "group": stat["gr_name"],
+        "mode": stat["mode"],
+    }
+
+
+def httpd_trusted_launch(launch, stats):
+    """Launch vetted by the stats of `httpd_binary_paths` (skipped when there
+    is no binary); see `httpd_discovery.trust`."""
+    found = [_owner(r) for r in stats.get("results", [])]
+    binary, directory = found if found else (None, None)
+    return discovery.trust(launch, binary, directory)
+
+
 def httpd_instance_evidence(
     candidate, launch, version, dump, modules, package, run_cfg, slurped
 ):
@@ -65,11 +98,24 @@ def httpd_instance_evidence(
 
     Wrapped unsafe: config content must never be templated.
     """
-    defines = dict(_DEFINE.findall(version["stdout"]))
+    version_out = version.get("stdout", "")
+    defines = dict(_DEFINE.findall(version_out))
     config = discovery.config_path(
         launch["args"], defines.get("HTTPD_ROOT"), defines.get("SERVER_CONFIG_FILE")
     )
-    found = _VERSION.search(version["stdout"])
+    found = _VERSION.search(version_out)
+    # Skipped: the binary was refused (see `binary_trust`).
+    commands = {
+        key: _command(result)
+        for key, result in (
+            ("version", version),
+            ("dump_includes", dump),
+            ("modules", modules),
+            ("package", package),
+            ("run_cfg", run_cfg),
+        )
+        if not result.get("skipped")
+    }
     return wrap_var(
         {
             "name": discovery.instance_name(candidate, config),
@@ -79,13 +125,8 @@ def httpd_instance_evidence(
             "args": launch["args"],
             "running": candidate["running"],
             "product_version": found["version"] if found else None,
-            "commands": {
-                "version": _command(version),
-                "dump_includes": _command(dump),
-                "modules": _command(modules),
-                "package": _command(package),
-                "run_cfg": _command(run_cfg),
-            },
+            "binary_trust": launch["trust"],
+            "commands": commands,
             "files": {r["item"]: _file(r) for r in slurped["results"]},
         }
     )
@@ -243,6 +284,8 @@ class FilterModule:
             "httpd_candidates": discovery.candidates,
             "httpd_launch_siblings": discovery.launch_siblings,
             "httpd_launch": httpd_launch,
+            "httpd_binary_paths": httpd_binary_paths,
+            "httpd_trusted_launch": httpd_trusted_launch,
             "httpd_instance_evidence": httpd_instance_evidence,
             "httpd_package_evidence": httpd_package_evidence,
             "httpd_policy_var_names": httpd_policy_var_names,

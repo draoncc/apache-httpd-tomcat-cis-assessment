@@ -1146,3 +1146,35 @@ def test_non_secret_evidence_is_unchanged(extra):
 
     assert "***" not in json.dumps(report)
     assert _access_log(report)["target"] == "logs/access_log"
+
+
+def _vetted(bundle, refused):
+    [instance] = bundle["instances"]
+    owner = "root" if refused is None else "alice"
+    binary = {"path": "/srv/httpd", "owner": owner, "group": owner, "mode": "0755"}
+    directory = {"path": "/srv", "owner": "root", "group": "root", "mode": "0755"}
+    instance["binary_trust"] = {
+        "binary": binary,
+        "directory": directory,
+        "refused": refused,
+    }
+    return bundle
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_refused_binary_makes_every_control_error_naming_it(platform):
+    refused = "/srv/httpd is owned by alice, not root"
+    bundle = _vetted(copy.deepcopy(collected(platform)), refused)
+
+    report = evaluate(bundle, {}, [], RUN)
+
+    assert {r["status"] for r in report["records"]} == {"ERROR"}
+    assert {r["message"] for r in report["records"]} == {
+        f"Server binary not run: {refused}"
+    }
+
+
+def test_trusted_binary_is_audited():
+    bundle = _vetted(_bundle("ServerTokens Prod\n"), None)
+
+    assert _record(evaluate(bundle, {}, [], RUN), "8.1")["status"] == "PASS"

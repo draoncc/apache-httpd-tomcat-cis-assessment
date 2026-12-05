@@ -1,13 +1,17 @@
 """Collection filters: registered task results in, evidence bundle out."""
 
+import pytest
 from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_audit_targets,
+    httpd_binary_paths,
     httpd_cgi_evidence,
     httpd_host_commands,
+    httpd_instance_evidence,
     httpd_logging_evidence,
     httpd_package_evidence,
     httpd_permission_evidence,
     httpd_process_evidence,
+    httpd_trusted_launch,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
@@ -289,3 +293,107 @@ def test_host_commands_that_could_not_run_keep_argv_as_a_list():
         "stdout": "",
         "stderr": "[Errno 2] No such file or directory: b'getsebool'",
     }
+
+
+def _file_stat(path, owner="root", mode="0755", **stat):
+    found = {"exists": True, "pw_name": owner, "gr_name": "root", "mode": mode}
+    return {"item": path, "stat": found | stat}
+
+
+LAUNCH = {"binary": "/usr/sbin/httpd", "args": [], "argv": ["/usr/sbin/httpd"]}
+
+
+def test_binary_paths_are_the_binary_and_its_directory():
+    resolved = {"stat": _file_stat("/usr/sbin/httpd", islnk=False)["stat"]}
+
+    paths = httpd_binary_paths(LAUNCH, resolved)
+
+    assert paths == ["/usr/sbin/httpd", "/usr/sbin"]
+
+
+def test_binary_paths_follow_a_symlinked_binary():
+    link = {"exists": True, "islnk": True, "lnk_source": "/opt/httpd/bin/httpd"}
+
+    paths = httpd_binary_paths(LAUNCH, {"stat": link})
+
+    assert paths == ["/opt/httpd/bin/httpd", "/opt/httpd/bin"]
+
+
+def test_no_binary_has_no_paths():
+    launch = {"binary": None, "args": [], "argv": [None]}
+
+    assert httpd_binary_paths(launch, SKIPPED) == []
+
+
+def test_trusted_launch_records_owner_group_and_mode():
+    stats = [_file_stat("/usr/sbin/httpd"), _file_stat("/usr/sbin", mode="0555")]
+
+    launch = httpd_trusted_launch(LAUNCH, {"results": stats})
+
+    assert launch["trust"] == {
+        "binary": {
+            "path": "/usr/sbin/httpd",
+            "owner": "root",
+            "group": "root",
+            "mode": "0755",
+        },
+        "directory": {
+            "path": "/usr/sbin",
+            "owner": "root",
+            "group": "root",
+            "mode": "0555",
+        },
+        "refused": None,
+    }
+
+
+def test_trusted_launch_refuses_a_user_owned_binary():
+    stats = [_file_stat("/srv/httpd", owner="alice"), _file_stat("/srv")]
+
+    launch = httpd_trusted_launch(LAUNCH, {"results": stats})
+
+    assert launch["trust"]["refused"] == "/srv/httpd is owned by alice, not root"
+
+
+@pytest.mark.parametrize(
+    ("result", "error"),
+    [
+        ({"stat": {"exists": False}}, "not found"),
+        ({"failed": True, "msg": "Permission denied"}, "Permission denied"),
+    ],
+)
+def test_trusted_launch_refuses_a_binary_it_could_not_stat(result, error):
+    stats = [{"item": "/usr/sbin/httpd"} | result, _file_stat("/usr/sbin")]
+
+    launch = httpd_trusted_launch(LAUNCH, {"results": stats})
+
+    assert launch["trust"]["refused"] == f"/usr/sbin/httpd: {error}"
+
+
+def test_trusted_launch_without_binary_is_refused():
+    launch = {"binary": None, "args": [], "argv": [None]}
+
+    trusted = httpd_trusted_launch(launch, SKIPPED)
+
+    assert trusted["trust"]["refused"] == "no server binary found"
+
+
+def test_instance_evidence_keeps_binary_trust_and_leaves_out_skipped_commands():
+    refused = {"binary": None, "directory": None, "refused": "no server binary found"}
+    launch = {"binary": None, "args": [], "argv": [None], "trust": refused}
+    candidate = {"unit": "httpd.service", "running": False, "pid": None}
+
+    evidence = httpd_instance_evidence(
+        candidate,
+        launch,
+        SKIPPED,
+        SKIPPED,
+        SKIPPED,
+        _result(""),
+        SKIPPED,
+        {"results": []},
+    )
+
+    assert evidence["binary_trust"] == refused
+    assert sorted(evidence["commands"]) == ["package"]
+    assert evidence["name"] == "httpd.service"
