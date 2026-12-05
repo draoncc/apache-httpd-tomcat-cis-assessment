@@ -899,6 +899,28 @@ def test_request_limit_zero_fails(control_id):
     assert _record(report, control_id)["status"] == "FAIL"
 
 
+@pytest.mark.parametrize(
+    ("value", "status"),
+    [
+        ("100K", "PASS"),  # 102400 bytes
+        ("100k", "PASS"),
+        ("102400B", "PASS"),
+        ("102400b", "PASS"),
+        ("101K", "FAIL"),
+        ("1M", "FAIL"),
+        ("1m", "FAIL"),
+        ("1G", "FAIL"),
+        ("1g", "FAIL"),
+        ("0K", "FAIL"),
+    ],
+)
+def test_request_body_limit_size_suffix_is_judged_in_bytes(value, status):
+    # httpd 2.4.72+ reads LimitRequestBody with a b/k/m/g suffix (1024-based).
+    report = evaluate(_bundle(f"LimitRequestBody {value}\n"), {}, [], RUN)
+
+    assert _record(report, "10.4")["status"] == status
+
+
 def test_report_filter_coerces_extra_var_strings():
     # `-e httpd_cis_audit_timeout_max=30` arrives as a string.
     policy = {"timeout_max": "30", "rule_9_1": "true", "section8": "false"}
@@ -944,7 +966,9 @@ def test_report_filter_ignores_unknown_threshold_like_vars():
         ("10.1", "LimitRequestLine big\n"),
         ("10.2", "LimitRequestFields 1e2\n"),
         ("10.3", "LimitRequestFieldSize x\n"),
-        ("10.4", "LimitRequestBody 100K\n"),
+        ("10.4", "LimitRequestBody 100T\n"),  # unknown suffix
+        ("10.4", "LimitRequestBody 100KB\n"),
+        ("10.4", "LimitRequestBody K\n"),
     ],
 )
 def test_unparseable_numeric_value_errors(control_id, config):

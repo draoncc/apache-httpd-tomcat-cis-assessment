@@ -1,5 +1,6 @@
 """Helpers shared by several sections' controls."""
 
+import re
 from dataclasses import dataclass
 
 from ..report import EvidenceError, Outcome
@@ -165,15 +166,32 @@ def occurrences(directives):
     return [{"value": d.value, "file": d.file, "line": d.line} for d in directives]
 
 
+def _not_a_number(directive, value):
+    return EvidenceError(
+        f"{directive.name} {value!r} at {directive.file}:{directive.line}"
+        " is not a number"
+    )
+
+
 def integer(directive, value=None):
     value = directive.value if value is None else value
     try:
         return int(value)
     except ValueError:
-        raise EvidenceError(
-            f"{directive.name} {value!r} at {directive.file}:{directive.line}"
-            " is not a number"
-        ) from None
+        raise _not_a_number(directive, value) from None
+
+
+_SIZE = re.compile(r"([+-]?[0-9]+)([bkmg]?)", re.IGNORECASE)
+_SIZE_MULTIPLIERS = {"": 1, "b": 1, "k": 1024, "m": 1024**2, "g": 1024**3}
+
+
+def size(directive):
+    """A size in bytes, read as httpd's ap_size_parameter_parse does: an
+    integer with an optional b/k/m/g suffix (1024-based)."""
+    match = _SIZE.fullmatch(directive.value)
+    if not match:
+        raise _not_a_number(directive, directive.value)
+    return int(match[1]) * _SIZE_MULTIPLIERS[match[2].lower()]
 
 
 def bounded(instance, name, default, low, high, parse=integer, required=False):
