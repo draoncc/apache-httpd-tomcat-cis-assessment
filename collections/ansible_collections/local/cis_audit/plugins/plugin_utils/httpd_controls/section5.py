@@ -7,8 +7,10 @@ import re
 
 from ..report import Control, EvidenceError, Outcome, manual
 from ._common import (
+    SETTING_ACTIONS,
     denies,
     grants,
+    header_parts,
     lowered_args,
     named,
     none_found,
@@ -385,32 +387,26 @@ def _extensions_judged(evidence):
 _FRAME_ANCESTORS = re.compile(r"frame-ancestors\s+'(none|self)'\s*(;|$)", re.I)
 
 
-def _header_field(header):
-    """Lowercased response header name a Header directive acts on, or None."""
-    words = list(header.args)
-    if words[:1] and words[0].lower() in ("always", "onsuccess"):
-        words = words[1:]
-    return words[1].lower() if len(words) > 1 else None
-
-
 def _restricts_framing(header):
-    words = list(header.args)
-    if not words or words[0].lower() != "always" or len(words) < 4:
+    parts = header_parts(header)
+    if parts.condition != "always" or parts.action not in ("set", "append"):
         return False
-    action, name, value = (w.lower() for w in words[1:4])
-    if action not in ("set", "append"):
-        return False
-    if name == "content-security-policy":
-        return bool(_FRAME_ANCESTORS.search(words[3]))
-    return name == "x-frame-options" and value in ("sameorigin", "deny")
+    if parts.field == "content-security-policy":
+        return bool(_FRAME_ANCESTORS.search(parts.value))
+    return parts.field == "x-frame-options" and parts.value.lower() in (
+        "sameorigin",
+        "deny",
+    )
 
 
 def _framing_restricted(instance):
     fields = ("content-security-policy", "x-frame-options")
-    found = [d for d in instance.all_directives("Header") if _header_field(d) in fields]
+    found = [
+        d for d in instance.all_directives("Header") if header_parts(d).field in fields
+    ]
     evidence = {"Header": [where(d) for d in found]}
     # The last server-level Header per field decides, e.g. a later unset.
-    last = {_header_field(d): d for d in found if not d.scope}
+    last = {header_parts(d).field: d for d in found if not d.scope}
     if any(_restricts_framing(d) for d in last.values()):
         return Outcome("PASS", evidence, "Browser framing is restricted")
     return Outcome(
@@ -572,38 +568,21 @@ def _methods_limited(evidence):
     return "PASS", "every <Directory> but the root limits methods"
 
 
-_SETTING = ("set", "append", "merge", "add", "setifempty")
-
-
-def _header_action(header):
-    words = list(header.args)
-    if words[:1] and words[0].lower() in ("always", "onsuccess"):
-        words = words[1:]
-    return words[0].lower() if words else None
-
-
-def _header_value(header):
-    words = list(header.args)
-    if words[:1] and words[0].lower() in ("always", "onsuccess"):
-        words = words[1:]
-    return words[2] if len(words) > 2 else ""
-
-
 def _effective_header(instance, name):
     """The last server-level Header acting on response header `name`: where,
     action, value, and whether the value is computed per request (an edit,
     `%{...}` or `expr=`); None when there is none."""
     field = name.lower()
     found = [
-        d
+        (d, parts)
         for d in _server_level(instance, "Header")
-        if _header_field(d) == field
-        and _header_action(d) in (*_SETTING, "unset", "edit", "edit*")
+        if (parts := header_parts(d)).field == field
+        and parts.action in (*SETTING_ACTIONS, "unset", "edit", "edit*")
     ]
     if not found:
         return None
-    last = found[-1]
-    action, value = _header_action(last), _header_value(last)
+    last, parts = found[-1]
+    action, value = parts.action, parts.value
     computed = action.startswith("edit") or "%{" in value or value.startswith("expr=")
     return where(last) | {"action": action, "value": value, "computed": computed}
 
