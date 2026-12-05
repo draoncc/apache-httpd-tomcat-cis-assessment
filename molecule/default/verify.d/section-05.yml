@@ -1,7 +1,8 @@
 ---
 # The distro httpd.conf denies only .ht* files and sets no Referrer-Policy
 # or Permissions-Policy; welcome.conf is in effect, no <Directory> limits
-# methods, and prepare puts a printenv CGI in /var/www/cgi-bin.
+# methods, and prepare puts a printenv CGI in /var/www/cgi-bin and
+# `TraceEnable off` under `<IfModule !mod_ssl.c>`, which must not count.
 # 5.4, 5.11 and 5.12 are Level 1, so both reports carry them; 5.5-5.7,
 # 5.13, 5.17 and 5.18 are Level 2, in the converge run only.
 - name: Assert section 5 verdicts on the distro httpd
@@ -12,6 +13,7 @@
   ansible.builtin.assert:
     that:
       - statuses['5.10'] == 'PASS'
+      - statuses['5.8'] == 'FAIL'
       - statuses['5.4'] == 'MANUAL'
       - verdicts['5.4'] == 'FAIL'
       - "['5.5', '5.6', '5.7'] | select('in', verdicts) | map('extract', verdicts) | list in [[], ['FAIL', 'PASS', 'FAIL']]"

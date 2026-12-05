@@ -12,7 +12,8 @@ _MODULE = re.compile(r"^\s*(\w+) \((?:static|shared)\)\s*$")
 _INCLUDE = re.compile(r"^(?P<indent>\s*)\((?P<line>\*|\d+)\) (?P<path>.+)$")
 # Like ap_getword_conf: quotes count only at the start of a word.
 _WORD = re.compile(r'"((?:\\.|[^"\\])*)"|\'((?:\\.|[^\'\\])*)\'|(\S+)')
-# Containers whose condition is ignored: their content counts as if unwrapped.
+# Conditional containers: they add no scope. `<IfModule>` is resolved against
+# the loaded modules; the rest count as if their condition holds.
 _CONDITIONAL = frozenset(
     ("ifdefine", "ifdirective", "iffile", "ifmodule", "ifsection", "ifversion")
 )
@@ -20,6 +21,14 @@ _CONDITIONAL = frozenset(
 _NOT_SECRET = frozenset(("proxypass",))
 # `user:password@` in a URL, anywhere in an argument.
 _URL_CREDENTIALS = re.compile(r"[a-z][a-z0-9+.-]*://([^\s/?#@:]*:[^\s/?#@]+)@", re.I)
+# Source file names of modules not named `mod_<name>.c` (`<IfModule core.c>`).
+_SOURCE_FILES = {
+    "core_module": "core.c",
+    "http_module": "http_core.c",
+    "mpm_event_module": "event.c",
+    "mpm_prefork_module": "prefork.c",
+    "mpm_worker_module": "worker.c",
+}
 
 
 @dataclass(frozen=True)
@@ -72,10 +81,44 @@ class Config:
 
 
 def config(instance):
-    """Directives and sections in effective order, includes spliced in at their
-    line with the scope enclosing the Include."""
+    """Directives and sections httpd applies, in effective order: includes
+    spliced in at their line with the scope enclosing the Include, nothing
+    under an `<IfModule>` whose condition is false."""
     roots = _include_forest(command(instance["commands"], "dump_includes"))
-    return Config(tuple(i for r in roots for i in _walk(r, instance["files"], ())))
+    context = _RunContext(instance["commands"])
+    return Config(
+        tuple(i for r in roots for i in _walk(r, instance["files"], (), context))
+    )
+
+
+class _RunContext:
+    """What conditional containers are resolved against; module evidence is
+    read only when an `<IfModule>` needs it."""
+
+    def __init__(self, commands):
+        self._commands = commands
+
+    @cached_property
+    def _modules(self):
+        names = loaded_modules(command(self._commands, "modules")["stdout"])
+        return frozenset(names) | {_source_file(n) for n in names}
+
+    def holds(self, name, args):
+        """Whether a conditional container's content applies; True for
+        conditions not resolved here."""
+        if name.lower() != "ifmodule" or len(args) != 1:
+            return True
+        module = args[0]
+        negated = module.startswith("!")
+        module = module.removeprefix("!")
+        if not module:
+            return True
+        return (module in self._modules) != negated
+
+
+def _source_file(module):
+    """Source file name httpd also matches a module by, e.g. `mod_ssl.c`."""
+    return _SOURCE_FILES.get(module) or f"mod_{module.removesuffix('_module')}.c"
 
 
 def secret_values(files):
@@ -195,38 +238,46 @@ def _include_forest(dump):
     return roots
 
 
-def _walk(node, files, scope):
+def _walk(node, files, scope, context):
     path = node["path"]
     collected = files.get(path)
     if not collected or "content" not in collected:
         reason = (collected or {}).get("error", "not collected")
         raise EvidenceError(f"{path}: {privilege(reason)}")
     children = list(node["children"])
-    open_ = []  # (name, line, Section or None when conditional)
+    # (name, line, Section or None when conditional, whether content applies)
+    open_ = []
 
     def current():
-        return scope + tuple(s for _, _, s in open_ if s)
+        return scope + tuple(s for _, _, s, _ in open_ if s)
+
+    def applies():
+        return all(holds for _, _, _, holds in open_)
 
     for kind, name, args, line in _parse(collected["content"]):
         while children and children[0]["line"] < line:
-            yield from _walk(children.pop(0), files, current())
+            child = children.pop(0)
+            if applies():
+                yield from _walk(child, files, current(), context)
         if kind == "open":
-            section = None
-            if name.lower() not in _CONDITIONAL:
+            section, holds = None, applies()
+            if holds and name.lower() in _CONDITIONAL:
+                holds = context.holds(name, args)
+            elif holds:
                 section = Section(name, args, path, line, current())
                 yield section
-            open_.append((name, line, section))
+            open_.append((name, line, section, holds))
         elif kind == "close":
             if not open_ or open_[-1][0].lower() != name.lower():
                 raise EvidenceError(f"{path}:{line}: </{name}> closes no <{name}>")
             open_.pop()
-        else:
+        elif applies():
             yield Directive(name, args, path, line, current())
     if open_:
-        name, line, _ = open_[-1]
+        name, line, *_ = open_[-1]
         raise EvidenceError(f"{path}:{line}: <{name}> is never closed")
     for child in children:
-        yield from _walk(child, files, scope)
+        yield from _walk(child, files, scope, context)
 
 
 def _parse(content):

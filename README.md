@@ -69,8 +69,14 @@ Config is scope-aware: each directive knows its enclosing sections
 control whose CIS audit names a context (e.g. `<Directory />`, the server
 level) counts only directives there, so a directive in the wrong scope never
 passes. Other controls judge a directive in every context it appears, so one
-non-compliant virtual host fails the control. Conditional containers
-(`<IfModule>` etc.) are read as if their condition holds.
+non-compliant virtual host fails the control.
+
+Only what httpd applies counts. `<IfModule x>` holds when module `x` is
+loaded (`httpd -M`), named by identifier (`ssl_module`) or source file
+(`mod_ssl.c`); `<IfModule !x>` when it isn't. Directives, sections and
+includes under a false container, or nested in one, count nowhere. Other
+conditional containers (`<IfDefine>`, `<IfVersion>`, `<IfFile>`,
+`<IfDirective>`, `<IfSection>`) are read as if their condition holds.
 
 ### Installation (section 1)
 

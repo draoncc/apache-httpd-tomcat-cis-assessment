@@ -21,6 +21,17 @@
         name: [httpd, logrotate, mod_ssl, openssl]
         state: present
 
+    # CIS 5.8: TraceEnable off only where mod_ssl (installed above) is not
+    # loaded, so httpd never applies it and 5.8 still fails.
+    - name: Disable TRACE under a false IfModule
+      ansible.builtin.copy:
+        content: |
+          <IfModule !mod_ssl.c>
+              TraceEnable off
+          </IfModule>
+        dest: /etc/httpd/conf.d/trace.conf
+        mode: "0644"
+
     - name: Start httpd
       ansible.builtin.systemd_service:
         name: httpd
