@@ -34,31 +34,23 @@
   failed_when: false
   no_log: true
 
-# CIS 1.1, 2.6, 7, 10: entries of both webapps directories; a missing one
-# is evidence too. Applications are the directories in CATALINA_BASE's.
-- name: List webapps of {{ tomcat_cis_audit_label }}
+# Applications (CIS 1.1, 2.5, 2.6, 7, 10): the entries of every Host's
+# appBase (tomcat_config.app_bases), a missing one being evidence too, and
+# each context descriptor's docBase outside them.
+- name: Locate the Host appBases of {{ tomcat_cis_audit_label }}
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_app_bases: "{{ tomcat_cis_audit_server_xml | local.cis_audit.tomcat_app_bases(tomcat_cis_audit_paths) }}"
+
+- name: List the Host appBases of {{ tomcat_cis_audit_label }}
   ansible.builtin.command:
     argv: >-
-      {{ ['find'] + ([tomcat_cis_audit_paths.base, tomcat_cis_audit_paths.home] | unique
-                     | map('regex_replace', '$', '/webapps') | list)
+      {{ ['find'] + tomcat_cis_audit_app_bases
          + ['-mindepth', '1', '-maxdepth', '1', '-printf', '%u\t%g\t%m\t%y\t%p\n'] }}
-  when: tomcat_cis_audit_paths.base is not none
-  register: tomcat_cis_audit_webapps
+  when: tomcat_cis_audit_app_bases | length > 0
+  register: tomcat_cis_audit_app_base_listing
   changed_when: false
   failed_when: false
   check_mode: false
-
-# Each application's own config: WEB-INF/classes/logging.properties is
-# four levels down.
-- name: Find application config of {{ tomcat_cis_audit_label }}
-  ansible.builtin.find:
-    paths: "{{ tomcat_cis_audit_paths.base }}/webapps"
-    patterns: [logging.properties, context.xml, web.xml]
-    recurse: true
-    depth: 4
-  when: tomcat_cis_audit_paths.base is not none
-  register: tomcat_cis_audit_app_config
-  failed_when: false
 
 # Context descriptors: conf/<engine>/<host>/<app>.xml.
 - name: Find context descriptors of {{ tomcat_cis_audit_label }}
@@ -71,13 +63,60 @@
   register: tomcat_cis_audit_descriptors
   failed_when: false
 
-# Every file besides server.xml, read once: conf files, ServerInfo.properties
-# overrides, context descriptors, each application's own config (see
+- name: Read context descriptors of {{ tomcat_cis_audit_label }}
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_descriptor_paths(tomcat_cis_audit_descriptors) }}"
+  register: tomcat_cis_audit_descriptor_files
+  failed_when: false
+  no_log: true
+
+# Where application config is looked for: the appBases and the external
+# docBases but WARs, whose contents are never read.
+- name: Locate external docBases of {{ tomcat_cis_audit_label }}
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_doc_bases: "{{ tomcat_cis_audit_doc_bases_found }}"
+    tomcat_cis_audit_app_roots: >-
+      {{ tomcat_cis_audit_app_bases
+         + (tomcat_cis_audit_doc_bases_found | reject('search', '[.]war$') | list) }}
+  vars:
+    tomcat_cis_audit_doc_bases_found: >-
+      {{ tomcat_cis_audit_paths | local.cis_audit.tomcat_doc_bases(
+           tomcat_cis_audit_server_xml, tomcat_cis_audit_descriptor_files) }}
+
+# -L: a docBase may be a link to the application.
+- name: List external docBases of {{ tomcat_cis_audit_label }}
+  ansible.builtin.command:
+    argv: >-
+      {{ ['find', '-L'] + tomcat_cis_audit_doc_bases
+         + ['-maxdepth', '0', '-printf', '%u\t%g\t%m\t%y\t%p\n'] }}
+  when: tomcat_cis_audit_doc_bases | length > 0
+  register: tomcat_cis_audit_doc_base_listing
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Each application's own config: WEB-INF/classes/logging.properties is
+# four levels below an appBase.
+- name: Find application config of {{ tomcat_cis_audit_label }}
+  ansible.builtin.find:
+    paths: "{{ tomcat_cis_audit_app_roots }}"
+    patterns: [logging.properties, context.xml, web.xml]
+    recurse: true
+    depth: 4
+  when: tomcat_cis_audit_app_roots | length > 0
+  register: tomcat_cis_audit_app_config
+  failed_when: false
+
+# Every other file besides server.xml, read once: conf files,
+# ServerInfo.properties overrides, each application's own config (see
 # tomcat_config_paths).
 - name: Read config files of {{ tomcat_cis_audit_label }}
   ansible.builtin.slurp:
     src: "{{ item }}"
-  loop: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_config_paths(tomcat_cis_audit_app_config, tomcat_cis_audit_descriptors) }}"
+  loop: >-
+    {{ tomcat_cis_audit_paths | local.cis_audit.tomcat_config_paths(
+         tomcat_cis_audit_app_config, tomcat_cis_audit_app_bases, tomcat_cis_audit_doc_bases) }}
   register: tomcat_cis_audit_config_files
   failed_when: false
   no_log: true
@@ -146,8 +185,10 @@
     tomcat_cis_audit_instances: >-
       {{ tomcat_cis_audit_instances + [tomcat_cis_audit_candidate | local.cis_audit.tomcat_instance_evidence(
            tomcat_cis_audit_paths, tomcat_cis_audit_server_xml, tomcat_cis_audit_catalina_jar,
-           files=tomcat_cis_audit_config_files.results | default([]),
-           commands={'webapps': tomcat_cis_audit_webapps})
+           files=(tomcat_cis_audit_descriptor_files.results | default([]))
+                 + (tomcat_cis_audit_config_files.results | default([])),
+           commands={'app_bases': tomcat_cis_audit_app_base_listing,
+                     'doc_bases': tomcat_cis_audit_doc_base_listing})
          | local.cis_audit.tomcat_permission_evidence(tomcat_cis_audit_account, tomcat_cis_audit_permissions)] }}
   no_log: true  # raw config must not reach logs
 
@@ -188,5 +229,6 @@
     tomcat_cis_audit_instances: >-
       {{ tomcat_cis_audit_instances[:-1] + [tomcat_cis_audit_instances[-1] | local.cis_audit.tomcat_config_evidence(
            tomcat_cis_audit_log_dirs, tomcat_cis_audit_cmdline,
-           tomcat_cis_audit_app_config, tomcat_cis_audit_descriptors)] }}
+           tomcat_cis_audit_app_config, tomcat_cis_audit_descriptors,
+           tomcat_cis_audit_app_roots)] }}
   no_log: true  # raw config must not reach logs

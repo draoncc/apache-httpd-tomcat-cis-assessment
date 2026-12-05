@@ -19,7 +19,7 @@ def server_xml(shutdown="SHUTDOWN", body=""):
 
 def instance_bundle(config, version="10.1.60"):
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "host": {"name": "app1", "os_family": "RedHat", "os_version": "10.1"},
         "instances": [
             {

@@ -6,8 +6,8 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 )
 from collected import PLATFORMS
 from policy import only_tomcat
-from tomcat_bundle import BASE, RUN, control_record, tomcat_collected
-from tomcat_config_bundle import CONF, LOGS, app_file, config_bundle
+from tomcat_bundle import BASE, RUN, control_record, server_xml, tomcat_collected
+from tomcat_config_bundle import CONF, LOGS, app_file, app_location, config_bundle
 
 LOGGING = (
     "handlers=org.apache.juli.FileHandler\n"
@@ -54,7 +54,7 @@ def test_no_applications_is_not_applicable():
 
 def test_unlisted_applications_are_an_error():
     bundle = config_bundle()
-    bundle["instances"][0]["commands"]["webapps"] |= {
+    bundle["instances"][0]["commands"]["app_bases"] |= {
         "rc": 1,
         "stderr": f"find: '{BASE}/webapps': Permission denied\n",
     }
@@ -92,6 +92,101 @@ def test_unreadable_application_logging_is_an_error():
     }
 
     assert _record(bundle, "7.1")["status"] == "ERROR"
+
+
+# Applications in every Host, WARs and external docBases (7.1, 7.3, 7.5).
+
+TWO_HOSTS = server_xml(
+    "k3Jx9q2Lw",
+    """  <Service name="Catalina">
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps"/>
+      <Host name="shop.example" appBase="/srv/shop"/>
+    </Engine>
+  </Service>
+""",
+)
+# Each control's config of an application: compliant, and its kind.
+OWN_CONFIG = {
+    "7.1": ({"logging": LOGGING}, "logging"),
+    "7.3": ({"context": _valve()}, "context"),
+    "7.5": ({"context": _valve()}, "context"),
+}
+PER_APPLICATION = pytest.mark.parametrize("control_id", sorted(OWN_CONFIG))
+
+
+@PER_APPLICATION
+def test_application_in_another_host_is_judged(control_id):
+    compliant, _ = OWN_CONFIG[control_id]
+    apps = {"shop": compliant, "/srv/shop/cart": {}}
+
+    record = _record(config_bundle(TWO_HOSTS, apps=apps), control_id)
+
+    assert record["status"] == "FAIL"
+    assert "/srv/shop/cart/" in str(record["evidence"])
+
+
+@PER_APPLICATION
+def test_applications_in_every_host_compliant_pass(control_id):
+    compliant, _ = OWN_CONFIG[control_id]
+    apps = {"shop": compliant, "/srv/shop/cart": compliant}
+
+    assert _record(config_bundle(TWO_HOSTS, apps=apps), control_id)["status"] == "PASS"
+
+
+def _external(own):
+    """Bundle with an application at docBase /srv/ext, outside webapps."""
+    files = {app_file("/srv/ext", kind): {"content": c} for kind, c in own.items()}
+    return config_bundle(
+        conf={"Catalina/localhost/ext.xml": '<Context docBase="/srv/ext"/>'},
+        files=files,
+        doc_bases=["/srv/ext"],
+    )
+
+
+@PER_APPLICATION
+def test_application_at_an_external_doc_base_is_judged_there(control_id):
+    compliant, kind = OWN_CONFIG[control_id]
+
+    assert _record(_external(compliant), control_id)["status"] == "PASS"
+    failing = _record(_external({}), control_id)
+    assert failing["status"] == "FAIL"
+    assert app_file("/srv/ext", kind) in str(failing["evidence"])
+
+
+@PER_APPLICATION
+def test_war_is_not_inspected_and_manual_when_nothing_fails(control_id):
+    compliant, _ = OWN_CONFIG[control_id]
+    bundle = config_bundle(apps={"shop": compliant, "api.war": {}})
+
+    record = _record(bundle, control_id)
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["not_inspected"] == [app_location("api.war")]
+
+
+@PER_APPLICATION
+def test_only_wars_are_manual_not_not_applicable(control_id):
+    record = _record(config_bundle(apps={"api.war": {}}), control_id)
+
+    assert record["status"] == "MANUAL"
+
+
+@PER_APPLICATION
+def test_war_does_not_hide_a_failing_application(control_id):
+    record = _record(config_bundle(apps={"shop": {}, "api.war": {}}), control_id)
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["not_inspected"] == [app_location("api.war")]
+
+
+def test_war_beside_its_unpacked_directory_is_that_application():
+    bundle = config_bundle(apps={"shop": {"logging": LOGGING}, "shop.war": {}})
+
+    record = _record(bundle, "7.1")
+
+    assert record["status"] == "PASS"
+    assert record["evidence"]["apps"] == ["shop"]
 
 
 # 7.2 Specify file handler in logging.properties files

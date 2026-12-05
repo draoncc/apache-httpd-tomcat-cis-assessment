@@ -3,15 +3,21 @@ bundle fields out."""
 
 import base64
 
+import pytest
 from ansible_collections.local.cis_audit.plugins.filter.tomcat_cis_audit import (
+    tomcat_app_bases,
     tomcat_config_evidence,
     tomcat_config_paths,
+    tomcat_descriptor_paths,
+    tomcat_doc_bases,
     tomcat_log_dirs,
 )
 
 BASE = "/opt/tomcat/app1"
 HOME = "/opt/tomcat/apache-tomcat-10.1.60"
 PATHS = {"base": BASE, "home": HOME}
+# Where application config is looked for: appBases and external docBases.
+ROOTS = [f"{BASE}/webapps", "/srv/shop", "/srv/ext"]
 CONF_FILES = [
     f"{BASE}/bin/setenv.sh",
     f"{HOME}/bin/setenv.sh",
@@ -42,35 +48,108 @@ def _instance():
 
 
 def test_config_paths_are_conf_files_server_info_and_each_apps_own_config():
-    webapps = _found(
+    found = _found(
         f"{BASE}/webapps/shop/WEB-INF/web.xml",
         f"{BASE}/webapps/shop/WEB-INF/classes/logging.properties",
-        f"{BASE}/webapps/shop/META-INF/context.xml",
+        "/srv/shop/blog/META-INF/context.xml",
+        "/srv/ext/WEB-INF/web.xml",
         # Not an application's own config.
         f"{BASE}/webapps/shop/WEB-INF/lib/web.xml",
         f"{BASE}/webapps/context.xml",
+        "/srv/ext/sub/WEB-INF/web.xml",
     )
-    conf = _found(
-        f"{BASE}/conf/Catalina/localhost/manager.xml",
-        f"{BASE}/conf/server.xml",
-        f"{BASE}/conf/Catalina/tomcat-users.xml",
-    )
+    app_bases = [f"{BASE}/webapps", "/srv/shop"]
 
-    assert tomcat_config_paths(PATHS, webapps, conf) == sorted(
+    assert tomcat_config_paths(PATHS, found, app_bases, ["/srv/ext"]) == sorted(
         [
             *CONF_FILES,
-            f"{BASE}/conf/Catalina/localhost/manager.xml",
-            f"{BASE}/webapps/shop/META-INF/context.xml",
+            "/srv/ext/WEB-INF/web.xml",
+            "/srv/shop/blog/META-INF/context.xml",
             f"{BASE}/webapps/shop/WEB-INF/classes/logging.properties",
             f"{BASE}/webapps/shop/WEB-INF/web.xml",
         ]
     )
 
 
+def test_descriptor_paths_are_conf_engine_host_xml_files():
+    conf = _found(
+        f"{BASE}/conf/Catalina/localhost/manager.xml",
+        f"{BASE}/conf/server.xml",
+        f"{BASE}/conf/Catalina/tomcat-users.xml",
+    )
+
+    assert tomcat_descriptor_paths(PATHS, conf) == [
+        f"{BASE}/conf/Catalina/localhost/manager.xml"
+    ]
+
+
+MULTI_HOST = """<Server>
+  <Service name="Catalina">
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps"/>
+      <Host name="shop.example" appBase="/srv/shop"/>
+      <Host name="blog.example" appBase="${catalina.base}/blog/"/>
+      <Host name="default.example"/>
+    </Engine>
+  </Service>
+</Server>
+"""
+
+
+def test_app_bases_are_every_hosts_resolved_against_catalina_base():
+    server = {"content": base64.b64encode(MULTI_HOST.encode()).decode()}
+
+    # A Host without appBase uses webapps; the same appBase is listed once.
+    assert tomcat_app_bases(server, PATHS) == [
+        f"{BASE}/blog",
+        f"{BASE}/webapps",
+        "/srv/shop",
+    ]
+
+
+@pytest.mark.parametrize(
+    "server",
+    [{"msg": "Permission denied"}, {"content": base64.b64encode(b"<Server").decode()}],
+)
+def test_no_app_bases_from_an_unreadable_server_xml(server):
+    assert tomcat_app_bases(server, PATHS) == []
+
+
+def _descriptor(host, app, attributes=""):
+    return _slurped(
+        f"{BASE}/conf/Catalina/{host}/{app}.xml", f"<Context {attributes}/>"
+    )
+
+
+def test_doc_bases_outside_every_app_base_are_listed():
+    server = {"content": base64.b64encode(MULTI_HOST.encode()).decode()}
+    descriptors = {
+        "results": [
+            _descriptor("localhost", "ext", 'docBase="/srv/ext"'),
+            _descriptor("localhost", "legacy", 'docBase="/srv/legacy.war"'),
+            # Relative to its Host's appBase.
+            _descriptor("localhost", "up", 'docBase="../outside"'),
+            _descriptor("shop.example", "rel", 'docBase="rel"'),
+            # In another Host's appBase: an application there already.
+            _descriptor("localhost", "cross", 'docBase="/srv/shop/cross"'),
+            _descriptor("localhost", "plain"),
+            _descriptor("gone.example", "stale", 'docBase="/srv/stale"'),
+            _slurped(f"{BASE}/conf/Catalina/localhost/bad.xml", "<Context"),
+            {"item": f"{BASE}/conf/Catalina/localhost/x.xml", "msg": "denied"},
+        ]
+    }
+
+    assert tomcat_doc_bases(PATHS, server, descriptors) == [
+        f"{BASE}/outside",
+        "/srv/ext",
+        "/srv/legacy.war",
+    ]
+
+
 def test_no_config_paths_without_catalina_base():
     skipped = {"skipped": True}
 
-    assert tomcat_config_paths({"base": None, "home": None}, skipped, skipped) == []
+    assert tomcat_config_paths({"base": None, "home": None}, skipped, [], []) == []
 
 
 def test_log_dirs_are_file_handler_directories_resolved():
@@ -116,7 +195,9 @@ def test_config_evidence_adds_log_dirs_and_jvm_arguments():
     }
     cmdline = {"content": base64.b64encode(b"java\0-Dx=1\0start\0").decode()}
 
-    evidence = tomcat_config_evidence(_instance(), stats, cmdline, _found(), _found())
+    evidence = tomcat_config_evidence(
+        _instance(), stats, cmdline, _found(), _found(), ROOTS
+    )
 
     assert evidence["files"] == _instance()["files"]
     assert evidence["stats"] == {
@@ -141,7 +222,7 @@ def test_directories_find_could_not_list_are_recorded():
     descriptors = {"failed": True, "msg": "find crashed"}
 
     evidence = tomcat_config_evidence(
-        _instance(), {"results": []}, {"skipped": True}, app_config, descriptors
+        _instance(), {"results": []}, {"skipped": True}, app_config, descriptors, ROOTS
     )
 
     assert evidence["unlisted"] == {
@@ -150,9 +231,22 @@ def test_directories_find_could_not_list_are_recorded():
     }
 
 
+def test_every_application_root_is_unlisted_when_its_find_failed():
+    evidence = tomcat_config_evidence(
+        _instance(),
+        {"results": []},
+        {"skipped": True},
+        {"failed": True, "msg": "find crashed"},
+        _found(),
+        ROOTS,
+    )
+
+    assert evidence["unlisted"] == {root: "find crashed" for root in ROOTS}
+
+
 def test_fully_listed_config_has_nothing_unlisted():
     evidence = tomcat_config_evidence(
-        _instance(), {"results": []}, {"skipped": True}, _found(), _found()
+        _instance(), {"results": []}, {"skipped": True}, _found(), _found(), ROOTS
     )
 
     assert evidence["unlisted"] == {}
@@ -160,7 +254,7 @@ def test_fully_listed_config_has_nothing_unlisted():
 
 def test_stopped_jvm_has_no_arguments():
     evidence = tomcat_config_evidence(
-        _instance(), {"results": []}, {"skipped": True}, _found(), _found()
+        _instance(), {"results": []}, {"skipped": True}, _found(), _found(), ROOTS
     )
 
     assert evidence["jvm_args"] is None

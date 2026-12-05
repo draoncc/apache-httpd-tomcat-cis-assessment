@@ -33,18 +33,38 @@ SECURE_LOGS = {
 }
 
 
+# Where Tomcat looks for applications unless server.xml says otherwise.
+APP_BASE = f"{BASE}/webapps"
+# server.xml with the stock Engine and Host.
+HOSTED = server_xml(
+    "k3Jx9q2Lw",
+    '  <Service name="Catalina">\n'
+    '    <Engine name="Catalina" defaultHost="localhost">\n'
+    '      <Host name="localhost" appBase="webapps"/>\n'
+    "    </Engine>\n  </Service>\n",
+)
+
+
+def app_location(app):
+    """Where application `app` is: a name in the stock appBase, or a path."""
+    return app if app.startswith("/") else f"{APP_BASE}/{app}"
+
+
 def app_file(app, kind):
     relative = {
         "logging": "WEB-INF/classes/logging.properties",
         "context": "META-INF/context.xml",
         "web": "WEB-INF/web.xml",
     }[kind]
-    return f"{BASE}/webapps/{app}/{relative}"
+    return f"{app_location(app)}/{relative}"
 
 
-def webapps_listing(apps):
-    """`commands.webapps`: application directories `apps` in webapps."""
-    stdout = "".join(f"root\troot\t755\td\t{BASE}/webapps/{a}\n" for a in apps)
+def listing(paths):
+    """`find -printf` result listing `paths`: WARs (`.war`) as files, the
+    rest as directories."""
+    stdout = "".join(
+        f"root\troot\t755\t{'f' if p.endswith('.war') else 'd'}\t{p}\n" for p in paths
+    )
     return {"argv": ["find"], "rc": 0, "stdout": stdout, "stderr": ""}
 
 
@@ -56,11 +76,14 @@ def config_bundle(
     stats=None,
     jvm_args=None,
     version="10.1.60",
+    doc_bases=None,
 ):
     """Bundle with stock conf files (`conf` overrides by name; None drops
-    one), applications `apps` ({app: {kind: content}}), extra `files`
-    ({path: entry}), log directory `stats`, and `jvm_args`."""
-    bundle = instance_bundle(server or server_xml("k3Jx9q2Lw"), version)
+    one), applications `apps` in the Hosts' appBases ({app: {kind:
+    content}}, `app` as `app_location` takes it; a `.war` one is a WAR),
+    extra `files` ({path: entry}), log directory `stats`, `jvm_args`, and
+    the listing of external `doc_bases` (paths)."""
+    bundle = instance_bundle(server or HOSTED, version)
     [instance] = bundle["instances"]
     for name, content in (STOCK_CONF | (conf or {})).items():
         if content is not None:
@@ -70,7 +93,9 @@ def config_bundle(
         for kind, content in own.items():
             instance["files"][app_file(app, kind)] = {"content": content}
     instance["files"] |= files or {}
-    instance["commands"] = {"webapps": webapps_listing(apps)}
+    instance["commands"] = {"app_bases": listing(app_location(a) for a in apps)}
+    if doc_bases is not None:
+        instance["commands"]["doc_bases"] = listing(doc_bases)
     instance["stats"] = SECURE_LOGS if stats is None else stats
     instance["jvm_args"] = jvm_args
     instance["account"] = {"user": "tomcat", "group": "tomcat"}

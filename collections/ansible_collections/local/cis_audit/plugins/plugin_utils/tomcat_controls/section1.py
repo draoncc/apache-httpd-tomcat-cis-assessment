@@ -1,9 +1,7 @@
 """CIS section 1: Remove Extraneous Resources."""
 
-import posixpath
-
 from ..report import Control, Outcome, manual
-from ._common import connector, connectors, webapps
+from ._common import applications, connector, connectors
 
 POLICY_DEFAULTS = {
     # CIS 1.2: ports of the Connectors the instance needs; any other
@@ -15,17 +13,11 @@ POLICY_DEFAULTS = {
 STOCK_WEBAPPS = ("docs", "examples", "host-manager", "manager", "ROOT")
 
 
-def _is_stock(path):
-    name = posixpath.basename(path)
-    return name.removesuffix(".war") in STOCK_WEBAPPS
-
-
 def _extraneous_resources(instance):
-    found = webapps(instance)
-    extraneous = sorted(e.path for e in found.entries if _is_stock(e.path))
+    apps = applications(instance)
+    extraneous = sorted(a.location for a in apps if a.name in STOCK_WEBAPPS)
     evidence = {
-        "webapps": [e.report() for e in found.entries],
-        "missing": list(found.missing),
+        "applications": [a.report() for a in apps],
         "extraneous": extraneous,
     }
     return Outcome(

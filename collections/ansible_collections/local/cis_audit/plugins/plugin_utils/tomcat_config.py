@@ -10,6 +10,8 @@ import re
 
 from lxml import etree
 
+from .posix import within
+
 # Entities and DTDs stay unresolved: config comes from the target.
 PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
 
@@ -22,21 +24,42 @@ CONF_FILES = (
     "web.xml",
 )
 SERVER_INFO = "org/apache/catalina/util/ServerInfo.properties"
-# An application's own config, relative to its directory in webapps.
+# A Host's appBase when it sets none.
+DEFAULT_APP_BASE = "webapps"
+# An application's own config, relative to its directory (in an appBase, or its docBase).
 APP_FILES = {
     "logging": "WEB-INF/classes/logging.properties",
     "context": "META-INF/context.xml",
     "web": "WEB-INF/web.xml",
 }
-_APP_FILE = re.compile(
-    r"^[^/]+/(?:" + "|".join(re.escape(p) for p in APP_FILES.values()) + r")$"
-)
+_OWN = "(?:" + "|".join(re.escape(p) for p in APP_FILES.values()) + ")"
+# An application's own config relative to its appBase, or to its docBase.
+_APP_FILE = re.compile(rf"^[^/]+/{_OWN}$")
+_OWN_FILE = re.compile(rf"^{_OWN}$")
 # Context descriptors: conf/<engine>/<host>/<app>.xml.
 DESCRIPTOR = re.compile(r"^[^/]+/[^/]+/[^/]+\.xml$")
 # JULI's FileHandler and AsyncFileHandler (java.util.logging's has no
 # `directory`), optionally prefixed: `1catalina.org.apache.juli.FileHandler`.
 _JULI_FILE_HANDLER = re.compile(r"(?:^|\.)org\.apache\.juli\.(?:Async)?FileHandler$")
 JULI_DEFAULT_DIRECTORY = "${catalina.base}/logs"
+
+
+def _resolve(path, against, base, home):
+    """`path` (`${catalina.*}` expanded) resolved against directory
+    `against` unless absolute."""
+    return posixpath.normpath(posixpath.join(against, expand(path, base, home)))
+
+
+def app_bases(root, base, home):
+    """{(Engine name, Host name): appBase} of every Host in server.xml
+    `root`, relative to CATALINA_BASE unless absolute."""
+    return {
+        (engine.get("name"), host.get("name")): _resolve(
+            host.get("appBase", DEFAULT_APP_BASE), base, base, home
+        )
+        for engine in root.iter("Engine")
+        for host in engine.iter("Host")
+    }
 
 
 def server_info_overrides(base, home):
@@ -48,26 +71,52 @@ def server_info_overrides(base, home):
     )
 
 
-def config_paths(base, home, app_config, descriptors):
-    """Files to read for one instance besides server.xml: the conf files,
-    the ServerInfo.properties overrides (CIS 2.1-2.3; usually not found),
-    both bin/setenv.sh (CIS 10.6-10.8),
-    and of the `find` results over <CATALINA_BASE>/webapps (`app_config`)
-    and <CATALINA_BASE>/conf (`descriptors`), each application's own
-    logging.properties, context.xml, web.xml and the context descriptors."""
+def descriptor_paths(base, descriptors):
+    """Context descriptors among the `find` results over <CATALINA_BASE>/conf
+    (`descriptors`): conf/<engine>/<host>/<app>.xml."""
     conf = posixpath.join(base, "conf")
-    webapps = posixpath.join(base, "webapps")
+    return sorted(
+        entry["path"]
+        for entry in descriptors.get("files", [])
+        if DESCRIPTOR.match(posixpath.relpath(entry["path"], conf))
+    )
+
+
+def external_doc_base(descriptor, doc_base, base, home, hosts):
+    """docBase `doc_base` of context descriptor `descriptor`, resolved
+    against its Host's appBase (`hosts`, as `app_bases` gives), when it lies
+    outside every appBase; None otherwise, or when no Host of server.xml
+    reads the descriptor."""
+    engine, host, _ = posixpath.relpath(descriptor, posixpath.join(base, "conf")).split(
+        "/"
+    )
+    app_base = hosts.get((engine, host))
+    if not doc_base or app_base is None:
+        return None
+    path = _resolve(doc_base, app_base, base, home)
+    return None if within(path, hosts.values()) else path
+
+
+def config_paths(base, home, app_config, app_bases, doc_bases):
+    """Files to read for one instance besides server.xml and the context
+    descriptors: the conf files, the ServerInfo.properties overrides (CIS
+    2.1-2.3; usually not found), both bin/setenv.sh (CIS 10.6-10.8), and of
+    the `find` results over the appBases and external docBases
+    (`app_config`), each application's own logging.properties, context.xml
+    and web.xml: <appBase>/<app>/<file> and <docBase>/<file>."""
+    conf = posixpath.join(base, "conf")
     paths = {posixpath.join(conf, name) for name in CONF_FILES}
     paths |= set(server_info_overrides(base, home))
     # CIS 10.6-10.8 of a stopped instance: catalina.sh sources one of them.
     paths |= {posixpath.join(d, "bin", "setenv.sh") for d in (base, home)}
-    for root, found, shape in (
-        (conf, descriptors, DESCRIPTOR),
-        (webapps, app_config, _APP_FILE),
-    ):
-        for entry in found.get("files", []):
-            if shape.match(posixpath.relpath(entry["path"], root)):
-                paths.add(entry["path"])
+    roots = [(r, _APP_FILE) for r in app_bases] + [(r, _OWN_FILE) for r in doc_bases]
+    for entry in app_config.get("files", []):
+        if any(
+            within(entry["path"], [root])
+            and shape.match(posixpath.relpath(entry["path"], root))
+            for root, shape in roots
+        ):
+            paths.add(entry["path"])
     return sorted(paths)
 
 

@@ -4,12 +4,12 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
     evaluate,
 )
 from tomcat_bundle import (
-    BASE,
     RUN,
     control_record,
     instance_bundle,
     server_xml,
 )
+from tomcat_config_bundle import APP_BASE, config_bundle
 
 CONNECTORS = server_xml(
     "k3Jx9q2Lw",
@@ -71,60 +71,84 @@ def test_unparseable_server_xml_is_an_error_for_connector_review():
     assert record["status"] == "ERROR"
 
 
-HOME = "/opt/tomcat/apache-tomcat-10.1.34"
 STOCK_APPS = ("docs", "examples", "host-manager", "manager", "ROOT")
+# Two Hosts: the stock one, and one with an absolute appBase.
+TWO_HOSTS = server_xml(
+    "k3Jx9q2Lw",
+    """  <Service name="Catalina">
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps"/>
+      <Host name="shop.example" appBase="/srv/shop"/>
+    </Engine>
+  </Service>
+""",
+)
 
 
-def _webapps(stdout="", stderr="", rc=0):
-    """Bundle whose webapps listing (`find ... -printf`) is given."""
-    bundle = instance_bundle(CONNECTORS)
-    bundle["instances"][0]["commands"] = {
-        "webapps": {"argv": ["find"], "rc": rc, "stdout": stdout, "stderr": stderr}
-    }
-    return bundle
+def _extraneous(bundle):
+    return control_record(evaluate(bundle, {}, [], RUN), "1.1")
 
 
-def _entry(path, type_="d"):
-    return f"root\troot\t755\t{type_}\t{path}\n"
+def test_stock_applications_in_every_host_are_listed_for_manual_review():
+    apps = {app: {} for app in STOCK_APPS} | {"/srv/shop/cart": {}}
+    apps |= {"/srv/shop/manager.war": {}}
 
-
-def test_stock_applications_are_listed_for_manual_review():
-    listing = "".join(_entry(f"{HOME}/webapps/{app}") for app in STOCK_APPS)
-    listing += _entry(f"{BASE}/webapps/shop.war", "f")
-
-    record = control_record(evaluate(_webapps(listing), {}, [], RUN), "1.1")
+    record = _extraneous(config_bundle(TWO_HOSTS, apps=apps))
 
     assert record["status"] == "MANUAL"
     assert record["evidence"]["extraneous"] == sorted(
-        f"{HOME}/webapps/{app}" for app in STOCK_APPS
+        [f"{APP_BASE}/{app}" for app in STOCK_APPS] + ["/srv/shop/manager.war"]
     )
-    assert f"{BASE}/webapps/shop.war" in [
-        e["path"] for e in record["evidence"]["webapps"]
-    ]
+    assert {
+        "host": "shop.example",
+        "name": "cart",
+        "location": "/srv/shop/cart",
+        "kind": "directory",
+    } in record["evidence"]["applications"]
 
 
-def test_no_webapps_directory_leaves_nothing_to_review():
-    missing = f"find: '{BASE}/webapps': No such file or directory\n"
-
-    record = control_record(
-        evaluate(_webapps(stderr=missing, rc=1), {}, [], RUN), "1.1"
+def test_stock_application_at_an_external_doc_base_is_extraneous():
+    descriptor = '<Context docBase="/opt/samples/examples"/>'
+    bundle = config_bundle(
+        conf={"Catalina/localhost/examples.xml": descriptor},
+        doc_bases=["/opt/samples/examples"],
     )
+
+    assert _extraneous(bundle)["evidence"]["extraneous"] == ["/opt/samples/examples"]
+
+
+def test_no_application_leaves_nothing_to_review():
+    record = _extraneous(config_bundle())
 
     assert record["status"] == "MANUAL"
     assert record["evidence"]["extraneous"] == []
-    assert record["evidence"]["missing"] == [f"{BASE}/webapps"]
 
 
-def test_unreadable_webapps_directory_is_an_error():
-    denied = f"find: '{BASE}/webapps': Permission denied\n"
+def test_missing_app_base_leaves_nothing_to_review():
+    bundle = config_bundle()
+    bundle["instances"][0]["commands"]["app_bases"] |= {
+        "rc": 1,
+        "stderr": f"find: '{APP_BASE}': No such file or directory\n",
+    }
 
-    record = control_record(evaluate(_webapps(stderr=denied, rc=1), {}, [], RUN), "1.1")
+    assert _extraneous(bundle)["evidence"]["extraneous"] == []
+
+
+def test_unreadable_app_base_is_an_error():
+    bundle = config_bundle()
+    bundle["instances"][0]["commands"]["app_bases"] |= {
+        "rc": 1,
+        "stderr": f"find: '{APP_BASE}': Permission denied\n",
+    }
+
+    record = _extraneous(bundle)
 
     assert record["status"] == "ERROR"
     assert "insufficient privilege" in record["message"]
 
 
-def test_uncollected_webapps_listing_is_an_error():
-    record = control_record(evaluate(instance_bundle(CONNECTORS), {}, [], RUN), "1.1")
+def test_uncollected_app_base_listing_is_an_error():
+    bundle = config_bundle()
+    del bundle["instances"][0]["commands"]["app_bases"]
 
-    assert record["status"] == "ERROR"
+    assert _extraneous(bundle)["status"] == "ERROR"

@@ -5,7 +5,7 @@
 - name: Assemble evidence bundle
   ansible.builtin.set_fact:
     tomcat_cis_audit_bundle:
-      schema_version: 1
+      schema_version: 2
       host:
         name: "{{ inventory_hostname }}"
         os_family: "{{ ansible_facts['os_family'] }}"
