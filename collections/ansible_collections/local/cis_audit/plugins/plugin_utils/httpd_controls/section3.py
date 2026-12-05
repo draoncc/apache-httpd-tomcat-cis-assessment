@@ -206,12 +206,49 @@ def _directory(instance, path):
     raise EvidenceError(f"{path} was not listed")
 
 
-def _judge_directories(directories, group, denied_mode, local=False):
-    """Judge `_directory` evidence: owned by root, in `group`, no `denied_mode`
-    bits, outside DocumentRoots and, with `local`, on a local filesystem.
+def _startup(instance):
+    """{user, group} the running instance's master process runs as, or None
+    when unknown (stopped, exited, not collected)."""
+    if not instance.evidence.get("running"):
+        return None
+    try:
+        words = instance.command("startup")["stdout"].split()
+    except EvidenceError:
+        return None
+    return {"user": words[0], "group": words[1]} if len(words) == 2 else None
+
+
+def _root_or_startup(startup):
+    """Owners CIS 3.8-3.10 accept: root:root or the startup user; and
+    whether the startup user is known."""
+    owners = {("root", "root")}
+    if startup is not None:
+        owners.add((startup["user"], startup["group"]))
+    return {"owners": owners, "startup_known": startup is not None}
+
+
+def _ownership(directory, owners, startup_known=True):
+    """(problems, unknown) of a directory's owner:group against the accepted
+    (owner, group) pairs. A non-root owner may be the startup user, so it is
+    unknown while that is."""
+    owner, group = directory["owner"], directory["group"]
+    if (owner, group) in owners:
+        return [], []
+    if owner not in {o for o, _ in owners}:
+        if not startup_known:
+            return [], [f"owner {owner}, startup user unknown"]
+        return [f"owner {owner}"], []
+    groups = sorted(g for o, g in owners if o == owner)
+    return [f"group {group}, not {' or '.join(groups)}"], []
+
+
+def _judge_directories(directories, denied_mode, local=False, **ownership):
+    """Judge `_directory` evidence: owned by one of `ownership` (see
+    `_ownership`), no `denied_mode` bits, outside DocumentRoots and, with
+    `local`, on a local filesystem.
 
     FAIL naming each failing directory; None when one can't be judged (missing,
-    unknown filesystem type) and none fails.
+    unknown filesystem type or owner) and none fails.
     """
     failed, unjudged = [], []
     for directory in directories:
@@ -219,11 +256,7 @@ def _judge_directories(directories, group, denied_mode, local=False):
         if directory.get("missing"):
             unjudged.append(f"{path}: does not exist")
             continue
-        problems, unknown = [], []
-        if directory["owner"] != "root":
-            problems.append(f"owner {directory['owner']}")
-        if directory["group"] != group:
-            problems.append(f"group {directory['group']}, not {group}")
+        problems, unknown = _ownership(directory, **ownership)
         if int(directory["mode"], 8) & denied_mode:
             problems.append(f"mode {directory['mode']}")
         if directory["in_document_root"]:
@@ -258,19 +291,25 @@ def _judge_core_dump_directory(evidence):
     directory = evidence["CoreDumpDirectory"]
     if directory is None:
         return "PASS", "not set; the server root is used"
-    return _judge_directories([directory], evidence["group"], 0o007)
+    return _judge_directories([directory], 0o007, owners={("root", evidence["group"])})
 
 
 def _lock_file(instance):
-    return {
-        "lock_directories": [_directory(instance, d) for d in instance.lock_directories]
-    }
+    directories = [_directory(instance, d) for d in instance.lock_directories]
+    if not directories:
+        return {"lock_directories": []}
+    return {"lock_directories": directories, "startup": _startup(instance)}
 
 
 def _judge_lock_directories(evidence):
     if not evidence["lock_directories"]:
         return "PASS", "not used"
-    return _judge_directories(evidence["lock_directories"], "root", 0o022, local=True)
+    return _judge_directories(
+        evidence["lock_directories"],
+        0o022,
+        local=True,
+        **_root_or_startup(evidence["startup"]),
+    )
 
 
 def _pid_file(instance):
@@ -280,11 +319,14 @@ def _pid_file(instance):
     return {
         "PidFile": pid_file,
         "directory": _directory(instance, posixpath.dirname(pid_file)),
+        "startup": _startup(instance),
     }
 
 
 def _judge_pid_file_directory(evidence):
-    return _judge_directories([evidence["directory"]], "root", 0o022)
+    return _judge_directories(
+        [evidence["directory"]], 0o022, **_root_or_startup(evidence["startup"])
+    )
 
 
 def _scoreboard_file(instance):
@@ -294,13 +336,19 @@ def _scoreboard_file(instance):
     return {
         "ScoreBoardFile": scoreboard,
         "directory": _directory(instance, posixpath.dirname(scoreboard)),
+        "startup": _startup(instance),
     }
 
 
 def _judge_scoreboard_directory(evidence):
     if evidence["ScoreBoardFile"] is None:
         return "PASS", "not used"
-    return _judge_directories([evidence["directory"]], "root", 0o022, local=True)
+    return _judge_directories(
+        [evidence["directory"]],
+        0o022,
+        local=True,
+        **_root_or_startup(evidence["startup"]),
+    )
 
 
 def _application_writable(instance):
@@ -385,7 +433,7 @@ CONTROLS = (
         automated=False,
         section=3,
         check=manual(
-            "Review lock file directories: root:root, writable only by root, "
+            "Review lock file directories: root:root or the startup user, writable only by its owner, "
             "local filesystem, outside DocumentRoots",
             _lock_file,
             _judge_lock_directories,
@@ -398,7 +446,7 @@ CONTROLS = (
         automated=False,
         section=3,
         check=manual(
-            "Review PidFile directory: root:root, writable only by root, outside "
+            "Review PidFile directory: root:root or the startup user, writable only by its owner, outside "
             "DocumentRoots",
             _pid_file,
             _judge_pid_file_directory,
@@ -411,7 +459,7 @@ CONTROLS = (
         automated=False,
         section=3,
         check=manual(
-            "Review ScoreBoardFile directory: root:root, writable only by root, "
+            "Review ScoreBoardFile directory: root:root or the startup user, writable only by its owner, "
             "local filesystem, outside DocumentRoots",
             _scoreboard_file,
             _judge_scoreboard_directory,
