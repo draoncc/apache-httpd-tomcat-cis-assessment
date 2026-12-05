@@ -29,7 +29,7 @@
                 ],
                 "rc": 0,
                 "stderr": "",
-                "stdout": "      1 systemd         kernel\n     13 systemd-journal kernel\n     19 dbus-daemon     kernel\n    191 httpd           kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    195 httpd           kernel\n    705 httpd           kernel\n    706 httpd           kernel\n    707 httpd           kernel\n    708 httpd           kernel\n   2642 sh              kernel\n   2643 python3.12      kernel\n   2644 ps              kernel"
+                "stdout": "      1 systemd         kernel\n     10 systemd-journal kernel\n     19 dbus-daemon     kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    195 httpd           kernel\n    196 httpd           kernel\n    706 httpd           kernel\n    707 httpd           kernel\n    708 httpd           kernel\n    709 httpd           kernel\n   2662 sh              kernel\n   2663 python3.12      kernel\n   2664 ps              kernel"
             },
             "semodule_list": {
                 "argv": "semodule -l",
@@ -287,6 +287,25 @@
                 "-DFOREGROUND"
             ],
             "binary": "/usr/sbin/httpd",
+            "certificate_verify": [
+                {
+                    "argv": [
+                        "sh",
+                        "-c",
+                        "cert=$1\nshift\n[ -e \"$cert\" ] || { echo missing; exit 0; }\ncommand -v openssl >/dev/null || exit 127\nfor f do set -- \"$@\" -untrusted \"$f\"; shift; done\nopenssl x509 -noout -enddate -checkend 0 -in \"$cert\" 2>/dev/null \\\n  | grep -E '^(notAfter=|Certificate will )'\nopenssl verify -no-CApath -purpose sslserver \"$@\" \"$cert\" 2>&1 \\\n  | grep -E '^error [0-9]+ at [0-9]+ depth lookup: |: OK$'\nexit 0\n",
+                        "sh",
+                        "/etc/pki/tls/certs/localhost.crt",
+                        "/etc/pki/tls/certs/localhost.crt"
+                    ],
+                    "certificate": "/etc/pki/tls/certs/localhost.crt",
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "notAfter=Dec  5 08:59:42 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
+                    "untrusted": [
+                        "/etc/pki/tls/certs/localhost.crt"
+                    ]
+                }
+            ],
             "commands": {
                 "certificates_with_keys": {
                     "argv": [
@@ -471,7 +490,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -499,7 +518,7 @@
                         "-o",
                         "uid=",
                         "--ppid",
-                        "191"
+                        "192"
                     ],
                     "rc": 0,
                     "stderr": "",
@@ -778,7 +797,7 @@
                         "-o",
                         "uid=",
                         "--ppid",
-                        "705"
+                        "706"
                     ],
                     "rc": 0,
                     "stderr": "",
