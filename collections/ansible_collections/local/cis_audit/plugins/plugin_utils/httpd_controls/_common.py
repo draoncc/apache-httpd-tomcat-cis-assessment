@@ -14,13 +14,20 @@ def where_section(section):
     return {"directive": text, "file": section.file, "line": section.line}
 
 
-def none_found(found, shown=5):
-    """Judge `where` items: PASS when there are none, FAIL naming the first few."""
-    if not found:
+def _where_name(found):
+    return f"{found['directive']} at {found['file']}:{found['line']}"
+
+
+def none_found(found, shown=5, count=None, name=_where_name):
+    """Judge found items, `where` ones by default: PASS when there are none,
+    FAIL naming the first few. `count`: the full count when `found` is
+    truncated; `name`: an item's label."""
+    count = len(found) if count is None else count
+    if not count:
         return "PASS", "none found"
-    names = [f"{f['directive']} at {f['file']}:{f['line']}" for f in found[:shown]]
-    more = ", ..." if len(found) > shown else ""
-    return "FAIL", f"{len(found)} found: {', '.join(names)}{more}"
+    names = [name(f) for f in found[:shown]]
+    more = ", ..." if count > len(names) else ""
+    return "FAIL", f"{count} found: {', '.join(names)}{more}"
 
 
 def _access(directives):
