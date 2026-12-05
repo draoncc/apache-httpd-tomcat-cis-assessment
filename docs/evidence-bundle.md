@@ -56,7 +56,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `host.name` | Inventory hostname. |
 | `host.os_family`, `host.distribution`, `host.os_version` | Ansible facts `os_family`, `distribution`, `distribution_version`. |
 | `host.python_version` | Ansible fact `python_version`: the target's interpreter. |
-| `host.commands.<key>` | Host-wide read-only command output, same shape as `commands.<key>`: `enabled_services` (`systemctl list-unit-files --type=service --state=enabled`, CIS 1.2), `sestatus`, `semodule_list` (`semodule -l`), `getsebool` (`getsebool -a`), `ps` (`ps -e -o pid=,comm=,label=`). Optional: bundles without it make 1.2 and section 11 `ERROR`. |
+| `host.commands.<key>` | Host-wide read-only command output, same shape as `commands.<key>`: `enabled_services` (`systemctl list-unit-files --type=service --state=enabled`, CIS 1.2), `sestatus`, `semodule_list` (`semodule -l`), `getsebool` (`getsebool -a`). Optional: bundles without it make 1.2 and section 11 `ERROR`. |
 | `instances` | One entry per discovered instance; empty when none found (report: one `NA` record). |
 | `name` | Instance identity: systemd unit, else config path. |
 | `unit` | systemd unit name, or `null` for a process outside any unit. |

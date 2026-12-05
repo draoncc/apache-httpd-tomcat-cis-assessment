@@ -45,20 +45,21 @@
         verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
         messages: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='message'))) }}"
         labels: "{{ evidence['11.2'].processes | map(attribute='label') | list }}"
+        web3_records: "{{ converge.records | selectattr('instance', 'eq', '/opt/web3/conf/httpd.conf') | list }}"
+        web3: "{{ dict(web3_records | map(attribute='control_id') | zip(web3_records)) }}"
       ansible.builtin.assert:
         that:
           - status['11.1'] == 'PASS'
           - evidence['11.1']['Current mode'] == 'enforcing'
           - evidence['11.1']['Mode from config file'] == 'enforcing'
           # httpd.service runs confined; web3, started by hand from /opt,
-          # runs unconfined: the evidence a reviewer needs.
+          # runs unconfined. Each instance is judged on its own processes.
           - status['11.2'] == 'MANUAL'
-          - labels | select('search', ':httpd_t:') | list | length > 0
-          - labels | reject('search', ':httpd_t:') | list | length > 0
-          # Processes match by command name, so web3's count too: FAIL,
-          # naming them.
-          - verdicts['11.2'] == 'FAIL'
-          - "'not in httpd_t' in messages['11.2']"
+          - labels | length > 0
+          - labels | reject('search', ':httpd_t:') | list == []
+          - verdicts['11.2'] == 'PASS'
+          - web3['11.2'].verdict == 'FAIL'
+          - "'not in httpd_t' in web3['11.2'].message"
           - status['11.3'] == 'PASS'
           - "'permissive_httpd_t' not in evidence['11.3'].permissive_modules"
           # Booleans prepare.yml sets.

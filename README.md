@@ -141,10 +141,9 @@ private key); their content is never read off the target.
 
 ### SELinux (section 11)
 
-11.2 (manual) is judged PASS when every Apache process (matched by command
-name, so instances sharing a binary name share processes) runs in
-`httpd_t`; no verdict without processes or SELinux contexts. 11.4 (manual)
-is judged against `httpd_cis_audit_selinux_booleans_allowed` (a list, or a
+11.2 (manual) is judged PASS when every process of the instance (its
+master and the master's children) runs in `httpd_t`; no verdict without
+processes or SELinux contexts. 11.4 (manual) is judged against `httpd_cis_audit_selinux_booleans_allowed` (a list, or a
 comma-separated extra var): FAIL names the enabled `httpd_*` booleans
 outside it. Unset by default: no verdict.
 

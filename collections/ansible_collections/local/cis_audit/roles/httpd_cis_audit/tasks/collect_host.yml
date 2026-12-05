@@ -10,7 +10,6 @@
     - {key: sestatus, argv: [sestatus]}
     - {key: semodule_list, argv: [semodule, -l]}
     - {key: getsebool, argv: [getsebool, -a]}
-    - {key: ps, argv: [ps, -e, -o, "pid=,comm=,label="]}
   loop_control:
     label: "{{ item.key }}"
   register: httpd_cis_audit_host_results
