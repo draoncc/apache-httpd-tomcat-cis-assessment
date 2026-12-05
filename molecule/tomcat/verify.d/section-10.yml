@@ -13,14 +13,26 @@
     app1_logged: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '10.18') | first }}"
     rename: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '10.5') | first }}"
     # Stopped app2: flags from its unit and bin/setenv.sh (prepare.yml).
-    app2_facades: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'eq', '10.7') | first }}"
+    app2_strict: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'eq', '10.6') | first }}"
+    # Tomcat 10.1 replaced the 10.7/10.8 system properties with Connector
+    # attributes; stock server.xml leaves them at their defaults.
+    app1_facades: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '10.7') | first }}"
+    app1_delimiters: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '10.8') | first }}"
+    tomcat9_facades: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '10.7') | first }}"
     # app2's server.xml <Context crossContext="true"> (prepare.yml).
     app2_cross: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'eq', '10.14') | first }}"
   ansible.builtin.assert:
     that:
-      - not app2_facades.evidence.running
-      - app2_facades.evidence.sources == ['unit Environment', '/opt/tomcat/app2/bin/setenv.sh', 'unit ExecStart']
-      - "app2_facades.evidence.properties == {'org.apache.catalina.connector.RECYCLE_FACADES': 'true'}"
+      - not app2_strict.evidence.running
+      - app2_strict.evidence.sources == ['unit Environment', '/opt/tomcat/app2/bin/setenv.sh', 'unit ExecStart']
+      - "app2_strict.evidence.properties == {'org.apache.catalina.STRICT_SERVLET_COMPLIANCE': 'true'}"
+      - >-
+        app1_facades.evidence.connectors | map(attribute='attributes.discardFacades')
+        | unique | list == [{'value': 'true', 'default': true}]
+      - >-
+        app1_delimiters.evidence.connectors | map(attribute='attributes.encodedSolidusHandling')
+        | unique | list == [{'value': 'reject', 'default': true}]
+      - "'org.apache.catalina.connector.RECYCLE_FACADES' in tomcat9_facades.evidence.properties"
       - app2_cross.status == 'FAIL'
       - app2_cross.evidence.on | map(attribute='file') | list == ['/opt/tomcat/app2/conf/server.xml']
       - app2_cross.evidence.on[0].line is integer

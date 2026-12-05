@@ -466,15 +466,17 @@ def test_manager_at_an_external_doc_base_may_run_privileged_by_policy():
 # Manual controls carry evidence
 
 
-def test_strict_servlet_flags_are_manual_evidence():
-    args = [
-        "java",
-        "-Dorg.apache.catalina.STRICT_SERVLET_COMPLIANCE=true",
-        "-Dorg.apache.catalina.connector.RECYCLE_FACADES=true",
-        "-Dorg.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH=false",
-        "-Dpassword=s3cret",
-    ]
-    bundle = config_bundle(jvm_args=args)
+FLAGS = [
+    "java",
+    "-Dorg.apache.catalina.STRICT_SERVLET_COMPLIANCE=true",
+    "-Dorg.apache.catalina.connector.RECYCLE_FACADES=true",
+    "-Dorg.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH=false",
+    "-Dpassword=s3cret",
+]
+
+
+def test_tomcat_9_strict_servlet_flags_are_manual_evidence():
+    bundle = config_bundle(jvm_args=FLAGS, version="9.0.98")
 
     for control_id, expected in [
         ("10.6", {"org.apache.catalina.STRICT_SERVLET_COMPLIANCE": "true"}),
@@ -490,6 +492,51 @@ def test_strict_servlet_flags_are_manual_evidence():
         record = _record(bundle, control_id)
         assert record["status"] == "MANUAL"
         assert record["evidence"]["properties"] == expected
+
+
+def _connector_attributes(record):
+    return [c["attributes"] for c in record["evidence"]["connectors"]]
+
+
+def test_tomcat_10_1_facade_recycling_reports_discard_facades():
+    connectors = (
+        '<Connector port="8080"/><Connector port="8009" protocol="AJP/1.3" '
+        'discardFacades="false"/>'
+    )
+    bundle = config_bundle(_server(connectors), version="10.1.60")
+
+    record = _record(bundle, "10.7")
+
+    assert record["status"] == "MANUAL"
+    assert _connector_attributes(record) == [
+        {"discardFacades": {"value": "true", "default": True}},
+        {"discardFacades": {"value": "false", "default": False}},
+    ]
+    assert record["evidence"]["connectors"][1]["port"] == "8009"
+
+
+def test_tomcat_10_1_path_delimiters_report_connector_attributes():
+    connector = '<Connector port="8080" encodedSolidusHandling="decode"/>'
+    bundle = config_bundle(_server(connector), version="10.1.60")
+
+    record = _record(bundle, "10.8")
+
+    assert record["status"] == "MANUAL"
+    assert _connector_attributes(record) == [
+        {
+            "allowBackslash": {"value": "false", "default": True},
+            "encodedSolidusHandling": {"value": "decode", "default": False},
+        }
+    ]
+
+
+def test_tomcat_10_1_strict_servlet_compliance_is_still_a_system_property():
+    record = _record(config_bundle(jvm_args=FLAGS, version="10.1.60"), "10.6")
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["properties"] == {
+        "org.apache.catalina.STRICT_SERVLET_COMPLIANCE": "true"
+    }
 
 
 STRICT = "org.apache.catalina.STRICT_SERVLET_COMPLIANCE"
