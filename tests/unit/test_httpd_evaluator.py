@@ -800,26 +800,52 @@ def test_request_read_timeout_is_manual_with_module_and_directives(control_id, l
         "RequestReadTimeout": [
             {"value": "header=20-40,MinRate=500 body=20", "file": CONF, "line": line}
         ],
-        "reqtimeout_module": {
-            "file": "/etc/httpd/conf.modules.d/00-base.conf",
-            "line": 50,
-        },
+        "reqtimeout_module": True,
         "max": limit,
     }
 
 
-def test_request_read_timeout_evidence_shows_module_not_loaded():
-    record = _record(evaluate(_bundle(""), {}, [], RUN), "9.5")
+def _with_modules(bundle, *names):
+    stdout = "Loaded Modules:\n" + "".join(f" {n} (static)\n" for n in names)
+    bundle["instances"][0]["commands"]["modules"] = {
+        "rc": 0,
+        "stdout": stdout,
+        "stderr": "",
+    }
+    return bundle
+
+
+@pytest.mark.parametrize("control_id", ["9.5", "9.6"])
+def test_request_read_timeout_sees_compiled_in_module(control_id):
+    # Compiled in: no LoadModule, listed by httpd -M.
+    bundle = _with_modules(_bundle(""), "core_module", "reqtimeout_module")
+
+    record = _record(evaluate(bundle, {}, [], RUN), control_id)
 
     assert record["status"] == "MANUAL"
-    assert record["evidence"]["reqtimeout_module"] is None
-    assert "not loaded" in record["message"]
+    assert record["evidence"]["reqtimeout_module"] is True
+    assert "mod_reqtimeout is loaded" in record["message"]
+
+
+@pytest.mark.parametrize("control_id", ["9.5", "9.6"])
+def test_request_read_timeout_evidence_shows_module_not_loaded(control_id):
+    # A LoadModule httpd never applies doesn't load the module.
+    bundle = _with_modules(
+        _bundle("<IfDefine NEVER>\nLoadModule reqtimeout_module m.so\n</IfDefine>\n"),
+        "core_module",
+    )
+
+    record = _record(evaluate(bundle, {}, [], RUN), control_id)
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["reqtimeout_module"] is False
+    assert "mod_reqtimeout is not loaded" in record["message"]
 
 
 def test_request_read_timeout_limits_are_policy():
     policy = {"request_header_timeout_max": 30, "request_body_timeout_max": 10}
 
-    report = evaluate(_bundle(""), policy, [], RUN)
+    report = evaluate(_with_modules(_bundle(""), "core_module"), policy, [], RUN)
 
     assert _record(report, "9.5")["evidence"]["max"] == 30
     assert _record(report, "9.6")["evidence"]["max"] == 10

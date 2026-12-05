@@ -60,23 +60,16 @@ def _keepalive_timeout(instance):
 def _request_read_timeout(phase, policy_key):
     # Manual per CIS: RequestReadTimeout syntax has too many forms to judge.
     def check(instance):
-        loaded = [
-            d
-            for d in instance.all_directives("LoadModule")
-            if d.args and d.args[0] == "reqtimeout_module"
-        ]
+        loaded = "reqtimeout_module" in instance.loaded_modules
         limit = instance.policy[policy_key]
         evidence = {
             "RequestReadTimeout": occurrences(
                 instance.all_directives("RequestReadTimeout")
             ),
-            "reqtimeout_module": (
-                {"file": loaded[-1].file, "line": loaded[-1].line} if loaded else None
-            ),
+            "reqtimeout_module": loaded,
             "max": limit,
         }
-        # Compiled-in modules have no LoadModule; `httpd -M` is not collected.
-        module = "loaded" if loaded else "not loaded (unless compiled in)"
+        module = "loaded" if loaded else "not loaded"
         return Outcome(
             "MANUAL",
             evidence,
