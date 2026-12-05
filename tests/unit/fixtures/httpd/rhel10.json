@@ -29,7 +29,7 @@
                 ],
                 "rc": 0,
                 "stderr": "",
-                "stdout": "      1 systemd         kernel\n     12 systemd-journal kernel\n    210 httpd           kernel\n    211 httpd           kernel\n    212 httpd           kernel\n    213 httpd           kernel\n    215 httpd           kernel\n    671 httpd           kernel\n    672 httpd           kernel\n    673 httpd           kernel\n    674 httpd           kernel\n   2527 sh              kernel\n   2528 python3.12      kernel\n   2529 ps              kernel"
+                "stdout": "      1 systemd         kernel\n     12 systemd-journal kernel\n    210 httpd           kernel\n    211 httpd           kernel\n    212 httpd           kernel\n    213 httpd           kernel\n    214 httpd           kernel\n    671 httpd           kernel\n    672 httpd           kernel\n    673 httpd           kernel\n    674 httpd           kernel\n   2617 sh              kernel\n   2618 python3.12      kernel\n   2619 ps              kernel"
             },
             "semodule_list": {
                 "argv": "semodule -l",
@@ -179,6 +179,30 @@
                     "stderr": "",
                     "stdout": "httpd-core-2.4.63-13.el10_2.8.x86_64"
                 },
+                "package_signature": {
+                    "argv": [
+                        "rpm",
+                        "-q",
+                        "--qf",
+                        "%{RSAHEADER:pgpsig}\\n",
+                        "-f",
+                        "/usr/sbin/httpd"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "RSA/SHA256, Wed Oct 21 07:52:46 2026, Key ID 199e2f91fd431d51"
+                },
+                "package_verify": {
+                    "argv": [
+                        "rpm",
+                        "-V",
+                        "-f",
+                        "/usr/sbin/httpd"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": ""
+                },
                 "passwd": {
                     "argv": [
                         "getent",
@@ -199,7 +223,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -209,7 +233,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "apache:!:20791::::::"
+                    "stdout": "apache:!:20792::::::"
                 },
                 "version": {
                     "argv": [
@@ -435,6 +459,30 @@
                     "stderr": "non-zero return code",
                     "stdout": "file /opt/web2/bin/httpd is not owned by any package"
                 },
+                "package_signature": {
+                    "argv": [
+                        "rpm",
+                        "-q",
+                        "--qf",
+                        "%{RSAHEADER:pgpsig}\\n",
+                        "-f",
+                        "/opt/web2/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web2/bin/httpd is not owned by any package"
+                },
+                "package_verify": {
+                    "argv": [
+                        "rpm",
+                        "-V",
+                        "-f",
+                        "/opt/web2/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web2/bin/httpd is not owned by any package"
+                },
                 "passwd": {
                     "argv": [
                         "getent",
@@ -467,7 +515,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "apache:!:20791::::::"
+                    "stdout": "apache:!:20792::::::"
                 },
                 "version": {
                     "argv": [
@@ -635,6 +683,30 @@
                     "stderr": "non-zero return code",
                     "stdout": "file /opt/web3/bin/httpd is not owned by any package"
                 },
+                "package_signature": {
+                    "argv": [
+                        "rpm",
+                        "-q",
+                        "--qf",
+                        "%{RSAHEADER:pgpsig}\\n",
+                        "-f",
+                        "/opt/web3/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web3/bin/httpd is not owned by any package"
+                },
+                "package_verify": {
+                    "argv": [
+                        "rpm",
+                        "-V",
+                        "-f",
+                        "/opt/web3/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web3/bin/httpd is not owned by any package"
+                },
                 "passwd": {
                     "argv": [
                         "getent",
@@ -666,7 +738,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "apache:!:20791::::::"
+                    "stdout": "apache:!:20792::::::"
                 },
                 "version": {
                     "argv": [
