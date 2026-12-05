@@ -39,6 +39,15 @@ def service_account_of(instance):
     return account
 
 
+def root_finding(account):
+    """Why `account` (`service_account_of`) fails ownership controls: user
+    or group root, matched by name; None for a non-root account."""
+    user, group = account.get("user"), account.get("group")
+    if "root" not in (user, group):
+        return None
+    return f"runs as {user}:{group}; CIS expects a dedicated non-root service group"
+
+
 def is_true(value):
     """Tomcat's attribute boolean (Boolean.parseBoolean): `true` in any
     case; absent is false."""

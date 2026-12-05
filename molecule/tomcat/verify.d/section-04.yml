@@ -1,7 +1,7 @@
 ---
 # prepare.yml: tomcat-app2 runs as tomcat:tomcat with its files (and the
 # CATALINA_HOME it shares with app1) owned tomcat_admin:tomcat as CIS asks;
-# tomcat-app1 and Tomcat 9 run as root, so no file has their group or owner.
+# tomcat-app1 and Tomcat 9 run as root, which fails every control.
 # Section 4 is Level 1, so both reports carry it.
 - name: Assert section 4 on every instance
   vars:
@@ -22,9 +22,12 @@
       - app2_web_xml.evidence.paths | map(attribute='mode') | unique | list == ['0400']
       - "app2_web_xml.evidence.account == {'user': 'tomcat', 'group': 'tomcat'}"
       - app1 | items2dict('control_id', 'status') == dict(section4_ids | zip(['FAIL'] * 15))
+      - app1_base.message is match('runs as root:root; CIS expects a dedicated non-root service group')
       - app1_base.evidence.paths[0].owner == 'root'
       - "app1_base.evidence.account == {'user': 'root', 'group': 'root'}"
+      - app1_base.evidence.expected.group is none
       - tomcat9 | items2dict('control_id', 'status') == dict(section4_ids | zip(['FAIL'] * 15))
+      - tomcat9 | map(attribute='message') | select('match', 'runs as root:root;') | list | length == 15
   loop: "{{ [molecule_converge_report, molecule_check_report] }}"
   loop_control:
     loop_var: molecule_report

@@ -230,6 +230,71 @@ def test_missing_catalina_base_is_an_error():
     assert _record(bundle, "4.2")["status"] == "ERROR"
 
 
+# A root service account fails every control, whatever the files.
+
+ROOT_ACCOUNTS = [("root", "root"), ("root", "tomcat"), ("tomcat", "root")]
+
+
+@pytest.mark.parametrize("account", ROOT_ACCOUNTS)
+def test_root_service_account_fails_a_compliant_path(account):
+    record = _record(_bundle([_line(HOME)], account=account), "4.1")
+
+    assert record["status"] == "FAIL"
+    assert record["message"] == (
+        f"runs as {account[0]}:{account[1]}; CIS expects a dedicated non-root "
+        "service group"
+    )
+
+
+def test_root_service_account_evidence_has_no_expected_group():
+    record = _record(_bundle([_line(HOME)], account=("root", "root")), "4.1")
+
+    assert record["evidence"]["expected"]["group"] is None
+    assert record["evidence"]["account"] == {"user": "root", "group": "root"}
+    assert record["evidence"]["paths"][0]["group"] == "tomcat"
+
+
+def test_root_service_account_lists_owner_and_mode_problems_not_group():
+    line = _line(HOME, owner="tomcat", group="tomcat", mode="770")
+
+    record = _record(_bundle([line], account=("root", "root")), "4.1")
+
+    assert record["status"] == "FAIL"
+    assert record["message"] == (
+        "runs as root:root; CIS expects a dedicated non-root service group; "
+        f"{HOME}: owner tomcat, not tomcat_admin; mode 0770 grants 0020"
+    )
+    assert record["evidence"]["paths"][0]["problems"] == [
+        "owner tomcat, not tomcat_admin",
+        "mode 0770 grants 0020",
+    ]
+
+
+def test_root_service_account_with_every_optional_path_missing_fails():
+    paths = _both("conf/jaspic-providers.xml")
+    stderr = "".join(f"find: '{p}': No such file or directory\n" for p in paths)
+    bundle = _bundle([], account=("root", "root"), stderr=stderr, rc=1)
+
+    record = _record(bundle, "4.15")
+
+    assert record["status"] == "FAIL"
+    assert record["message"].startswith("runs as root:root;")
+
+
+def test_root_service_account_with_catalina_base_missing_is_an_error():
+    stderr = f"find: '{BASE}': No such file or directory\n"
+    bundle = _bundle([], account=("root", "root"), stderr=stderr, rc=1)
+
+    assert _record(bundle, "4.2")["status"] == "ERROR"
+
+
+def test_root_user_with_unknown_group_is_an_error():
+    record = _record(_bundle([_line(HOME)], account=("root", None)), "4.1")
+
+    assert record["status"] == "ERROR"
+    assert "service group unknown" in record["message"]
+
+
 SECTION4 = [control_id for control_id, *_ in CONTROLS]
 
 
@@ -237,11 +302,16 @@ SECTION4 = [control_id for control_id, *_ in CONTROLS]
 def test_collected_root_instance_over_root_owned_files_fails(platform):
     # molecule/tomcat/prepare.yml: app1 runs as root over tarball files.
     report = evaluate(tomcat_collected(platform), only_tomcat(*SECTION4), [], RUN)
-    record = control_record(report, "4.2")
+    records = {r["control_id"]: r for r in report["records"]}
 
-    assert record["status"] == "FAIL"
+    assert {i: r["status"] for i, r in records.items()} == {
+        control_id: "FAIL" for control_id in SECTION4
+    }
+    record = records["4.2"]
+    assert record["message"].startswith("runs as root:root;")
     assert record["evidence"]["paths"][0]["owner"] == "root"
     assert record["evidence"]["account"] == {"user": "root", "group": "root"}
+    assert record["evidence"]["expected"]["group"] is None
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
