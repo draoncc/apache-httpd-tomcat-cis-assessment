@@ -113,23 +113,15 @@ def _requires_client_cert(connector):
 
 
 def _client_cert(instance):
-    connectors = _connectors(instance)
-    ssl = [c for c in connectors if _ssl(c)]
-    evidence = {
-        "file": instance.evidence["path"],
-        "connectors": [_describe(instance, c) for c in connectors],
-    }
-    if not ssl:
-        return Outcome(
-            "FAIL", evidence, "No SSL connector requires client certificates"
-        )
-    failing = [c for c in ssl if not _requires_client_cert(c)]
-    if failing:
-        evidence["failing"] = [_describe(instance, c) for c in failing]
-        return Outcome(
-            "FAIL", evidence, "SSL connector does not require client certificates"
-        )
-    return Outcome("PASS", evidence, "Every SSL connector requires client certificates")
+    ssl = [c for c in _connectors(instance) if _ssl(c)]
+    return _judge(
+        instance,
+        ssl,
+        [c for c in ssl if not _requires_client_cert(c)],
+        "No SSL-enabled connector",
+        "SSL connector does not require client certificates",
+        "Every SSL connector requires client certificates",
+    )
 
 
 def _ssl_enabled(instance):
