@@ -212,6 +212,24 @@
   failed_when: false
   check_mode: false
 
+# Section 11: this instance's processes only, not every httpd on the host.
+# The label is never blank and holds no spaces; comm, last, may.
+- name: List the processes of {{ httpd_cis_audit_label }}
+  ansible.builtin.command:
+    argv:
+      - ps
+      - -o
+      - pid=,label=,comm=
+      - -p
+      - "{{ httpd_cis_audit_candidate.pid }}"
+      - --ppid
+      - "{{ httpd_cis_audit_candidate.pid }}"
+  when: httpd_cis_audit_candidate.pid is not none
+  register: httpd_cis_audit_processes
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 # Widths keep ps from truncating long names.
 - name: Read the startup user of {{ httpd_cis_audit_label }}
   ansible.builtin.command:
@@ -328,5 +346,6 @@
            httpd_cis_audit_login_defs, httpd_cis_audit_startup)
          | local.cis_audit.httpd_logging_evidence(
            httpd_cis_audit_log_paths, httpd_cis_audit_logrotate)
-         | local.cis_audit.httpd_cgi_evidence(httpd_cis_audit_cgi_samples)] }}
+         | local.cis_audit.httpd_cgi_evidence(httpd_cis_audit_cgi_samples)
+         | local.cis_audit.httpd_process_evidence(httpd_cis_audit_processes)] }}
   no_log: true  # raw config must not reach logs
