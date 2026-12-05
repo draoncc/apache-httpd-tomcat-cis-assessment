@@ -6,7 +6,7 @@
 # 5.13, 5.17 and 5.18 are Level 2, in the converge run only.
 - name: Assert section 5 verdicts on the distro httpd
   vars:
-    records: "{{ molecule_report.records | selectattr('control_id', 'match', '5\\.') | list }}"
+    records: "{{ molecule_report.records | selectattr('instance', 'eq', 'httpd.service') | selectattr('control_id', 'match', '5\\.') | list }}"
     statuses: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
     verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
   ansible.builtin.assert:
