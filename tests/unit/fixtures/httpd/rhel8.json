@@ -29,7 +29,7 @@
                 ],
                 "rc": 0,
                 "stderr": "",
-                "stdout": "      1 systemd         kernel\n     13 systemd-journal kernel\n     20 dbus-daemon     kernel\n    191 httpd           kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    195 httpd           kernel\n    685 httpd           kernel\n    686 httpd           kernel\n    687 httpd           kernel\n    688 httpd           kernel\n   2607 sh              kernel\n   2608 python3.12      kernel\n   2609 ps              kernel"
+                "stdout": "      1 systemd         kernel\n     13 systemd-journal kernel\n     19 dbus-daemon     kernel\n    191 httpd           kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    195 httpd           kernel\n    705 httpd           kernel\n    706 httpd           kernel\n    707 httpd           kernel\n    708 httpd           kernel\n   2642 sh              kernel\n   2643 python3.12      kernel\n   2644 ps              kernel"
             },
             "semodule_list": {
                 "argv": "semodule -l",
@@ -301,6 +301,27 @@
                     "stderr": "non-zero return code",
                     "stdout": ""
                 },
+                "cgi_samples": {
+                    "argv": [
+                        "find",
+                        "-L",
+                        "/var/www/cgi-bin",
+                        "-maxdepth",
+                        "1",
+                        "(",
+                        "-name",
+                        "printenv",
+                        "-o",
+                        "-name",
+                        "test-cgi",
+                        ")",
+                        "-printf",
+                        "%u\\t%g\\t%m\\t%y\\t%p\\n"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "root\troot\t755\tf\t/var/www/cgi-bin/printenv"
+                },
                 "dirs": {
                     "argv": [
                         "find",
@@ -450,7 +471,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -757,7 +778,7 @@
                         "-o",
                         "uid=",
                         "--ppid",
-                        "685"
+                        "705"
                     ],
                     "rc": 0,
                     "stderr": "",
