@@ -23,3 +23,6 @@
       - tomcat9['7.5'] == 'FAIL'
       - tomcat9_7_6.evidence.dirs | map(attribute='dir') | list == ['/opt/tomcat9/logs']
       - tomcat9_7_6.evidence.dirs[0].owner == 'root'
+      # Tomcat 9 runs as root: no group is expected.
+      - tomcat9_7_6.message is match('runs as root:root; CIS expects a dedicated non-root service group')
+      - tomcat9_7_6.evidence.group is none

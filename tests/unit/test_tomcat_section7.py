@@ -276,6 +276,39 @@ def test_unknown_service_group_is_an_error_for_log_directories():
     assert "tomcat_cis_audit_service_group" in record["message"]
 
 
+@pytest.mark.parametrize(
+    "account", [("root", "root"), ("root", "tomcat"), ("tomcat", "root")]
+)
+def test_root_service_account_fails_log_directories(account):
+    bundle = config_bundle()  # logs dir tomcat_admin:tomcat 0750
+    bundle["instances"][0]["account"] = {"user": account[0], "group": account[1]}
+
+    record = _record(bundle, "7.6")
+
+    assert record["status"] == "FAIL"
+    assert record["message"] == (
+        f"runs as {account[0]}:{account[1]}; CIS expects a dedicated non-root "
+        "service group"
+    )
+    assert record["evidence"]["group"] is None
+    assert record["evidence"]["dirs"][0]["secure"] is True
+
+
+def test_root_service_account_reports_open_log_directory_without_group():
+    stat = {"exists": True, "isdir": True, "owner": "tomcat_admin"}
+    bundle = config_bundle(stats={LOGS: stat | {"group": "tomcat", "mode": "0755"}})
+    bundle["instances"][0]["account"] = {"user": "root", "group": "root"}
+
+    record = _record(bundle, "7.6")
+
+    assert record["status"] == "FAIL"
+    assert record["message"] == (
+        "runs as root:root; CIS expects a dedicated non-root service group; "
+        "Log directory not o-rwx and owned by tomcat_admin"
+    )
+    assert record["evidence"]["dirs"][0]["secure"] is False
+
+
 def test_missing_log_directory_fails():
     bundle = config_bundle(stats={LOGS: {"exists": False}})
 
@@ -295,8 +328,10 @@ def test_collected_stock_logging(platform):
     # Stock conf/logging.properties logs to files; app1 has no applications.
     assert control_record(report, "7.2")["status"] == "PASS"
     assert control_record(report, "7.1")["status"] == "NA"
-    # Stock logs dir: root-owned tarball tree, not tomcat_admin.
-    assert control_record(report, "7.6")["status"] == "FAIL"
+    # app1 runs as root over a root-owned tarball tree.
+    record = control_record(report, "7.6")
+    assert record["status"] == "FAIL"
+    assert record["message"].startswith("runs as root:root;")
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)

@@ -96,7 +96,11 @@ Tomcat section 4 (configuration permissions) wants `CATALINA_HOME`,
 `tomcat_cis_audit_config_owner` (CIS: `tomcat_admin`) and in the group the
 instance runs as: the running JVM's, else its unit's `User`/`Group`
 (systemd defaults: root, the user's primary group). Override with
-`tomcat_cis_audit_service_user` / `tomcat_cis_audit_service_group`.
+`tomcat_cis_audit_service_user` / `tomcat_cis_audit_service_group`. An
+instance whose service user or group is root fails every section 4
+control and 7.6 (log directories): CIS expects a dedicated non-root service
+group, so root is never the expected group. Owner and mode problems are
+still listed per path.
 
 ### Logging
 

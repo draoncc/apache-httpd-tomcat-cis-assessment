@@ -6,7 +6,8 @@ listed by collection, `commands.permissions`), as CIS's `find -follow
 
 - owner: `tomcat_cis_audit_config_owner` (CIS: tomcat_admin);
 - group: the service group (`account.group`): the one the instance runs as,
-  or `tomcat_cis_audit_service_group`;
+  or `tomcat_cis_audit_service_group`. A root service account (user or
+  group root) FAILs every control and no group is compared;
 - mode: none of the bits CIS forbids.
 
 CIS names `$CATALINA_HOME/conf`, `logs`, `temp`, `webapps` and the config
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 
 from .. import posix
 from ..report import Control, EvidenceError, Outcome
-from ._common import service_account_of
+from ._common import root_finding, service_account_of
 
 # Policy (role vars `tomcat_cis_audit_<key>`), CIS values by default.
 POLICY_DEFAULTS = {
@@ -176,7 +177,7 @@ def _problems(entry, owner, group, forbidden):
     problems = []
     if entry.owner != owner:
         problems.append(f"owner {entry.owner}, not {owner}")
-    if entry.group != group:
+    if group is not None and entry.group != group:
         problems.append(f"group {entry.group}, not {group}")
     if granted := entry.mode & forbidden:
         problems.append(f"mode {entry.mode:04o} grants {granted:04o}")
@@ -189,7 +190,9 @@ def _check(target):
         paths = target.paths(evidence["catalina_home"], evidence["catalina_base"])
         account = service_account_of(instance)
         owner = instance.policy["config_owner"]
-        group = account["group"]
+        root = root_finding(account)
+        # A root account has no valid group: owner and mode are still judged.
+        group = None if root else account["group"]
         locations, failing = [], []
         for path in paths:
             entry = _entry(instance, path)
@@ -209,8 +212,10 @@ def _check(target):
                 "group": group,
                 "forbidden": f"{target.forbidden:04o}",
             },
-            "account": {"user": account.get("user"), "group": group},
+            "account": {"user": account.get("user"), "group": account["group"]},
         }
+        if root:
+            return Outcome("FAIL", report, "; ".join([root, *failing]))
         if failing:
             return Outcome("FAIL", report, "; ".join(failing))
         present = [loc["path"] for loc in locations if not loc.get("missing")]

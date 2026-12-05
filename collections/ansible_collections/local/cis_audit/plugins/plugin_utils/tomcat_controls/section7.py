@@ -159,15 +159,18 @@ def _secure_dir(stat, owner, group):
         stat.get("exists")
         and stat.get("isdir")
         and stat.get("owner") == owner
-        and stat.get("group") == group
+        and (group is None or stat.get("group") == group)
         and not mode & 0o007
     )
 
 
 def _log_dir_location(instance):
-    # As section 4: the config owner (policy) and the service group.
+    # As section 4: the config owner (policy) and the service group; a root
+    # service account FAILs and no group is compared.
     owner = instance.policy["config_owner"]
-    group = common.service_account_of(instance)["group"]
+    account = common.service_account_of(instance)
+    root = common.root_finding(account)
+    group = None if root else account["group"]
     dirs = [
         {"dir": d} | common.stat(instance, d) | {"secure": False}
         for d in _log_dirs(instance)
@@ -175,7 +178,11 @@ def _log_dir_location(instance):
     for entry in dirs:
         entry["secure"] = bool(_secure_dir(entry, owner, group))
     evidence = {"owner": owner, "group": group, "dirs": dirs}
-    if not all(d["secure"] for d in dirs):
+    insecure = not all(d["secure"] for d in dirs)
+    if root:
+        found = [f"Log directory not o-rwx and owned by {owner}"] if insecure else []
+        return Outcome("FAIL", evidence, "; ".join([root, *found]))
+    if insecure:
         return Outcome(
             "FAIL", evidence, f"Log directory not o-rwx and owned by {owner}:{group}"
         )
