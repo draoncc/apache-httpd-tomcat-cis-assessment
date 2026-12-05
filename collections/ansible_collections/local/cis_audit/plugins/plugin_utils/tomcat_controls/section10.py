@@ -306,21 +306,39 @@ def _app_of(instance, path):
     return posixpath.basename(path).removesuffix(".xml")
 
 
+def _app_of_path(context_path):
+    """Application a server.xml <Context path> names (Tomcat's base name:
+    "" is ROOT, "/a/b" is a#b)."""
+    return (context_path or "").strip("/").replace("/", "#") or "ROOT"
+
+
+def _context_sources(instance):
+    """(file, application, <Context> root) for every context Tomcat reads:
+    server.xml's <Context> elements, then each context file."""
+    server = instance.evidence["path"]
+    for context in instance.server_xml.getroot().iter("Context"):
+        yield server, _app_of_path(context.get("path")), context
+    for path in common.context_files(instance):
+        yield path, _app_of(instance, path), common.xml(instance, path)
+
+
 def _context_attribute(attribute, elements=("Context",), allowed=None):
     def check(instance):
         exempt = instance.policy[allowed] if allowed else []
         on = []
-        for path in common.context_files(instance):
-            if _app_of(instance, path) in exempt:
+        files = []
+        for path, app, root in _context_sources(instance):
+            if path not in files:
+                files.append(path)
+            if app in exempt:
                 continue
-            tree = common.xml(instance, path)
             for name in elements:
-                for e in common.elements(tree, name):
+                for e in common.elements(root, name):
                     if common.is_true(e.get(attribute)):
                         on.append(
                             common.location(path, e) | {attribute: e.get(attribute)}
                         )
-        evidence = {"files": common.context_files(instance), "on": on}
+        evidence = {"files": files, "on": on}
         if exempt:
             evidence["exempt"] = exempt
         if on:

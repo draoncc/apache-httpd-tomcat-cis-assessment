@@ -98,6 +98,14 @@
           certificateKeystorePassword="Molecule-Keyst0re"/>
           </SSLHostConfig></Connector>\1</Service>
 
+    # CIS 10.14: a server.xml <Context> sharing its context (app2 never
+    # runs, so Tomcat never deploys it).
+    - name: Add a crossContext Context to app2's server.xml
+      ansible.builtin.replace:
+        path: /opt/tomcat/app2/conf/server.xml
+        regexp: '(\s*)</Host>'
+        replace: '\1  <Context path="/shared" crossContext="true"/>\1</Host>'
+
     # CIS 10.6-10.8: app2 never runs, so its JVM flags come from here.
     - name: Create app2's bin directory
       ansible.builtin.file:
