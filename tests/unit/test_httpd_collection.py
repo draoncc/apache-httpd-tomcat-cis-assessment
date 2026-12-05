@@ -3,6 +3,7 @@
 from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_audit_targets,
     httpd_cgi_evidence,
+    httpd_host_commands,
     httpd_logging_evidence,
     httpd_package_evidence,
     httpd_permission_evidence,
@@ -255,3 +256,36 @@ def test_package_evidence_without_rpm_has_no_rc():
 
     assert evidence["commands"]["package_verify"]["rc"] is None
     assert "Errno 2" in evidence["commands"]["package_signature"]["stderr"]
+
+
+def _not_started(key, argv):
+    # ansible.builtin.command when the program is missing: errno as rc, the
+    # command shell-quoted as one string.
+    return {
+        "item": {"key": key, "argv": argv},
+        "cmd": " ".join(argv),
+        "rc": 2,
+        "failed": True,
+        "stdout": "",
+        "stderr": "",
+        "msg": f"[Errno 2] No such file or directory: b'{argv[0]}'",
+    }
+
+
+def test_host_commands_that_could_not_run_keep_argv_as_a_list():
+    looped = {
+        "results": [
+            _not_started("sestatus", ["sestatus"]),
+            _not_started("getsebool", ["getsebool", "-a"]),
+        ]
+    }
+
+    commands = httpd_host_commands(looped)
+
+    assert commands["sestatus"]["argv"] == ["sestatus"]
+    assert commands["getsebool"] == {
+        "argv": ["getsebool", "-a"],
+        "rc": None,
+        "stdout": "",
+        "stderr": "[Errno 2] No such file or directory: b'getsebool'",
+    }

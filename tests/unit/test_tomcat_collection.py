@@ -218,3 +218,31 @@ def test_commands_keep_argv_rc_and_output_and_skipped_ones_left_out():
             "stderr": "find: 'x': No such file or directory",
         }
     }
+
+
+def test_commands_that_could_not_run_keep_argv_as_a_list():
+    # ansible.builtin.command when the program is missing: errno as rc, the
+    # command shell-quoted as one string.
+    missing = {
+        "cmd": f"find {BASE}/webapps",
+        "rc": 2,
+        "failed": True,
+        "stdout": "",
+        "stderr": "",
+        "msg": "[Errno 2] No such file or directory: b'find'",
+    }
+
+    evidence = tomcat_instance_evidence(
+        _candidate(),
+        PATHS,
+        {"msg": "skipped"},
+        {"skipped": True},
+        commands={"webapps": missing},
+    )
+
+    assert evidence["commands"]["webapps"] == {
+        "argv": ["find", f"{BASE}/webapps"],
+        "rc": None,
+        "stdout": "",
+        "stderr": "[Errno 2] No such file or directory: b'find'",
+    }

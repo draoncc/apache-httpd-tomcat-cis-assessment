@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from functools import cached_property
 
-from .posix import privilege
+from .posix import privilege, started
 from .redaction import is_secret_name
 from .report import EvidenceError
 
@@ -214,7 +214,7 @@ def command(commands, key, ok_rcs=(0,)):
     result = commands.get(key)
     if not result or "stdout" not in result:
         raise EvidenceError(f"Command '{key}' was not collected")
-    if result.get("rc") not in ok_rcs:
+    if started(result).get("rc") not in ok_rcs:
         argv = " ".join(result.get("argv") or [key])
         raise EvidenceError(
             privilege(

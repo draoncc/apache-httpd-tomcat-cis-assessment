@@ -152,3 +152,20 @@ def test_uncollected_app_base_listing_is_an_error():
     del bundle["instances"][0]["commands"]["app_bases"]
 
     assert _extraneous(bundle)["status"] == "ERROR"
+
+
+def test_app_base_listing_that_could_not_run_shows_the_command_as_typed():
+    bundle = config_bundle()
+    bundle["instances"][0]["commands"]["app_bases"] = {
+        "argv": ["find", APP_BASE],
+        "rc": None,
+        "stdout": "",
+        "stderr": "[Errno 2] No such file or directory: b'find'",
+    }
+
+    record = _extraneous(bundle)
+
+    assert record["status"] == "ERROR"
+    assert record["message"] == (
+        f"find {APP_BASE} could not run: [Errno 2] No such file or directory: b'find'"
+    )

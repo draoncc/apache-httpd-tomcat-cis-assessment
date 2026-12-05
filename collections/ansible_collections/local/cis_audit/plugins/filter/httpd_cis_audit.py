@@ -22,27 +22,12 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.policy import (
     coerce_policy,
     policy_var_names,
 )
+from ansible_collections.local.cis_audit.plugins.plugin_utils.posix import (
+    command_record as _command,
+)
 
 _DEFINE = re.compile(r'-D (?P<name>\w+)="(?P<value>[^"]*)"')
 _VERSION = re.compile(r"Server version: Apache/(?P<version>\S+)")
-
-
-def _command(result):
-    # A command that could not start (e.g. not installed) has the errno as
-    # rc and the reason only in msg: report rc null, the reason as stderr.
-    if result.get("msg", "").startswith("[Errno"):
-        return {
-            "argv": result.get("cmd"),
-            "rc": None,
-            "stdout": "",
-            "stderr": result["msg"],
-        }
-    return {
-        "argv": result.get("cmd"),
-        "rc": result.get("rc"),
-        "stdout": result.get("stdout", ""),
-        "stderr": result.get("stderr") or result.get("msg", ""),
-    }
 
 
 def _file(result):
