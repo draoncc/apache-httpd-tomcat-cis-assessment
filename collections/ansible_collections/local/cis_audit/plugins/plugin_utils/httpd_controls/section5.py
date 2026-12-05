@@ -2,6 +2,7 @@
 
 import fnmatch
 import ipaddress
+import itertools
 import posixpath
 import re
 
@@ -320,17 +321,50 @@ _PROBED_EXTENSIONS = (
     *("bak", "old", "orig", "save", "swp", "tmp", "config", "conf", "ini"),
     *("inc", "log", "sql", "db", "sh", "py", "php", "pl", "cgi", "exe"),
     *("tar", "gz", "zip", "git", "svn", "htaccess", "htpasswd"),
+    *("asp", "aspx", "jsp"),
 )
 _EVERY_FILE = ("index.html", "index.bak", "README", ".htaccess", "a.b.c")
 
 
 def _reached(pattern, approved):
-    """Unapproved extensions (`(none)` for a name without one) whose files
-    `pattern` matches."""
-    words = re.findall(r"[a-z0-9]+", pattern.pattern.lower())
+    """Unapproved extensions (`(none)` for a name without one) of probed
+    files `pattern` matches: `index.<ext>`, and `index.<word>.<ext>` for
+    words of the regex, so an unanchored `\\.css` reaches x.css.php."""
+    words = dict.fromkeys(re.findall(r"[a-z0-9]+", pattern.pattern.lower()))
     probes = dict.fromkeys((*_PROBED_EXTENSIONS, *words))
-    reached = [e for e in probes if e not in approved and pattern.search(f"index.{e}")]
+    stems = ["index", *(f"index.{w}" for w in words)]
+    reached = [
+        e
+        for e in probes
+        if e not in approved and any(pattern.search(f"{s}.{e}") for s in stems)
+    ]
     return reached + ["(none)"] * bool(pattern.search("index"))
+
+
+# A grant shown to match only files with listed extensions: `\.ext$` or
+# `\.(ext|...)$`, optionally after `^`, `.*` or `.+`.
+_LISTED = re.compile(
+    r"\^?(?:\.[*+])?\\\.(?:\((?:\?:)?(?P<alternatives>[^()]*)\)|(?P<one>[^()|]*))\$"
+)
+# One alternative: letters and digits, each possibly optional (`jpe?g`).
+_LITERAL = re.compile(r"(?:[A-Za-z0-9]\??)+")
+
+
+def _listed_extensions(pattern):
+    """Every extension a grant regex matches, or None when it can't be shown
+    to match listed extensions only."""
+    match = _LISTED.fullmatch(pattern)
+    if match is None:
+        return None
+    alternatives = (match["alternatives"] or match["one"]).split("|")
+    if not all(_LITERAL.fullmatch(a) for a in alternatives):
+        return None
+    extensions = []
+    for alternative in alternatives:
+        tokens = re.findall(r"([A-Za-z0-9])(\??)", alternative)
+        choices = [(c, "") if optional else (c,) for c, optional in tokens]
+        extensions += ["".join(p) for p in itertools.product(*choices)]
+    return list(dict.fromkeys(extensions))
 
 
 def _extensions_evidence(instance):
@@ -356,10 +390,15 @@ def _extensions_evidence(instance):
             ):
                 evidence["deny_all"] = section_tag(section)
         elif grants(instance.inside(section)):
+            listed = _listed_extensions(section.args[-1])
+            unlisted = [e for e in listed or [] if e.lower() not in approved]
             evidence["grants"].append(
                 {
                     "section": section_tag(section),
-                    "reached": _reached(pattern, approved),
+                    "extensions": listed,
+                    "reached": list(
+                        dict.fromkeys(unlisted + _reached(pattern, approved))
+                    ),
                 }
             )
     return evidence
@@ -377,6 +416,12 @@ def _judge_extensions(evidence):
     if reaching:
         return "FAIL", "; ".join(
             f"{g['section']} grants {', '.join(g['reached'])}" for g in reaching
+        )
+    unshown = [g["section"] for g in granting if g["extensions"] is None]
+    if unshown:
+        return None, (
+            f"can't show {', '.join(unshown)} grants only approved extensions;"
+            " no probed unapproved extension reached"
         )
     return "PASS", (
         f"{evidence['deny_all']} denies every file;"
