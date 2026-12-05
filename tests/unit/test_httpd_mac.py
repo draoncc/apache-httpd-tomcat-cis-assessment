@@ -121,7 +121,7 @@ def test_selinux_control_without_collected_evidence_errors(control_id):
 
 @pytest.mark.parametrize(
     ("control_id", "command"),
-    [("11.2", "ps"), ("11.3", "semodule_list"), ("11.4", "getsebool")],
+    [("11.3", "semodule_list"), ("11.4", "getsebool")],
 )
 def test_selinux_control_with_failed_command_errors(control_id, command):
     failed = _ran("", rc=1, stderr="Permission denied")
@@ -158,16 +158,24 @@ def test_empty_module_list_errors():
     assert "no modules" in record["message"]
 
 
+# `ps -o pid=,label=,comm= -p <master> --ppid <master>`: this instance only.
 PS_SELINUX = """\
-      1 systemd         system_u:system_r:init_t:s0
-    812 sshd            system_u:system_r:sshd_t:s0-s0:c0.c1023
-   1366 httpd           system_u:system_r:httpd_t:s0
-   1368 httpd           system_u:system_r:unconfined_service_t:s0
+   1366 system_u:system_r:httpd_t:s0                httpd
+   1368 system_u:system_r:unconfined_service_t:s0   httpd
 """
 
 
+def _processes(stdout, rc=0, running=True):
+    bundle = _bundle()
+    [instance] = bundle["instances"]
+    instance["running"] = running
+    if stdout is not None:
+        instance["commands"]["processes"] = _ran(stdout, rc=rc)
+    return bundle
+
+
 def test_httpd_process_contexts_are_manual_with_evidence():
-    record = _record(_bundle(ps=_ran(PS_SELINUX)), "11.2")
+    record = _record(_processes(PS_SELINUX), "11.2")
 
     assert record["status"] == "MANUAL"
     assert record["evidence"] == {
@@ -184,43 +192,68 @@ def test_httpd_process_contexts_are_manual_with_evidence():
 
 
 PS_CONFINED = """\
-      1 systemd         system_u:system_r:init_t:s0
-   1366 httpd           system_u:system_r:httpd_t:s0
-   1367 httpd           system_u:system_r:httpd_t:s0
+   1366 system_u:system_r:httpd_t:s0 httpd
+   1367 system_u:system_r:httpd_t:s0 httpd
 """
 
 
 def test_every_apache_process_in_httpd_t_is_judged_pass():
-    record = _record(_bundle(ps=_ran(PS_CONFINED)), "11.2")
+    record = _record(_processes(PS_CONFINED), "11.2")
 
     assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
     assert "all 2 Apache processes run in httpd_t" in record["message"]
 
 
 def test_apache_process_outside_httpd_t_is_judged_fail_naming_it():
-    record = _record(_bundle(ps=_ran(PS_SELINUX)), "11.2")
+    record = _record(_processes(PS_SELINUX), "11.2")
 
     assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
     assert "1 not in httpd_t: 1368 (unconfined_service_t)" in record["message"]
 
 
-def test_no_apache_process_is_no_verdict():
-    record = _record(_bundle(ps=_ran("      1 systemd         init_t\n")), "11.2")
+def test_other_apache_processes_on_the_host_are_not_judged():
+    # Another instance's unconfined httpd is in the host-wide ps, not in
+    # this instance's processes.
+    bundle = _processes(PS_CONFINED)
+    bundle["host"]["commands"]["ps"] = _ran(
+        "   2001 httpd           system_u:system_r:unconfined_service_t:s0\n"
+    )
+
+    record = _record(bundle, "11.2")
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert [p["pid"] for p in record["evidence"]["processes"]] == [1366, 1367]
+
+
+@pytest.mark.parametrize(
+    "bundle",
+    [
+        pytest.param(_processes(None, running=False), id="stopped"),
+        pytest.param(_processes("", rc=1), id="exited"),
+    ],
+)
+def test_no_apache_process_is_no_verdict(bundle):
+    record = _record(bundle, "11.2")
 
     assert (record["status"], record["verdict"]) == ("MANUAL", None)
     assert "no Apache processes" in record["message"]
 
 
+def test_running_instance_without_its_processes_errors():
+    record = _record(_processes(None), "11.2")
+
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
+
+
 PS_UNLABELED = """\
-      1 systemd         kernel
-    210 httpd           kernel
-    211 httpd           -
+    210 kernel httpd
+    211 -      httpd
 """
 
 
 def test_processes_without_an_selinux_context_are_no_verdict_not_fail():
     # SELinux off, or a container on a host without it: nothing to judge.
-    record = _record(_bundle(ps=_ran(PS_UNLABELED)), "11.2")
+    record = _record(_processes(PS_UNLABELED), "11.2")
 
     assert (record["status"], record["verdict"]) == ("MANUAL", None)
     assert "no SELinux context: 210 (kernel), 211 (-)" in record["message"]
