@@ -2,6 +2,7 @@
 instance (collected files, listings, metadata) and its config."""
 
 import posixpath
+from dataclasses import dataclass
 
 from lxml import etree
 
@@ -51,25 +52,51 @@ def webapps(instance):
     return listing(result, "webapps listing")
 
 
+@dataclass(frozen=True)
+class Application:
+    """One deployed application: the `host` (Host name) that deploys it,
+    its `name`, its `location` on disk and its `kind` (`directory` or
+    `war`)."""
+
+    host: str | None
+    name: str
+    location: str
+    kind: str
+
+    def file(self, kind):
+        """The application's own config file of `kind` (`APP_FILES`)."""
+        return posixpath.join(self.location, APP_FILES[kind])
+
+
+def _webapps_host(instance, appbase):
+    """Name of the Host whose appBase is `appbase`; None when none is."""
+    base = instance.evidence["catalina_base"]
+    for host in instance.server_xml.getroot().iter("Host"):
+        found = posixpath.normpath(posixpath.join(base, host.get("appBase", "webapps")))
+        if found == appbase:
+            return host.get("name")
+    return None
+
+
 def applications(instance):
-    """Application directory names under <CATALINA_BASE>/webapps, sorted,
-    from `commands.webapps`; none when that directory does not exist."""
+    """Application directories under <CATALINA_BASE>/webapps, by name,
+    from `commands.webapps`: `Application` records; none when that
+    directory does not exist."""
     appbase = base_path(instance, "webapps")
-    return sorted(
-        posixpath.basename(e.path)
+    locations = sorted(
+        e.path
         for e in webapps(instance).entries
         if e.type == "d" and posixpath.dirname(e.path) == appbase
     )
+    if not locations:
+        return []
+    host = _webapps_host(instance, appbase)
+    return [Application(host, posixpath.basename(p), p, "directory") for p in locations]
 
 
 def base_path(instance, *parts):
     """A path under CATALINA_BASE."""
     return posixpath.join(instance.evidence["catalina_base"], *parts)
-
-
-def app_path(instance, app, kind):
-    """Application `app`'s own config file of `kind` (`APP_FILES`)."""
-    return base_path(instance, "webapps", app, APP_FILES[kind])
 
 
 def _listed(instance, path):
@@ -144,7 +171,7 @@ def descriptors(instance):
 def context_files(instance):
     """Every context.xml the instance reads: conf/context.xml, context
     descriptors, and each application's META-INF/context.xml."""
-    apps = [app_path(instance, a, "context") for a in applications(instance)]
+    apps = [a.file("context") for a in applications(instance)]
     return [base_path(instance, "conf", "context.xml"), *descriptors(instance)] + [
         p for p in apps if exists(instance, p)
     ]
