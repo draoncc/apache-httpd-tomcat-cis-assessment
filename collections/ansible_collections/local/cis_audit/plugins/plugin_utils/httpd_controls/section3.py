@@ -10,6 +10,7 @@ import posixpath
 
 from .. import posix
 from ..report import Control, EvidenceError, Outcome, manual
+from ._common import none_found
 
 # Shared by unrelated daemons; CIS 3.1 rationale rules them out.
 SHARED_ACCOUNTS = ("nobody", "daemon")
@@ -22,8 +23,6 @@ INVALID_SHELLS = (
 )
 # Listed entries per record; the count is always complete.
 MAX_ENTRIES = 25
-# Entries a verdict's message names.
-NAMED_ENTRIES = 5
 
 
 def _workers(instance):
@@ -121,14 +120,11 @@ def _entries(found, **evidence):
     }
 
 
-def _offending(evidence):
+def _judge_entries(evidence):
     """Judge `_entries` evidence: PASS with no entry, FAIL naming the first few."""
-    count = evidence["count"]
-    if not count:
-        return "PASS", "none found"
-    named = [e["path"] for e in evidence["entries"][:NAMED_ENTRIES]]
-    more = ", ..." if count > len(named) else ""
-    return "FAIL", f"{count} found: {', '.join(named)}{more}"
+    return none_found(
+        evidence["entries"], count=evidence["count"], name=lambda e: e["path"]
+    )
 
 
 def _owners(instance):
@@ -365,7 +361,9 @@ CONTROLS = (
         level=1,
         automated=False,
         section=3,
-        check=manual("Review entries writable by other", _other_writable, _offending),
+        check=manual(
+            "Review entries writable by other", _other_writable, _judge_entries
+        ),
     ),
     Control(
         id="3.7",
@@ -429,7 +427,7 @@ CONTROLS = (
         check=manual(
             "Review entries group-writable outside DocumentRoots",
             _group_writable,
-            _offending,
+            _judge_entries,
         ),
     ),
     Control(
@@ -442,7 +440,7 @@ CONTROLS = (
         check=manual(
             "Review DocumentRoot entries writable by the Apache group",
             _document_root_group_writable,
-            _offending,
+            _judge_entries,
         ),
     ),
     Control(
