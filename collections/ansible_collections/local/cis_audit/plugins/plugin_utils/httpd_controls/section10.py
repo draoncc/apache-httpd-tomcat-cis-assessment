@@ -1,7 +1,7 @@
 """CIS section 10: Request Limits."""
 
 from ..report import Control
-from ._common import bounded
+from ._common import bounded, integer, size
 
 # Policy (role vars `httpd_cis_audit_<key>`), CIS values by default.
 POLICY_DEFAULTS = {
@@ -12,10 +12,10 @@ POLICY_DEFAULTS = {
 }
 
 
-def _request_limit(name, default, low, policy_key):
+def _request_limit(name, default, low, policy_key, parse=integer):
     def check(instance):
         high = instance.policy[policy_key]
-        return bounded(instance, name, default, low, high, required=True)
+        return bounded(instance, name, default, low, high, parse, required=True)
 
     return check
 
@@ -53,6 +53,10 @@ CONTROLS = (
         level=2,
         automated=True,
         section=10,
-        check=_request_limit("LimitRequestBody", 0, 1, "limit_request_body_max"),
+        # Only LimitRequestBody takes size suffixes; httpd reads the other
+        # three with atoi.
+        check=_request_limit(
+            "LimitRequestBody", 0, 1, "limit_request_body_max", parse=size
+        ),
     ),
 )
