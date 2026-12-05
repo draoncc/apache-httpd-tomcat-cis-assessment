@@ -106,7 +106,7 @@
         regexp: '(\s*)</Host>'
         replace: '\1  <Context path="/shared" crossContext="true"/>\1</Host>'
 
-    # CIS 10.6-10.8: app2 never runs, so its JVM flags come from here.
+    # CIS 10.6: app2 never runs, so its JVM flags come from here.
     - name: Create app2's bin directory
       ansible.builtin.file:
         path: /opt/tomcat/app2/bin
@@ -116,7 +116,7 @@
     - name: Set a JVM flag in app2's setenv.sh
       ansible.builtin.copy:
         content: |
-          CATALINA_OPTS="$CATALINA_OPTS -Dorg.apache.catalina.connector.RECYCLE_FACADES=true"
+          CATALINA_OPTS="$CATALINA_OPTS -Dorg.apache.catalina.STRICT_SERVLET_COMPLIANCE=true"
         dest: /opt/tomcat/app2/bin/setenv.sh
         mode: "0755"
 

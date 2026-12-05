@@ -294,6 +294,31 @@ def _jvm_properties(*names):
     return check
 
 
+def _connector_settings(message, **defaults):
+    """MANUAL with every Connector's attributes `defaults` ({name: Tomcat's
+    default}), the default shown where one isn't set."""
+
+    def check(instance):
+        connectors = [
+            common.location(instance.evidence["path"], c)
+            | {
+                "port": c.get("port"),
+                "protocol": c.get("protocol"),
+                "attributes": {
+                    name: {
+                        "value": c.get(name, default),
+                        "default": name not in c.attrib,
+                    }
+                    for name, default in defaults.items()
+                },
+            }
+            for c in common.connectors(instance)
+        ]
+        return Outcome("MANUAL", {"connectors": connectors}, message)
+
+    return check
+
+
 def _int(connector, attribute, default, instance):
     value = connector.get(attribute)
     if value is None:
@@ -497,7 +522,24 @@ def _web_xml_settings(instance):
     return common.unless_inspected(outcome, deployed)
 
 
-def _controls():
+_TOMCAT_9_FACADES = _jvm_properties("org.apache.catalina.connector.RECYCLE_FACADES")
+_TOMCAT_9_DELIMITERS = _jvm_properties(
+    "org.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH",
+    "org.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH",
+)
+# Tomcat 10.1 dropped those system properties for Connector attributes.
+_TOMCAT_10_1_FACADES = _connector_settings(
+    "Check each Connector's discardFacades is true", discardFacades="true"
+)
+_TOMCAT_10_1_DELIMITERS = _connector_settings(
+    "Check each Connector's allowBackslash is false and encodedSolidusHandling "
+    "is reject",
+    allowBackslash="false",
+    encodedSolidusHandling="reject",
+)
+
+
+def _controls(facades, delimiters):
     return (
         Control(
             "10.1",
@@ -544,7 +586,7 @@ def _controls():
             1,
             False,
             10,
-            _jvm_properties("org.apache.catalina.connector.RECYCLE_FACADES"),
+            facades,
         ),
         Control(
             "10.8",
@@ -552,10 +594,7 @@ def _controls():
             2,
             False,
             10,
-            _jvm_properties(
-                "org.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH",
-                "org.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH",
-            ),
+            delimiters,
         ),
         Control(
             "10.9",
@@ -638,5 +677,5 @@ def _controls():
     )
 
 
-TOMCAT_9 = _controls()
-TOMCAT_10_1 = _controls()
+TOMCAT_9 = _controls(_TOMCAT_9_FACADES, _TOMCAT_9_DELIMITERS)
+TOMCAT_10_1 = _controls(_TOMCAT_10_1_FACADES, _TOMCAT_10_1_DELIMITERS)
