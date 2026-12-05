@@ -1,5 +1,6 @@
 """CIS section 10: Miscellaneous Configuration Settings."""
 
+import ipaddress
 import posixpath
 import re
 
@@ -20,9 +21,15 @@ POLICY_DEFAULTS = {
     "security_listener_minimum_umask": "0007",
 }
 
-REMOTE_ADDR_VALVES = (
-    "org.apache.catalina.valves.RemoteAddrValve",
-    "org.apache.catalina.valves.RemoteCIDRValve",
+REMOTE_ADDR_VALVE = "org.apache.catalina.valves.RemoteAddrValve"
+REMOTE_ADDR_VALVES = (REMOTE_ADDR_VALVE, "org.apache.catalina.valves.RemoteCIDRValve")
+# CIS 10.2: sample public addresses, IPv6 also as Java's getRemoteAddr()
+# spells it. An allow list admitting any of them is open to any address.
+PUBLIC_ADDRESSES = (
+    "8.8.8.8",
+    "193.0.14.129",
+    "2001:4860:4860::8888",
+    "2001:4860:4860:0:0:0:0:8888",
 )
 MEMORY_LEAK_LISTENER = "org.apache.catalina.core.JreMemoryLeakPreventionListener"
 SECURITY_LISTENER = "org.apache.catalina.security.SecurityListener"
@@ -42,18 +49,60 @@ def _is_ajp(connector):
 
 def _remote_addr_valves(tree, path):
     return [
-        common.location(path, v) | {"allow": v.get("allow"), "deny": v.get("deny")}
+        common.location(path, v)
+        | {
+            "className": v.get("className"),
+            "allow": v.get("allow"),
+            "deny": v.get("deny"),
+        }
         for v in common.elements(tree, "Valve")
         if v.get("className") in REMOTE_ADDR_VALVES
     ]
 
 
+def _matcher(valve, attribute):
+    """Predicate on an address for the valve's `attribute` list: a regular
+    expression matching the whole address (RemoteAddrValve), else
+    comma-separated CIDR blocks (RemoteCIDRValve)."""
+    value = valve[attribute]
+    if not value:
+        return lambda address: False
+    where = f"{valve['file']}:{valve['line']}: {attribute}={value!r}"
+    if valve["className"] == REMOTE_ADDR_VALVE:
+        try:
+            pattern = re.compile(value)
+        except re.error as exc:
+            raise EvidenceError(f"{where} is not a regular expression") from exc
+        return lambda address: pattern.fullmatch(address) is not None
+    try:
+        networks = [
+            ipaddress.ip_network(n.strip(), strict=False)
+            for n in value.split(",")
+            if n.strip()
+        ]
+    except ValueError as exc:
+        raise EvidenceError(f"{where} is not a list of CIDR blocks") from exc
+    return lambda address: any(ipaddress.ip_address(address) in n for n in networks)
+
+
+def _admits_public(valve):
+    """Whether the valve lets a sample public address through: allowed and
+    not denied."""
+    allow, deny = _matcher(valve, "allow"), _matcher(valve, "deny")
+    return any(allow(a) and not deny(a) for a in PUBLIC_ADDRESSES)
+
+
 def _admin_restricted(instance):
     valves = _remote_addr_valves(instance.server_xml, instance.evidence["path"])
     allowing = [v for v in valves if v["allow"]]
-    evidence = {"valves": valves}
+    evidence = {"valves": valves, "public_addresses": list(PUBLIC_ADDRESSES)}
     if not allowing:
         return Outcome("FAIL", evidence, "No RemoteAddrValve allow list in server.xml")
+    if open_valves := [v for v in allowing if _admits_public(v)]:
+        evidence["open"] = open_valves
+        return Outcome(
+            "FAIL", evidence, "RemoteAddrValve allow list admits public addresses"
+        )
     return Outcome("PASS", evidence, "RemoteAddrValve restricts access in server.xml")
 
 
