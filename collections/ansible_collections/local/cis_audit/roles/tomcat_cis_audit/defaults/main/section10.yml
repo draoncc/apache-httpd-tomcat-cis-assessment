@@ -28,7 +28,8 @@ tomcat_cis_audit_connection_timeout: 60000
 tomcat_cis_audit_max_http_header_size: 8192
 
 # CIS 10.13: applications allowed privileged="true" (by webapps directory
-# or context descriptor name).
+# or context descriptor name, or server.xml <Context path> without its
+# leading "/").
 tomcat_cis_audit_privileged_apps: [manager, host-manager]
 
 # CIS 10.17: OS users the SecurityListener must refuse (checkedOsUsers),

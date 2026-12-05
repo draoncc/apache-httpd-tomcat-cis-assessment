@@ -6,7 +6,14 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 )
 from collected import PLATFORMS
 from policy import only_tomcat
-from tomcat_bundle import BASE, RUN, control_record, server_xml, tomcat_collected
+from tomcat_bundle import (
+    BASE,
+    RUN,
+    SERVER_XML,
+    control_record,
+    server_xml,
+    tomcat_collected,
+)
 from tomcat_config_bundle import CONF, app_file, config_bundle
 
 MEMORY_LEAK = (
@@ -168,6 +175,46 @@ def test_context_descriptors_are_judged_too():
 def test_manager_may_run_privileged_by_policy():
     privileged = '<Context privileged="true"/>'
     bundle = config_bundle(apps={"manager": {"context": privileged}})
+
+    assert _status(bundle, "10.13") == "PASS"
+    assert _status(bundle, "10.13", {"privileged_apps": []}) == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("control_id", "bad"),
+    [
+        ("10.12", '<Context path="/shop"><Resources allowLinking="true"/></Context>'),
+        ("10.12", '<Context path="/shop" allowLinking="true"/>'),
+        ("10.13", '<Context path="/shop" privileged="true"/>'),
+        ("10.14", '<Context path="/shop" crossContext="true"/>'),
+    ],
+)
+def test_server_xml_context_attribute_on_fails(control_id, bad):
+    bundle = config_bundle(_server(host=f"\n        {bad}\n      "))
+
+    record = _record(bundle, control_id)
+
+    assert record["status"] == "FAIL"
+    # _server puts the Host on line 7; the Context sits on the next line.
+    assert record["evidence"]["on"] == [
+        record["evidence"]["on"][0] | {"file": SERVER_XML, "line": 8}
+    ]
+
+
+@pytest.mark.parametrize("control_id", ["10.12", "10.13", "10.14"])
+def test_compliant_server_xml_context_passes(control_id):
+    good = '<Context path="/shop" allowLinking="false" crossContext="false"/>'
+    bundle = config_bundle(_server(host=good))
+
+    record = _record(bundle, control_id)
+
+    assert record["status"] == "PASS"
+    assert SERVER_XML in record["evidence"]["files"]
+
+
+def test_manager_in_server_xml_may_run_privileged_by_policy():
+    host = '<Context path="/manager" privileged="true"/>'
+    bundle = config_bundle(_server(host=host))
 
     assert _status(bundle, "10.13") == "PASS"
     assert _status(bundle, "10.13", {"privileged_apps": []}) == "FAIL"
