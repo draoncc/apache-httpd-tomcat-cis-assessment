@@ -13,6 +13,7 @@ from ._common import (
     named,
     none_found,
     root_single,
+    section_tag,
     sections_with_access,
     where,
     where_section,
@@ -228,10 +229,6 @@ def _listen_specific(instance):
     return Outcome("PASS", evidence, "Every Listen names a specific IP address")
 
 
-def _label(section):
-    return f"<{' '.join((section.name, *section.args))}>"
-
-
 def _covers(section, path):
     """Whether `section` applies to `path`. `<Files wildcard>` matches its
     file name; a regex section (`<FilesMatch>`, `<DirectoryMatch>`,
@@ -292,10 +289,10 @@ def _hidden(word):
                 covers = _covers(section, path)
             except re.error:
                 if mentions(section):
-                    unreadable.append(_label(section))
+                    unreadable.append(section_tag(section))
                 continue
             if covers and denies(instance.inside(section)):
-                denying.append(_label(section))
+                denying.append(section_tag(section))
         return evidence | {"denying": denying, "unreadable": unreadable}
 
     def judge(evidence):
@@ -347,7 +344,7 @@ def _extensions_evidence(instance):
         try:
             pattern = re.compile(section.args[-1]) if section.args else None
         except re.error:
-            evidence["unreadable"].append(_label(section))
+            evidence["unreadable"].append(section_tag(section))
             continue
         if pattern is None:
             continue
@@ -355,10 +352,13 @@ def _extensions_evidence(instance):
             if denies(instance.inside(section)) and all(
                 map(pattern.search, _EVERY_FILE)
             ):
-                evidence["deny_all"] = _label(section)
+                evidence["deny_all"] = section_tag(section)
         elif grants(instance.inside(section)):
             evidence["grants"].append(
-                {"section": _label(section), "reached": _reached(pattern, approved)}
+                {
+                    "section": section_tag(section),
+                    "reached": _reached(pattern, approved),
+                }
             )
     return evidence
 

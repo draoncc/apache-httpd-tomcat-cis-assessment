@@ -44,7 +44,7 @@ import re
 from dataclasses import dataclass
 
 from ..report import Control, EvidenceError, Outcome, manual
-from ._common import where
+from ._common import section_tag, where
 
 # Policy (role vars `httpd_cis_audit_<key>`), CIS values by default.
 POLICY_DEFAULTS = {
@@ -101,9 +101,7 @@ def _tls_contexts(instance):
     if _engine_on(engine):
         contexts.append(_Context("server", engine.file, engine.line))
     for vhost in instance.sections("VirtualHost"):
-        context = _Context(
-            f"<{' '.join((vhost.name, *vhost.args))}>", vhost.file, vhost.line, vhost
-        )
+        context = _Context(section_tag(vhost), vhost.file, vhost.line, vhost)
         if not vhost.scope and _engine_on(_effective(instance, context, "SSLEngine")):
             contexts.append(context)
     return contexts
@@ -546,7 +544,7 @@ def _plain_http(instance):
     redirects = ("Redirect", "RedirectMatch", "RedirectPermanent", "RewriteRule")
     hosts = [
         {
-            "context": f"<{' '.join((v.name, *v.args))}>",
+            "context": section_tag(v),
             "file": v.file,
             "line": v.line,
             "redirects": [
