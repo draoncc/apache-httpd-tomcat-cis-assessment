@@ -276,9 +276,9 @@ def _ht_files_denied(instance):
 
 
 def _hidden(word):
-    """5.11/5.12, judged like 5.10: a server-level section covering `.<word>`
-    paths denies access. Gives (collect, judge)."""
-    path = f"/var/www/html/.{word}"
+    """5.11/5.12, judged like 5.10: server-level sections deny `.<word>` and a
+    file inside it (`.<word>/config`) under every DocumentRoot. Gives
+    (collect, judge)."""
     names = ("Files", "FilesMatch", "DirectoryMatch")
 
     def mentions(section):
@@ -286,29 +286,46 @@ def _hidden(word):
 
     def collect(instance):
         evidence = sections_with_access(instance, (*names, "Directory"), mentions)
-        denying, unreadable = [], []
+        paths = [
+            posixpath.join(root, f".{word}", *inner)
+            for root in instance.document_roots
+            for inner in ((), ("config",))
+        ]
+        denying, unreadable, uncovered = [], [], list(paths)
         for section in _server_sections(instance, names):
             try:
-                covers = _covers(section, path)
+                covered = [p for p in paths if _covers(section, p)]
             except re.error:
                 if mentions(section):
                     unreadable.append(section_tag(section))
                 continue
-            if covers and denies(instance.inside(section)):
+            if covered and denies(instance.inside(section)):
                 denying.append(section_tag(section))
-        return evidence | {"denying": denying, "unreadable": unreadable}
+                uncovered = [p for p in uncovered if p not in covered]
+        return evidence | {
+            "probed": paths,
+            "denying": denying,
+            "uncovered": uncovered,
+            "unreadable": unreadable,
+        }
 
     def judge(evidence):
-        if evidence["denying"]:
-            return "PASS", f"{', '.join(evidence['denying'])} denies .{word} paths"
+        uncovered = ", ".join(evidence["uncovered"])
+        if not evidence["probed"]:
+            return None, "no DocumentRoot to probe"
+        if not uncovered:
+            return "PASS", (
+                f"{', '.join(evidence['denying'])} denies .{word} paths"
+                " under every DocumentRoot"
+            )
         if evidence["unreadable"]:
             return None, (
                 f"can't judge the regex of {', '.join(evidence['unreadable'])};"
-                f" no other server-level section denies .{word} paths"
+                f" no other server-level section denies {uncovered}"
             )
         return "FAIL", (
             "no server-level <DirectoryMatch>, <FilesMatch> or <Files>"
-            f" denies .{word} paths"
+            f" denies {uncovered}"
         )
 
     return collect, judge
