@@ -1,7 +1,8 @@
 ---
 # Stock config: no xpoweredBy, no Server header, no Throwable error-page,
-# no TRACE security-constraint. app1's CATALINA_BASE deploys no
-# application, Tomcat 9 the stock ones.
+# no TRACE security-constraint. app1 deploys one application, shop, from
+# its shop.example Host's appBase, with both of its own; Tomcat 9 deploys
+# the stock ones.
 - name: Assert section 2 Level 2 controls (converge report)
   vars:
     records: "{{ molecule_converge_report.records }}"
@@ -28,11 +29,14 @@
     records: "{{ molecule_report.records }}"
     app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | list }}"
     tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | list }}"
+    app1_stack_traces: "{{ app1 | selectattr('control_id', 'eq', '2.5') | first }}"
     app1_trace: "{{ app1 | selectattr('control_id', 'eq', '2.6') | first }}"
     tomcat9_trace: "{{ tomcat9 | selectattr('control_id', 'eq', '2.6') | first }}"
   ansible.builtin.assert:
     that:
-      - (app1 + tomcat9) | selectattr('control_id', 'eq', '2.5') | map(attribute='status') | unique | list == ['FAIL']
+      - app1_stack_traces.status == 'PASS'
+      - app1_stack_traces.evidence.applications | map(attribute='file') | list == ['/srv/app1-shop/shop/WEB-INF/web.xml']
+      - tomcat9 | selectattr('control_id', 'eq', '2.5') | map(attribute='status') | list == ['FAIL']
       - app1_trace.status == 'PASS'
       - tomcat9_trace.status == 'FAIL'
       - "'/opt/tomcat9/webapps/ROOT/WEB-INF/web.xml' in tomcat9_trace.evidence.web_xml"

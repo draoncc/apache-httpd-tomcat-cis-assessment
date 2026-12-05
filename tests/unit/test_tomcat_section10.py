@@ -650,7 +650,7 @@ def test_collected_stock_config(platform):
     assert status["10.2"] == "FAIL"
     assert status["10.11"] == "FAIL"
     assert status["10.17"] == "FAIL"  # commented out
-    assert status["10.18"] == "NA"  # app1 has no applications
+    assert status["10.18"] == "PASS"  # app1's shop (shop.example Host)
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)

@@ -1,7 +1,9 @@
 ---
 # Section 1 is Level 2: only the converge report (all levels) carries it.
-# app1's CATALINA_BASE has an empty webapps; the stock applications sit in
-# the shared CATALINA_HOME. Tomcat 9 (base = home) deploys them.
+# app1's CATALINA_BASE has an empty webapps and its shop.example Host
+# deploys shop from /srv/app1-shop (prepare.yml); the stock applications
+# sit in the shared CATALINA_HOME, which no Host of app1 deploys. Tomcat 9
+# (base = home) deploys them.
 - name: Assert section 1 on every instance
   vars:
     records: "{{ molecule_converge_report.records }}"
@@ -15,7 +17,8 @@
   ansible.builtin.assert:
     that:
       - app1_1_1.status == 'MANUAL'
-      - app1_1_1.evidence.extraneous == stock | map('regex_replace', '^', '/opt/tomcat/apache-tomcat-10.1.34/webapps/') | list
+      - app1_1_1.evidence.extraneous == []
+      - "app1_1_1.evidence.applications == [{'host': 'shop.example', 'name': 'shop', 'location': '/srv/app1-shop/shop', 'kind': 'directory'}]"
       - tomcat9_1_1.status == 'MANUAL'
       - tomcat9_1_1.evidence.extraneous == stock | map('regex_replace', '^', '/opt/tomcat9/webapps/') | list
       - app1_1_2.status == 'MANUAL'

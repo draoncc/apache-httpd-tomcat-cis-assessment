@@ -420,9 +420,11 @@ def test_uninspected_log_directory_is_an_error():
 def test_collected_stock_logging(platform):
     report = evaluate(tomcat_collected(platform), {}, [], RUN)
 
-    # Stock conf/logging.properties logs to files; app1 has no applications.
+    # Stock conf/logging.properties logs to files; app1's one application,
+    # shop in its shop.example Host (molecule prepare), has its own.
     assert control_record(report, "7.2")["status"] == "PASS"
-    assert control_record(report, "7.1")["status"] == "NA"
+    record = control_record(report, "7.1")
+    assert (record["status"], record["evidence"]["apps"]) == ("PASS", ["shop"])
     # app1 runs as root over a root-owned tarball tree.
     record = control_record(report, "7.6")
     assert record["status"] == "FAIL"
