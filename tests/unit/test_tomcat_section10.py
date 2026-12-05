@@ -74,6 +74,57 @@ def test_no_remote_addr_valve_fails(host):
     assert _status(config_bundle(_server(host=host)), "10.2") == "FAIL"
 
 
+ADDR = "org.apache.catalina.valves.RemoteAddrValve"
+CIDR = "org.apache.catalina.valves.RemoteCIDRValve"
+
+
+def _valve(class_name, **attributes):
+    attrs = " ".join(f'{k}="{v}"' for k, v in attributes.items())
+    return f'<Valve className="{class_name}" {attrs}/>'
+
+
+@pytest.mark.parametrize(
+    "valve",
+    [
+        _valve(ADDR, allow="127\\.\\d+\\.\\d+\\.\\d+|::1|0:0:0:0:0:0:0:1"),
+        _valve(ADDR, allow="10\\..*", deny="10\\.0\\.0\\.1"),
+        _valve(CIDR, allow="127.0.0.0/8, ::1/128"),
+        _valve(CIDR, allow="0.0.0.0/0, ::/0", deny="0.0.0.0/0, ::/0"),
+    ],
+)
+def test_restricted_allow_list_passes(valve):
+    assert _status(config_bundle(_server(host=valve)), "10.2") == "PASS"
+
+
+@pytest.mark.parametrize(
+    "valve",
+    [
+        _valve(ADDR, allow=".*"),
+        _valve(ADDR, allow="127\\.0\\.0\\.1|.*:.*"),  # any IPv6
+        _valve(ADDR, allow="\\d+\\.\\d+\\.\\d+\\.\\d+"),  # any IPv4
+        _valve(CIDR, allow="0.0.0.0/0"),
+        _valve(CIDR, allow="127.0.0.1, ::/0"),
+    ],
+)
+def test_allow_list_matching_public_addresses_fails(valve):
+    record = _record(config_bundle(_server(host=valve)), "10.2")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["open"][0]["allow"]
+
+
+def test_one_open_valve_fails_beside_a_restricted_one():
+    valves = _valve(CIDR, allow="127.0.0.1") + _valve(ADDR, allow=".*")
+
+    assert _status(config_bundle(_server(host=valves)), "10.2") == "FAIL"
+
+
+def test_invalid_allow_list_is_an_error():
+    valve = _valve(CIDR, allow="not-a-network")
+
+    assert _status(config_bundle(_server(host=valve)), "10.2") == "ERROR"
+
+
 # 10.9 Configure connectionTimeout / 10.10 Configure maxHttpHeaderSize
 
 
