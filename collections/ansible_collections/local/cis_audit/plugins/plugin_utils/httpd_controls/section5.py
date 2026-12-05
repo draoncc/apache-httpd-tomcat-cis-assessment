@@ -233,16 +233,16 @@ def _listen_specific(instance):
 
 
 def _covers(section, path):
-    """Whether `section` applies to `path`. `<Files wildcard>` matches its
-    file name; a regex section (`<FilesMatch>`, `<DirectoryMatch>`,
-    `<Files ~>`) its file name or the whole path. Raises re.error for a
-    regex Python can't read."""
+    """Whether `section` applies to `path`, as httpd matches it: `<Files>`
+    and `<FilesMatch>` against the file name only, `<DirectoryMatch>`
+    against the path. Raises re.error for a regex Python can't read."""
     args = section.args
     name = posixpath.basename(path)
     if section.is_("Files") and args[:1] != ("~",):
         return len(args) == 1 and fnmatch.fnmatchcase(name, args[0])
     pattern = re.compile(args[-1]) if args else None
-    return bool(pattern) and any(pattern.search(p) for p in (path, name))
+    target = path if section.is_("DirectoryMatch") else name
+    return bool(pattern) and pattern.search(target) is not None
 
 
 def _server_sections(instance, names):

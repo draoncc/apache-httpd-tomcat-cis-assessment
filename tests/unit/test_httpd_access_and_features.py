@@ -724,7 +724,6 @@ DENY_HIDDEN_FILES = _files_match("^\\.{word}", "Require all denied")
     "config",
     [
         _dir_match("/\\.{word}", "Require all denied"),
-        _files_match("/\\.{word}", "Require all denied"),
         _dir_match("/\\.(git|svn)", "Order allow,deny", "Deny from all"),
         _dir_match("^/var/www/html/\\.{word}", "Require all denied")
         + DENY_HIDDEN_FILES,
@@ -755,8 +754,13 @@ def test_version_control_files_denied_judged_pass(control_id, word, config):
             ),
             "/var/www/html/.{word}",
         ),
-        # Files sections match names: none covers what is inside .git.
+        # Files sections match names: none covers what is inside .git, and
+        # a name holds no `/`.
         (DENY_HIDDEN_FILES, "/var/www/html/.{word}/config"),
+        (
+            _files_match("/\\.{word}", "Require all denied"),
+            "/var/www/html/.{word}",
+        ),
         (
             '<Files ".{word}*">\n  Require all denied\n</Files>\n',
             "/var/www/html/.{word}/config",
