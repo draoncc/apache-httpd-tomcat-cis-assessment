@@ -1,5 +1,7 @@
 """CIS section 10: Request Limits."""
 
+import re
+
 from ..report import Control
 from ._common import bounded, integer, size
 
@@ -12,10 +14,25 @@ POLICY_DEFAULTS = {
 }
 
 
+_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+
+def _request_body_default(instance):
+    """LimitRequestBody's default: 0 (unlimited) up to 2.4.53, 1 GiB from
+    2.4.54 (httpd CHANGES); None when the instance's version is unknown."""
+    match = _VERSION.match(instance.evidence.get("product_version") or "")
+    if not match:
+        return None
+    return 1073741824 if tuple(map(int, match.groups())) >= (2, 4, 54) else 0
+
+
 def _request_limit(name, default, low, policy_key, parse=integer):
+    """`default`: the directive's default, or a function of the instance."""
+
     def check(instance):
         high = instance.policy[policy_key]
-        return bounded(instance, name, default, low, high, parse, required=True)
+        value = default(instance) if callable(default) else default
+        return bounded(instance, name, value, low, high, parse, required=True)
 
     return check
 
@@ -56,7 +73,11 @@ CONTROLS = (
         # Only LimitRequestBody takes size suffixes; httpd reads the other
         # three with atoi.
         check=_request_limit(
-            "LimitRequestBody", 0, 1, "limit_request_body_max", parse=size
+            "LimitRequestBody",
+            _request_body_default,
+            1,
+            "limit_request_body_max",
+            parse=size,
         ),
     ),
 )

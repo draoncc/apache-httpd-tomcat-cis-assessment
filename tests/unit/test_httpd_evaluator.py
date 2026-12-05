@@ -921,6 +921,35 @@ def test_request_body_limit_size_suffix_is_judged_in_bytes(value, status):
     assert _record(report, "10.4")["status"] == status
 
 
+@pytest.mark.parametrize(
+    ("version", "default"),
+    [
+        ("2.4.37", 0),
+        ("2.4.53", 0),  # unlimited up to 2.4.53
+        ("2.4.54", 1073741824),  # 1 GiB from 2.4.54 (httpd CHANGES)
+        ("2.4.62", 1073741824),
+    ],
+)
+def test_request_body_default_follows_instance_version(version, default):
+    bundle = _bundle("LimitRequestBody 102400\n")
+    bundle["instances"][0]["product_version"] = version
+
+    record = _record(evaluate(bundle, {}, [], RUN), "10.4")
+
+    assert record["evidence"]["default"] == default
+
+
+def test_request_body_default_unknown_without_instance_version():
+    bundle = _bundle("")
+    bundle["instances"][0]["product_version"] = None
+
+    record = _record(evaluate(bundle, {}, [], RUN), "10.4")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["default"] is None
+    assert "not set" in record["message"]
+
+
 def test_report_filter_coerces_extra_var_strings():
     # `-e httpd_cis_audit_timeout_max=30` arrives as a string.
     policy = {"timeout_max": "30", "rule_9_1": "true", "section8": "false"}

@@ -220,7 +220,7 @@ def bounded(instance, name, default, low, high, parse=integer, required=False):
             f"{name} {first.value} at {first.file}:{first.line}, expected {expected}",
         )
     if not found:
-        if ok(default) and not required:
+        if not required and ok(default):
             return Outcome("PASS", evidence, f"{name} not set; default {default}")
         return Outcome(
             "FAIL", evidence, f"{name} not set; default {default}, expected {expected}"
