@@ -365,7 +365,7 @@ def _extensions_evidence(instance):
     return evidence
 
 
-def _extensions_judged(evidence):
+def _judge_extensions(evidence):
     if evidence["unreadable"]:
         return None, f"can't judge the regex of {', '.join(evidence['unreadable'])}"
     if evidence["deny_all"] is None:
@@ -444,7 +444,7 @@ def _default_html_evidence(instance):
     }
 
 
-def _default_html_in_effect(evidence):
+def _judge_default_html(evidence):
     return none_found(evidence["handlers"] + evidence["aliases"] + evidence["welcome"])
 
 
@@ -550,7 +550,7 @@ def _methods(instance):
     return evidence
 
 
-def _methods_limited(evidence):
+def _judge_methods(evidence):
     loaded = evidence["allowmethods_module"]
     failed, unknown = [], False
     for d in evidence["directories"]:
@@ -618,7 +618,7 @@ def _header_judge(name, judge_value):
     return judge
 
 
-def _referrer_policy(evidence, effective):
+def _judge_referrer_policy(evidence, effective):
     approved = [v.lower() for v in evidence["approved"]]
     values = [v.strip().lower() for v in effective["value"].split(",") if v.strip()]
     unapproved = [v for v in values if v not in approved] if values else ["(empty)"]
@@ -630,7 +630,7 @@ def _referrer_policy(evidence, effective):
     return "PASS", f"{effective['directive']} sets an approved Referrer-Policy"
 
 
-def _permissions_policy(evidence, effective):
+def _judge_permissions_policy(evidence, effective):
     required = (evidence["required"] or "").strip()
     value = effective["value"].strip()
     if not value:
@@ -678,7 +678,7 @@ CONTROLS = (
             "Review that no welcome page, manual, server-status or server-info "
             "content is served",
             _default_html_evidence,
-            _default_html_in_effect,
+            _judge_default_html,
         ),
     ),
     Control(
@@ -706,7 +706,7 @@ CONTROLS = (
         check=manual(
             "Review that each <Directory> allows only GET, POST and OPTIONS",
             _methods,
-            _methods_limited,
+            _judge_methods,
         ),
     ),
     Control(
@@ -758,7 +758,7 @@ CONTROLS = (
         check=manual(
             "Review that all files are denied except approved extensions",
             _extensions_evidence,
-            _extensions_judged,
+            _judge_extensions,
         ),
     ),
     Control(
@@ -799,7 +799,7 @@ CONTROLS = (
                     "approved": instance.policy["referrer_policies_approved"]
                 },
             ),
-            _header_judge("Referrer-Policy", _referrer_policy),
+            _header_judge("Referrer-Policy", _judge_referrer_policy),
         ),
     ),
     Control(
@@ -816,7 +816,7 @@ CONTROLS = (
                     "required": instance.policy["permissions_policy_required"]
                 },
             ),
-            _header_judge("Permissions-Policy", _permissions_policy),
+            _header_judge("Permissions-Policy", _judge_permissions_policy),
         ),
     ),
 )

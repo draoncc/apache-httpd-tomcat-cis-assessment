@@ -254,7 +254,7 @@ def _core_dump_directory(instance):
     return {"CoreDumpDirectory": _directory(instance, path), "group": group}
 
 
-def _secured_core_dump_directory(evidence):
+def _judge_core_dump_directory(evidence):
     directory = evidence["CoreDumpDirectory"]
     if directory is None:
         return "PASS", "not set; the server root is used"
@@ -267,7 +267,7 @@ def _lock_file(instance):
     }
 
 
-def _secured_lock_directories(evidence):
+def _judge_lock_directories(evidence):
     if not evidence["lock_directories"]:
         return "PASS", "not used"
     return _judge_directories(evidence["lock_directories"], "root", 0o022, local=True)
@@ -283,7 +283,7 @@ def _pid_file(instance):
     }
 
 
-def _secured_pid_file_directory(evidence):
+def _judge_pid_file_directory(evidence):
     return _judge_directories([evidence["directory"]], "root", 0o022)
 
 
@@ -297,7 +297,7 @@ def _scoreboard_file(instance):
     }
 
 
-def _secured_scoreboard_directory(evidence):
+def _judge_scoreboard_directory(evidence):
     if evidence["ScoreBoardFile"] is None:
         return "PASS", "not used"
     return _judge_directories([evidence["directory"]], "root", 0o022, local=True)
@@ -375,7 +375,7 @@ CONTROLS = (
             "Review CoreDumpDirectory: owned by root, in the Apache group, no "
             "access for other, outside DocumentRoots",
             _core_dump_directory,
-            _secured_core_dump_directory,
+            _judge_core_dump_directory,
         ),
     ),
     Control(
@@ -388,7 +388,7 @@ CONTROLS = (
             "Review lock file directories: root:root, writable only by root, "
             "local filesystem, outside DocumentRoots",
             _lock_file,
-            _secured_lock_directories,
+            _judge_lock_directories,
         ),
     ),
     Control(
@@ -401,7 +401,7 @@ CONTROLS = (
             "Review PidFile directory: root:root, writable only by root, outside "
             "DocumentRoots",
             _pid_file,
-            _secured_pid_file_directory,
+            _judge_pid_file_directory,
         ),
     ),
     Control(
@@ -414,7 +414,7 @@ CONTROLS = (
             "Review ScoreBoardFile directory: root:root, writable only by root, "
             "local filesystem, outside DocumentRoots",
             _scoreboard_file,
-            _secured_scoreboard_directory,
+            _judge_scoreboard_directory,
         ),
     ),
     Control(
