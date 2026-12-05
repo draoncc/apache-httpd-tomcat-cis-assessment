@@ -14,7 +14,7 @@ from tomcat_bundle import (
     server_xml,
     tomcat_collected,
 )
-from tomcat_config_bundle import CONF, app_file, config_bundle
+from tomcat_config_bundle import CONF, app_file, app_location, config_bundle
 
 MEMORY_LEAK = (
     '<Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener"/>'
@@ -377,6 +377,90 @@ def test_application_incomplete_or_not_logged_fails(own):
 
 def test_no_applications_is_not_applicable_for_10_18():
     assert _status(config_bundle(), "10.18") == "NA"
+
+
+# Applications in every Host, WARs and external docBases
+
+TWO_HOSTS = server_xml(
+    "k3Jx9q2Lw",
+    """  <Service name="Catalina">
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps"/>
+      <Host name="shop.example" appBase="/srv/shop"/>
+    </Engine>
+  </Service>
+""",
+)
+COMPLETE = {
+    "web": _web('metadata-complete="true"'),
+    "context": '<Context logEffectiveWebXml="true"/>',
+}
+
+
+def test_application_in_another_host_incomplete_fails():
+    apps = {"shop": COMPLETE, "/srv/shop/cart": {"web": _web()}}
+
+    record = _record(config_bundle(TWO_HOSTS, apps=apps), "10.18")
+
+    assert record["status"] == "FAIL"
+    assert [a["location"] for a in record["evidence"]["apps"]] == ["/srv/shop/cart"]
+
+
+def test_descriptor_logs_only_the_application_of_its_own_host():
+    # shop.example's shop.xml says nothing of localhost's shop.
+    apps = {
+        "shop": {"web": _web('metadata-complete="true"')},
+        "/srv/shop/shop": {"web": _web('metadata-complete="true"')},
+    }
+    conf = {"Catalina/shop.example/shop.xml": '<Context logEffectiveWebXml="true"/>'}
+
+    record = _record(config_bundle(TWO_HOSTS, conf=conf, apps=apps), "10.18")
+
+    assert record["status"] == "FAIL"
+    assert [a["location"] for a in record["evidence"]["apps"]] == [app_location("shop")]
+
+
+def test_application_at_an_external_doc_base_is_judged_there():
+    files = {app_file("/srv/ext", "web"): {"content": _web()}}
+    bundle = config_bundle(
+        conf={"Catalina/localhost/ext.xml": '<Context docBase="/srv/ext"/>'},
+        files=files,
+        doc_bases=["/srv/ext"],
+    )
+
+    record = _record(bundle, "10.18")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["apps"][0]["location"] == "/srv/ext"
+
+
+def test_war_is_not_inspected_for_10_18():
+    record = _record(config_bundle(apps={"shop": COMPLETE, "api.war": {}}), "10.18")
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["not_inspected"] == [app_location("api.war")]
+    assert _status(config_bundle(apps={"api.war": {}}), "10.18") == "MANUAL"
+
+
+def test_manager_in_any_host_or_as_a_war_is_not_renamed():
+    apps = {"manager.war": {}, "/srv/shop/manager": {}}
+
+    record = _record(config_bundle(TWO_HOSTS, apps=apps), "10.5")
+
+    assert sorted(record["evidence"]["present"]) == sorted(
+        ["/srv/shop/manager", app_location("manager.war")]
+    )
+
+
+def test_manager_at_an_external_doc_base_may_run_privileged_by_policy():
+    home_manager = "/opt/tomcat/apache-tomcat-10.1.34/webapps/manager"
+    descriptor = f'<Context docBase="{home_manager}" privileged="true"/>'
+    bundle = config_bundle(
+        conf={"Catalina/localhost/manager.xml": descriptor}, doc_bases=[home_manager]
+    )
+
+    assert _status(bundle, "10.13") == "PASS"
+    assert _status(bundle, "10.13", {"privileged_apps": []}) == "FAIL"
 
 
 # Manual controls carry evidence

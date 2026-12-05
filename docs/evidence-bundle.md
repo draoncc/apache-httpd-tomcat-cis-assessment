@@ -143,11 +143,15 @@ Known limitation: conditional containers (`<IfModule>`, `<IfDefine>`,
 `<IfVersion>`, `<IfFile>`, `<IfDirective>`, `<IfSection>`) are read as if
 their condition holds; the bundle has no loaded-module or define list.
 
-## Tomcat, schema version 1
+## Tomcat, schema version 2
+
+Version 2 replaced `commands.webapps` with `commands.app_bases` and
+`commands.doc_bases`: applications in every Host, not only
+`<catalina_base>/webapps`.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "host": {"name": "app1", "os_family": "RedHat", "distribution": "RedHat", "os_version": "8.10", "python_version": "3.12.8"},
   "instances": [
     {
@@ -177,10 +181,11 @@ their condition holds; the bundle has no loaded-module or define list.
 | `product_version` | `Implementation-Version` of `<catalina_home>/lib/catalina.jar`'s manifest, else its `ServerInfo.properties` `server.info` (CIS 2.1–2.3 remediation rewrites the latter); read on the control node, `null` when unreadable. Only the version enters the bundle, not the jar. |
 | `files.<path>` | `server.xml`: UTF-8 `content`, or `error` (slurp's `file is not readable` reports as ERROR "insufficient privilege"). |
 | `keystores.<path>` | Key, certificate, keystore and truststore files `server.xml` names (`keystoreFile`, `truststoreFile`, `certificateKeystoreFile`, `certificateKeyFile`, ...; relative to `catalina_base`, `${catalina.base}` / `${catalina.home}` expanded), stat'ed, never read: `{exists, isdir, owner, group, mode}`, `{exists: false}`, or `error`. Optional: reported as `not collected` (section 6 evidence only). |
-| `files.<path>` (besides server.xml) | Read once per instance: `conf/{catalina.policy,catalina.properties,context.xml,logging.properties,web.xml}` under `catalina_base` (always tried); `lib/org/apache/catalina/util/ServerInfo.properties` under `catalina_base` then `catalina_home`, which override the jar's in class loader order (CIS 2.1-2.3; `error: file not found` is normal); `bin/setenv.sh` under `catalina_base` and `catalina_home` (CIS 10.6-10.8 of a stopped instance; not found is normal); context descriptors `conf/<engine>/<host>/<app>.xml`; and each application's own `webapps/<app>/{WEB-INF/classes/logging.properties,META-INF/context.xml,WEB-INF/web.xml}` that exists (`find`). An application file or descriptor absent from `files` does not exist, unless it is under `unlisted`. |
-| `unlisted.<dir>` | Directories the application config `find` (`<catalina_base>/webapps`) or context descriptor `find` (`<catalina_base>/conf`) could not list, with the reason (the whole root when the task failed). A file there may exist uncollected: controls needing it report ERROR, not FAIL. |
+| `files.<path>` (besides server.xml) | Read once per instance: `conf/{catalina.policy,catalina.properties,context.xml,logging.properties,web.xml}` under `catalina_base` (always tried); `lib/org/apache/catalina/util/ServerInfo.properties` under `catalina_base` then `catalina_home`, which override the jar's in class loader order (CIS 2.1-2.3; `error: file not found` is normal); `bin/setenv.sh` under `catalina_base` and `catalina_home` (CIS 10.6-10.8 of a stopped instance; not found is normal); context descriptors `conf/<engine>/<host>/<app>.xml`; and each application's own `{WEB-INF/classes/logging.properties,META-INF/context.xml,WEB-INF/web.xml}` that exists (`find`), under `<appBase>/<app>/` or an external `<docBase>/` (never inside a WAR). An application file or descriptor absent from `files` does not exist, unless it is under `unlisted`. |
+| `unlisted.<dir>` | Directories the application config `find` (every appBase and external directory docBase) or context descriptor `find` (`<catalina_base>/conf`) could not list, with the reason (each root when the task failed; a missing appBase shows as `is not a directory`). A file there may exist uncollected: controls needing it report ERROR, not FAIL. |
 | `server_info` | `ServerInfo.properties` keys from `catalina.jar` (`server.info`, `server.number`, `server.built`; CIS 2.1-2.3), `null` when the jar is unreadable. |
-| `commands.webapps` | `find <catalina_base>/webapps <catalina_home>/webapps -mindepth 1 -maxdepth 1 -printf ...`, same line format and errors as the HTTPD `find` listings. CIS 1.1 judges every entry; the applications (CIS 2.6, 7, 10) are the directories in `<catalina_base>/webapps`, none when it does not exist. |
+| `commands.app_bases` | `find <appBase>... -mindepth 1 -maxdepth 1 -printf ...` over the `appBase` of every `<Host>` in `server.xml` (relative to `catalina_base` unless absolute, `${catalina.*}` expanded; default `webapps`), each once; same line format and errors as the HTTPD `find` listings. Absent when `server.xml` has no Host or is unreadable. The evaluator maps entries back to Hosts from `server.xml`: each directory is an application, each `*.war` file too unless its unpacked directory is beside it. A missing appBase deploys nothing. |
+| `commands.doc_bases` | `find -L <docBase>... -maxdepth 0 -printf ...` over every context descriptor's `docBase` (relative to its Host's appBase unless absolute) that lies outside every appBase. Absent when there is none. Each listed directory or `*.war` is an application named by its descriptor; a missing one deploys nothing. CIS 1.1, 2.5, 2.6, 7, 10 judge the applications of both listings; WAR contents are never read. |
 | `account` | Service `user`/`group` (section 4, CIS 7.6): `tomcat_cis_audit_service_user`/`_group`, else the running JVM's (`ps -o user=,group= -p <pid>`), else the unit's `User`/`Group` (`systemctl show`; no `User` is root, no `Group` the user's primary group, `id -gn`). `null` parts are unknown; section 4 and 7.6 then report `ERROR`. |
 | `commands.permissions` | `find -L <paths> -maxdepth 0 -printf ...` over `catalina_home`, `catalina_base`, `<home>/bin`, and `conf`, `logs`, `temp`, `webapps` and the `conf` files CIS 4.8–4.15 name under both `catalina_base` (Tomcat reads them) and `catalina_home` (CIS names them); same shape and line format as HTTPD's `commands.<key>`. Absent when there are no paths. |
 | `stats.<dir>` | Every JULI file handler `directory` in the collected `logging.properties` (default `${catalina.base}/logs`, `${catalina.*}` resolved): `{exists, isdir, owner, group, mode}`, `{exists: false}`, or `error` (CIS 7.6). |

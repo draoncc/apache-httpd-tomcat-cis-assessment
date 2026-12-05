@@ -12,12 +12,14 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils import (
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 IN_SPEC = {"distribution": "RedHat", "os_version": "8.10", "python_version": "3.12.8"}
 EVALUATORS = [httpd_audit.evaluate, tomcat_audit.evaluate]
+# The bundle schema each evaluator reads.
+SCHEMA_VERSIONS = {httpd_audit.evaluate: 1, tomcat_audit.evaluate: 2}
 
 
-def _bundle(**host):
+def _bundle(evaluate, **host):
     """A host with nothing discovered: one NA record."""
     return {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSIONS[evaluate],
         "host": {"name": "web1", "os_family": "RedHat"} | IN_SPEC | host,
         "instances": [],
     }
@@ -33,7 +35,7 @@ def _bundle(**host):
     ],
 )
 def test_in_spec_host_is_not_flagged(evaluate, host):
-    report = evaluate(_bundle(**host), {}, [], RUN)
+    report = evaluate(_bundle(evaluate, **host), {}, [], RUN)
 
     assert report["summary"]["out_of_spec_reasons"] == []
     assert [r["out_of_spec"] for r in report["records"]] == [False]
@@ -60,7 +62,7 @@ def test_in_spec_host_is_not_flagged(evaluate, host):
     ],
 )
 def test_out_of_spec_host_is_audited_and_flagged(evaluate, host, reasons):
-    report = evaluate(_bundle(**host), {}, [], RUN)
+    report = evaluate(_bundle(evaluate, **host), {}, [], RUN)
 
     assert report["summary"]["out_of_spec_reasons"] == reasons
     assert [(r["status"], r["out_of_spec"]) for r in report["records"]] == [

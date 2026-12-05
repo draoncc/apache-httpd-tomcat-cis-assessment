@@ -20,10 +20,14 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.policy import (
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
     evaluate,
 )
+from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_config import (
+    PARSER,
+)
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_controls import (
     POLICY_DEFAULTS,
     section4,
 )
+from lxml import etree
 
 _MANIFEST = "META-INF/MANIFEST.MF"
 _MANIFEST_VERSION = re.compile(
@@ -109,7 +113,7 @@ def _command(result):
 def tomcat_instance_evidence(
     candidate, paths, server_xml, catalina_jar, files=(), commands=None
 ):
-    """One evidence bundle instance (schema v1) from registered task results.
+    """One evidence bundle instance (schema v2) from registered task results.
 
     `files`: slurp loop results keyed by their `item` (the path);
     `commands`: command results by key. Skipped ones are left out.
@@ -174,13 +178,62 @@ def tomcat_keystore_metadata(stats):
     return {result["item"]: _stat(result) for result in stats.get("results", [])}
 
 
-def tomcat_config_paths(paths, app_config, descriptors):
-    """Config files to read besides server.xml; see
-    plugin_utils/tomcat_config.py `config_paths`."""
+def _xml_root(result):
+    """Root element of a slurped XML file; None when unread or malformed."""
+    data = _decoded(result)
+    if data is None:
+        return None
+    try:
+        return etree.fromstring(data, PARSER)
+    except etree.XMLSyntaxError:
+        return None
+
+
+def _app_bases(server_xml, paths):
+    root = _xml_root(server_xml)
+    if root is None or paths["base"] is None:
+        return {}
+    return tomcat_config.app_bases(root, paths["base"], paths["home"])
+
+
+def tomcat_app_bases(server_xml, paths):
+    """Every Host's appBase, each once; none when server.xml is unreadable."""
+    return wrap_var(sorted(set(_app_bases(server_xml, paths).values())))
+
+
+def tomcat_descriptor_paths(paths, descriptors):
+    """Context descriptors to read; see plugin_utils/tomcat_config.py
+    `descriptor_paths`."""
+    if paths["base"] is None:
+        return []
+    return tomcat_config.descriptor_paths(paths["base"], descriptors)
+
+
+def tomcat_doc_bases(paths, server_xml, descriptors):
+    """docBases of the slurped context descriptors (`descriptors`) outside
+    every Host's appBase, each once; see plugin_utils/tomcat_config.py
+    `external_doc_base`. Unreadable descriptors are left out."""
+    hosts = _app_bases(server_xml, paths)
+    found = set()
+    for result in descriptors.get("results", []):
+        root = _xml_root(result)
+        if root is None:
+            continue
+        path = tomcat_config.external_doc_base(
+            result["item"], root.get("docBase"), paths["base"], paths["home"], hosts
+        )
+        if path is not None:
+            found.add(path)
+    return wrap_var(sorted(found))
+
+
+def tomcat_config_paths(paths, app_config, app_bases, doc_bases):
+    """Config files to read besides server.xml and the context descriptors;
+    see plugin_utils/tomcat_config.py `config_paths`."""
     if paths["base"] is None:
         return []
     return tomcat_config.config_paths(
-        paths["base"], paths["home"], app_config, descriptors
+        paths["base"], paths["home"], app_config, app_bases, doc_bases
     )
 
 
@@ -201,26 +254,29 @@ def tomcat_log_dirs(paths, config):
     )
 
 
-def _unlisted(found, directory):
-    """{directory: reason} a `find` result could not list: the whole of
-    `directory` when the task failed, else its `skipped_paths`."""
+def _unlisted(found, directories):
+    """{directory: reason} a `find` result could not list: each of
+    `directories` when the task failed, else its `skipped_paths`."""
     if found.get("skipped"):
         return {}
     if found.get("failed") or "files" not in found:
-        return {directory: found.get("msg", "not listed")}
+        return dict.fromkeys(directories, found.get("msg", "not listed"))
     return dict(found.get("skipped_paths") or {})
 
 
-def tomcat_config_evidence(instance, stats, cmdline, app_config, descriptors):
+def tomcat_config_evidence(
+    instance, stats, cmdline, app_config, descriptors, app_roots
+):
     """`instance` plus log directory metadata, JVM arguments, and the
-    directories the application config and context descriptor `find`s
-    could not list (bundle schema v1)."""
+    directories the application config `find` (over `app_roots`: appBases
+    and external docBases) and context descriptor `find` could not list
+    (bundle schema v2)."""
     args = _decoded(cmdline)
     base = instance.get("catalina_base")
     unlisted = {}
     if base is not None:
-        unlisted |= _unlisted(app_config, posixpath.join(base, "webapps"))
-        unlisted |= _unlisted(descriptors, posixpath.join(base, "conf"))
+        unlisted |= _unlisted(app_config, app_roots)
+        unlisted |= _unlisted(descriptors, [posixpath.join(base, "conf")])
     return wrap_var(
         instance
         | {
@@ -271,10 +327,13 @@ def tomcat_permission_evidence(instance, account, listing):
 class FilterModule:
     def filters(self):
         return {
+            "tomcat_app_bases": tomcat_app_bases,
             "tomcat_candidates": tomcat_candidates,
             "tomcat_catalina_paths": tomcat_catalina_paths,
             "tomcat_config_evidence": tomcat_config_evidence,
             "tomcat_config_paths": tomcat_config_paths,
+            "tomcat_descriptor_paths": tomcat_descriptor_paths,
+            "tomcat_doc_bases": tomcat_doc_bases,
             "tomcat_instance_evidence": tomcat_instance_evidence,
             "tomcat_keystore_metadata": tomcat_keystore_metadata,
             "tomcat_keystore_paths": tomcat_keystore_paths,

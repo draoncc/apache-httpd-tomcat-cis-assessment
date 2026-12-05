@@ -7,8 +7,15 @@ from dataclasses import dataclass
 from lxml import etree
 
 from ..posix import listing, privilege, within
-from ..report import EvidenceError
-from ..tomcat_config import APP_FILES, DESCRIPTOR, PARSER, properties
+from ..report import EvidenceError, Outcome
+from ..tomcat_config import (
+    APP_FILES,
+    DESCRIPTOR,
+    PARSER,
+    app_bases,
+    external_doc_base,
+    properties,
+)
 
 
 def location(path, element):
@@ -54,53 +61,138 @@ def is_true(value):
     return (value or "").lower() == "true"
 
 
-def webapps(instance):
-    """Entries of `<CATALINA_HOME>/webapps` and `<CATALINA_BASE>/webapps`
-    (`commands.webapps`): a `posix.Listing`."""
-    result = instance.evidence.get("commands", {}).get("webapps")
-    return listing(result, "webapps listing")
-
-
 @dataclass(frozen=True)
 class Application:
     """One deployed application: the `host` (Host name) that deploys it,
-    its `name`, its `location` on disk and its `kind` (`directory` or
-    `war`)."""
+    its `name`, its `location` on disk, its `kind` (`directory` or `war`)
+    and the context `descriptor` that defines it, if any."""
 
     host: str | None
     name: str
     location: str
     kind: str
+    descriptor: str | None = None
+
+    @property
+    def inspected(self):
+        """Whether its own config is read: a WAR's contents never are."""
+        return self.kind == "directory"
 
     def file(self, kind):
-        """The application's own config file of `kind` (`APP_FILES`)."""
+        """The application's own config file of `kind` (`APP_FILES`); only
+        for an `inspected` one."""
         return posixpath.join(self.location, APP_FILES[kind])
 
+    def report(self):
+        return {
+            "host": self.host,
+            "name": self.name,
+            "location": self.location,
+            "kind": self.kind,
+        }
 
-def _webapps_host(instance, appbase):
-    """Name of the Host whose appBase is `appbase`; None when none is."""
-    base = instance.evidence["catalina_base"]
-    for host in instance.server_xml.getroot().iter("Host"):
-        found = posixpath.normpath(posixpath.join(base, host.get("appBase", "webapps")))
-        if found == appbase:
-            return host.get("name")
+
+def _hosts(instance):
+    """{(Engine name, Host name): appBase} of server.xml."""
+    evidence = instance.evidence
+    return app_bases(
+        instance.server_xml.getroot(),
+        evidence["catalina_base"],
+        evidence["catalina_home"],
+    )
+
+
+def _kind(entry):
+    """`directory`, `war`, or None for a listed entry that is neither."""
+    if entry.type == "d":
+        return "directory"
+    if entry.type == "f" and entry.path.endswith(".war"):
+        return "war"
     return None
 
 
-def applications(instance):
-    """Application directories under <CATALINA_BASE>/webapps, by name,
-    from `commands.webapps`: `Application` records; none when that
-    directory does not exist."""
-    appbase = base_path(instance, "webapps")
-    locations = sorted(
-        e.path
-        for e in webapps(instance).entries
-        if e.type == "d" and posixpath.dirname(e.path) == appbase
-    )
-    if not locations:
+def _in_app_bases(instance, hosts):
+    """Applications in each Host's appBase (`commands.app_bases`): its
+    directories, and its WARs not unpacked beside them; each with the
+    context descriptor conf/<engine>/<host>/<name>.xml when there is one."""
+    entries = listing(
+        instance.evidence.get("commands", {}).get("app_bases"), "appBase listing"
+    ).entries
+    own = set(descriptors(instance))
+    found = []
+    for (engine, host), app_base in hosts.items():
+        here = {
+            e.path: _kind(e) for e in entries if posixpath.dirname(e.path) == app_base
+        }
+        for path, kind in sorted(here.items()):
+            name = posixpath.basename(path).removesuffix(".war")
+            unpacked = kind == "war" and here.get(path[: -len(".war")]) == "directory"
+            if kind and not unpacked:
+                descriptor = base_path(instance, "conf", engine, host, f"{name}.xml")
+                descriptor = descriptor if descriptor in own else None
+                found.append(Application(host, name, path, kind, descriptor))
+    return found
+
+
+def _at_doc_bases(instance, hosts):
+    """Applications whose context descriptor's docBase lies outside every
+    appBase (`commands.doc_bases`); a missing docBase deploys nothing."""
+    evidence = instance.evidence
+    external = {}
+    for path in descriptors(instance):
+        doc_base = external_doc_base(
+            path,
+            xml(instance, path).get("docBase"),
+            evidence["catalina_base"],
+            evidence["catalina_home"],
+            hosts,
+        )
+        if doc_base is not None:
+            external[path] = doc_base
+    if not external:
         return []
-    host = _webapps_host(instance, appbase)
-    return [Application(host, posixpath.basename(p), p, "directory") for p in locations]
+    listed = listing(evidence.get("commands", {}).get("doc_bases"), "docBase listing")
+    kinds = {e.path: _kind(e) for e in listed.entries}
+    found = []
+    for path, doc_base in external.items():
+        if kinds.get(doc_base):
+            host = posixpath.basename(posixpath.dirname(path))
+            name = posixpath.basename(path).removesuffix(".xml")
+            found.append(Application(host, name, doc_base, kinds[doc_base], path))
+    return found
+
+
+def applications(instance):
+    """Every application the instance deploys, as `Application` records:
+    the directories and WARs in each Host's appBase, and each context
+    descriptor's docBase outside the appBases. ERROR when a listing is
+    missing or unreadable."""
+    hosts = _hosts(instance)
+    if not hosts:
+        return []
+    return _in_app_bases(instance, hosts) + _at_doc_bases(instance, hosts)
+
+
+def not_inspected(apps):
+    """Locations of the `apps` whose own config is never read (WARs)."""
+    return [a.location for a in apps if not a.inspected]
+
+
+def unless_inspected(outcome, apps):
+    """`outcome` of a control judging the `apps`' own config, with the WARs
+    among them (`not_inspected`) in its evidence. With any, PASS becomes
+    MANUAL: the tool never read their config."""
+    skipped = not_inspected(apps)
+    if not skipped:
+        return outcome
+    evidence = (outcome.evidence or {}) | {"not_inspected": skipped}
+    if outcome.status != "PASS":
+        return Outcome(outcome.status, evidence, outcome.message, outcome.verdict)
+    return Outcome(
+        "MANUAL",
+        evidence,
+        f"{outcome.message}; check the config of {len(skipped)} WAR(s) never inspected",
+    )
 
 
 def base_path(instance, *parts):
@@ -177,13 +269,27 @@ def descriptors(instance):
     )
 
 
-def context_files(instance):
-    """Every context.xml the instance reads: conf/context.xml, context
-    descriptors, and each application's META-INF/context.xml."""
-    apps = [a.file("context") for a in applications(instance)]
-    return [base_path(instance, "conf", "context.xml"), *descriptors(instance)] + [
-        p for p in apps if exists(instance, p)
+def context_sources(instance):
+    """(path, `Application` or None) of every context.xml the instance
+    reads: conf/context.xml (every application's: None), each context
+    descriptor (the application it defines; None when it defines none
+    found), and each application's own META-INF/context.xml that exists
+    (never a WAR's)."""
+    apps = applications(instance)
+    defined = {a.descriptor: a for a in apps if a.descriptor}
+    sources = [(base_path(instance, "conf", "context.xml"), None)]
+    sources += [(p, defined.get(p)) for p in descriptors(instance)]
+    sources += [
+        (a.file("context"), a)
+        for a in apps
+        if a.inspected and exists(instance, a.file("context"))
     ]
+    return sources
+
+
+def context_files(instance):
+    """Paths of every context.xml the instance reads (`context_sources`)."""
+    return [path for path, _ in context_sources(instance)]
 
 
 def elements(root, name):

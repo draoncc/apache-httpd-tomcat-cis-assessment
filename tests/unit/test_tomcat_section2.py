@@ -13,12 +13,16 @@ from tomcat_bundle import (
     server_xml,
     tomcat_collected,
 )
+from tomcat_config_bundle import app_file, app_location, listing
 
 
-def _connectors(*attributes):
-    """server.xml with one Connector per attribute string."""
+def _connectors(*attributes, hosts='<Host name="localhost" appBase="webapps"/>'):
+    """server.xml with one Connector per attribute string, and `hosts`."""
     body = "".join(f"  <Connector {a}/>\n" for a in attributes)
-    return server_xml("k3Jx9q2Lw", f'<Service name="Catalina">\n{body}</Service>\n')
+    engine = f'  <Engine name="Catalina" defaultHost="localhost">{hosts}</Engine>\n'
+    return server_xml(
+        "k3Jx9q2Lw", f'<Service name="Catalina">\n{body}{engine}</Service>\n'
+    )
 
 
 def _record(config, control_id, **bundle):
@@ -100,21 +104,21 @@ def web_xml(body="", namespace=JAKARTA_EE):
 
 
 def _app_web_xml(app):
-    return f"{BASE}/webapps/{app}/WEB-INF/web.xml"
+    return app_file(app, "web")
 
 
 def _web_bundle(conf, apps=None, server=None, version="10.1.60"):
-    """Bundle with conf/web.xml `conf` and, per app name, its WEB-INF/web.xml
-    evidence (`{"content": ...}` or `{"error": ...}`)."""
+    """Bundle with conf/web.xml `conf` and, per app (as `app_location` takes
+    it; `.war`: a WAR, no file), its WEB-INF/web.xml evidence
+    (`{"content": ...}` or `{"error": ...}`)."""
     bundle = instance_bundle(server or _connectors('port="8080"'), version=version)
     [instance] = bundle["instances"]
     apps = apps or {}
     instance["files"][WEB_XML] = conf
-    instance["files"] |= {_app_web_xml(app): web for app, web in apps.items()}
-    listing = "".join(f"root\troot\t755\td\t{BASE}/webapps/{app}\n" for app in apps)
-    instance["commands"] = {
-        "webapps": {"argv": ["find"], "rc": 0, "stdout": listing, "stderr": ""}
+    instance["files"] |= {
+        _app_web_xml(app): web for app, web in apps.items() if web is not None
     }
+    instance["commands"] = {"app_bases": listing(app_location(a) for a in apps)}
     return bundle
 
 
@@ -241,6 +245,64 @@ def test_application_allowing_trace_fails():
 
     assert record["status"] == "FAIL"
     assert record["evidence"]["web_xml"] == [_app_web_xml("api")]
+
+
+# A second Host with an absolute appBase.
+TWO_HOSTS = _connectors(
+    'port="8080"',
+    hosts='<Host name="localhost" appBase="webapps"/>'
+    '<Host name="shop.example" appBase="/srv/shop"/>',
+)
+
+
+@pytest.mark.parametrize(
+    ("control_id", "compliant"), [("2.5", ERROR_PAGE), ("2.6", TRACE_CONSTRAINT)]
+)
+def test_applications_in_every_host_are_judged(control_id, compliant):
+    apps = {
+        "api": {"content": web_xml(compliant)},
+        "/srv/shop/cart": {"content": web_xml()},
+    }
+
+    record = _web_record(
+        control_id, {"content": web_xml()}, apps=apps, server=TWO_HOSTS
+    )
+
+    assert record["status"] == "FAIL"
+    assert "/srv/shop/cart/WEB-INF/web.xml" in str(record["evidence"])
+
+
+@pytest.mark.parametrize(
+    ("control_id", "compliant"), [("2.5", ERROR_PAGE), ("2.6", TRACE_CONSTRAINT)]
+)
+def test_war_whose_web_xml_is_needed_is_not_inspected_and_manual(control_id, compliant):
+    apps = {"api": {"content": web_xml(compliant)}, "shop.war": None}
+
+    record = _web_record(control_id, {"content": web_xml()}, apps=apps)
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["not_inspected"] == [app_location("shop.war")]
+
+
+@pytest.mark.parametrize("control_id", ["2.5", "2.6"])
+def test_war_does_not_hide_another_applications_failure(control_id):
+    apps = {"api": {"content": web_xml()}, "shop.war": None}
+
+    record = _web_record(control_id, {"content": web_xml()}, apps=apps)
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["not_inspected"] == [app_location("shop.war")]
+
+
+@pytest.mark.parametrize(
+    ("control_id", "conf"), [("2.5", ERROR_PAGE), ("2.6", TRACE_CONSTRAINT)]
+)
+def test_conf_web_xml_covers_wars_too(control_id, conf):
+    record = _web_record(
+        control_id, {"content": web_xml(conf)}, apps={"shop.war": None}
+    )
+
+    assert record["status"] == "PASS"
 
 
 def test_connector_allowing_trace_fails():

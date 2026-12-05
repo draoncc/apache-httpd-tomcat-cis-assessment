@@ -207,11 +207,11 @@ def test_commands_keep_argv_rc_and_output_and_skipped_ones_left_out():
         PATHS,
         {"msg": "skipped"},
         {"skipped": True},
-        commands={"webapps": found, "other": {"skipped": True}},
+        commands={"app_bases": found, "doc_bases": {"skipped": True}},
     )
 
     assert evidence["commands"] == {
-        "webapps": {
+        "app_bases": {
             "argv": ["find", f"{BASE}/webapps"],
             "rc": 1,
             "stdout": "",

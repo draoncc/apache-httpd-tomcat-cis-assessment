@@ -12,6 +12,7 @@ from ._common import (
     connector,
     connectors,
     is_true,
+    unless_inspected,
     xml,
 )
 
@@ -172,26 +173,29 @@ def _stack_traces(instance):
     evidence = {"file": path, "line": page.sourceline if page is not None else None}
     if page is not None:
         return Outcome("PASS", evidence, "java.lang.Throwable <error-page> is defined")
+    deployed = applications(instance)
     apps = [
         {"file": app, "line": _error_page_line(instance, app)}
-        for app in _application_web_xmls(instance)
+        for app in _web_xmls(deployed)
     ]
     evidence |= {
         "applications": apps,
         "failing": [a["file"] for a in apps if a["line"] is None],
     }
-    if not apps or evidence["failing"]:
-        return Outcome(
+    if not deployed or evidence["failing"]:
+        outcome = Outcome(
             "FAIL",
             evidence,
             "No java.lang.Throwable <error-page> with a <location> in conf/web.xml"
             f" or in {len(evidence['failing'])} application web.xml",
         )
-    return Outcome(
-        "PASS",
-        evidence,
-        "Every application's web.xml defines a java.lang.Throwable <error-page>",
-    )
+    else:
+        outcome = Outcome(
+            "PASS",
+            evidence,
+            "Every application's web.xml defines a java.lang.Throwable <error-page>",
+        )
+    return unless_inspected(outcome, deployed)
 
 
 def _denies_trace(root):
@@ -203,9 +207,9 @@ def _denies_trace(root):
     )
 
 
-def _application_web_xmls(instance):
-    """WEB-INF/web.xml of each application directory in CATALINA_BASE/webapps."""
-    return [a.file("web") for a in applications(instance)]
+def _web_xmls(apps):
+    """WEB-INF/web.xml of each of the `apps` whose config is read."""
+    return [a.file("web") for a in apps if a.inspected]
 
 
 def _trace(instance):
@@ -215,27 +219,30 @@ def _trace(instance):
         if is_true(c.get("allowTrace"))
     ]
     conf = xml(instance, base_path(instance, "conf", "web.xml"))
+    # conf/web.xml constraints apply to every application.
+    apps = [] if _denies_trace(conf) else applications(instance)
     lacking = []
-    for path in _application_web_xmls(instance):
+    for path in _web_xmls(apps):
         root = xml(instance, path, optional=True)
         if root is not None and not _denies_trace(root):
             lacking.append(path)
-    # conf/web.xml constraints apply to every application.
-    if _denies_trace(conf):
-        lacking = []
     evidence = {
         "file": instance.evidence["path"],
         "connectors": allowing,
         "web_xml": lacking,
     }
     if allowing or lacking:
-        return Outcome(
+        outcome = Outcome(
             "FAIL",
             evidence,
             f"{len(allowing)} Connector(s) allow TRACE; "
             f"{len(lacking)} web.xml without a TRACE security-constraint on /*",
         )
-    return Outcome("PASS", evidence, "TRACE is off on every Connector and application")
+    else:
+        outcome = Outcome(
+            "PASS", evidence, "TRACE is off on every Connector and application"
+        )
+    return unless_inspected(outcome, apps)
 
 
 def _controls():

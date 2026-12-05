@@ -25,20 +25,23 @@ _PARAMETERIZED = re.compile(r"%\{[^}]*\}\w")
 _FIELD = re.compile(r"%\w")
 
 
-def _apps(instance):
-    return common.applications(instance)
+def _inspected(apps):
+    """The `apps` whose own config is read."""
+    return [a for a in apps if a.inspected]
 
 
 def _app_logging(instance):
-    apps = _apps(instance)
+    apps = common.applications(instance)
     if not apps:
         return Outcome("NA", None, "No application deployed")
-    paths = [a.file("logging") for a in apps]
+    paths = [a.file("logging") for a in _inspected(apps)]
     missing = [p for p in paths if common.collected(instance, p, optional=True) is None]
     evidence = {"apps": [a.name for a in apps], "missing": missing}
     if missing:
-        return Outcome("FAIL", evidence, "Application without its own logging")
-    return Outcome("PASS", evidence, "Every application has its own logging")
+        outcome = Outcome("FAIL", evidence, "Application without its own logging")
+    else:
+        outcome = Outcome("PASS", evidence, "Every application has its own logging")
+    return common.unless_inspected(outcome, apps)
 
 
 def _logging_files(instance):
@@ -46,7 +49,7 @@ def _logging_files(instance):
     paths = [common.base_path(instance, "conf", "logging.properties")]
     paths += [
         p
-        for p in (a.file("logging") for a in _apps(instance))
+        for p in (a.file("logging") for a in _inspected(common.applications(instance)))
         if common.exists(instance, p)
     ]
     return paths
@@ -72,11 +75,12 @@ def _file_handler(instance):
     return Outcome("PASS", evidence, "Every logging.properties logs to a file")
 
 
-def _app_contexts(instance):
-    """(path, tree or None) of every application's META-INF/context.xml."""
+def _app_contexts(apps, instance):
+    """(path, tree or None) of the META-INF/context.xml of each of the
+    `apps` whose config is read."""
     return [
         (path, common.xml(instance, path, optional=True))
-        for path in (a.file("context") for a in _apps(instance))
+        for path in (a.file("context") for a in _inspected(apps))
     ]
 
 
@@ -91,27 +95,36 @@ def _valves(tree):
 
 
 def _class_name(instance):
-    contexts = _app_contexts(instance)
-    if not contexts:
+    apps = common.applications(instance)
+    if not apps:
         return Outcome("NA", None, "No application deployed")
+    contexts = _app_contexts(apps, instance)
     missing = sorted(path for path, tree in contexts if not _valves(tree))
     evidence = {"files": [p for p, _ in contexts], "missing": missing}
     if missing:
-        return Outcome("FAIL", evidence, "Application context without AccessLogValve")
-    return Outcome("PASS", evidence, "Every application context has AccessLogValve")
+        outcome = Outcome(
+            "FAIL", evidence, "Application context without AccessLogValve"
+        )
+    else:
+        outcome = Outcome(
+            "PASS", evidence, "Every application context has AccessLogValve"
+        )
+    return common.unless_inspected(outcome, apps)
 
 
 def _valve_directories(instance):
+    apps = common.applications(instance)
     valves = [
         common.location(path, v) | {"directory": v.get("directory", "logs")}
-        for path, tree in _app_contexts(instance)
+        for path, tree in _app_contexts(apps, instance)
         for v in _valves(tree)
     ]
-    return Outcome(
+    outcome = Outcome(
         "MANUAL",
         {"valves": valves},
         "Check each access log directory is o-rwx and owned by tomcat_admin:tomcat",
     )
+    return common.unless_inspected(outcome, apps)
 
 
 def _fields(pattern):
@@ -120,9 +133,10 @@ def _fields(pattern):
 
 
 def _pattern(instance):
-    contexts = _app_contexts(instance)
-    if not contexts:
+    apps = common.applications(instance)
+    if not apps:
         return Outcome("NA", None, "No application deployed")
+    contexts = _app_contexts(apps, instance)
     required = instance.policy["access_log_pattern_fields"]
     valves, without = [], []
     for path, tree in contexts:
@@ -137,8 +151,12 @@ def _pattern(instance):
             )
     evidence = {"required": required, "valves": valves, "without_valve": without}
     if without or any(v["missing"] for v in valves):
-        return Outcome("FAIL", evidence, "Access log pattern lacks required fields")
-    return Outcome("PASS", evidence, "Access log patterns have every required field")
+        outcome = Outcome("FAIL", evidence, "Access log pattern lacks required fields")
+    else:
+        outcome = Outcome(
+            "PASS", evidence, "Access log patterns have every required field"
+        )
+    return common.unless_inspected(outcome, apps)
 
 
 def _log_dirs(instance):

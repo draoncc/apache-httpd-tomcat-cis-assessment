@@ -27,7 +27,7 @@ from .tomcat_controls import (
 from .tomcat_controls._common import xml
 from .waivers import Waivers
 
-BUNDLE_SCHEMA_VERSION = 1
+BUNDLE_SCHEMA_VERSION = 2
 PLAYBOOK = "tomcat"
 TOMCAT_9_BENCHMARK = Benchmark("CIS Apache Tomcat 9 Benchmark", "v1.2.0")
 TOMCAT_10_1_BENCHMARK = Benchmark("CIS Apache Tomcat 10.1 Benchmark", "v1.0.0")

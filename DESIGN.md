@@ -27,6 +27,7 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 - **Discovery** from running systemd units and processes (`ExecStart`, `-Dcatalina.base`, `httpd -V` / `-f`), not package names; covers RHEL packages (`httpd`), tarballs under `/opt` (Tomcat: RHEL 8 and 10 ship no `tomcat` package), multiple instances per host. Each instance audited separately. (Q3)
 - HTTPD config is what httpd applies: files from `httpd -t -D DUMP_INCLUDES`, walked in order with includes spliced in at their line. `<IfModule>` is resolved against the instance's loaded modules (`httpd -M`), matching the module identifier (`ssl_module`) or source file name (`mod_ssl.c`), `!` negating; a false container adds nothing, nested ones count only when every enclosing condition holds. Other conditional containers (`<IfDefine>`, `<IfVersion>`, `<IfFile>`, `<IfDirective>`, `<IfSection>`) and unparseable conditions are read as if they hold. No module evidence where an `<IfModule>` needs it → `ERROR`.
 - Instance identity: systemd unit name, falling back to config path; both recorded. (Q20)
+- Tomcat applications: every directory and WAR in each `<Host>`'s `appBase` (resolved against `CATALINA_BASE`), and every context descriptor `docBase` outside the appBases, judged there. WAR contents are never read: per-application controls report them `not_inspected` and `MANUAL` rather than `PASS`.
 - Host with nothing discovered → one `NA` record. Installed-but-stopped instances audited from config with `running: false`. (Q21)
 
 ## Policy, waivers, secrets

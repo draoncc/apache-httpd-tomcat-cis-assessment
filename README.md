@@ -108,6 +108,20 @@ control and 7.6 (log directories): CIS expects a dedicated non-root service
 group, so root is never the expected group. Owner and mode problems are
 still listed per path.
 
+### Tomcat applications
+
+Per-application controls (1.1, 2.5, 2.6, 7.1, 7.3-7.5, 10.3-10.5, 10.12-10.14,
+10.18) judge every application the instance deploys: each directory and
+WAR in the `appBase` of every `<Host>` in `server.xml` (relative to
+`CATALINA_BASE` unless absolute; a WAR beside its unpacked directory is
+that one application), and each context descriptor
+(`conf/<engine>/<host>/<app>.xml`) whose `docBase` lies outside every
+`appBase`, judged at that `docBase`. Applications in `CATALINA_HOME/webapps`
+count only when a Host deploys them. WAR contents are never read: 2.5, 2.6,
+7.1, 7.3, 7.5 and 10.18, which need an application's own `web.xml`,
+`context.xml` or `logging.properties`, list WARs as `not_inspected` and
+report `MANUAL` instead of `PASS` when nothing else fails.
+
 ### Logging
 
 Section 6 judges logging per context: the main server and each

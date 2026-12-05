@@ -109,7 +109,11 @@ def _admin_restricted(instance):
 def _manager_files(instance, kind):
     """Manager application config files of `kind` that exist."""
     paths = (
-        [a.file(kind) for a in common.applications(instance) if a.name == MANAGER]
+        [
+            a.file(kind)
+            for a in common.applications(instance)
+            if a.name == MANAGER and a.inspected
+        ]
         if kind != "descriptor"
         else []
     )
@@ -346,15 +350,6 @@ def _force_ssl(instance):
     )
 
 
-def _app_of(instance, path):
-    """Application a context file belongs to; None for conf/context.xml."""
-    if path == common.base_path(instance, "conf", "context.xml"):
-        return None
-    if path.endswith("/META-INF/context.xml"):
-        return posixpath.basename(posixpath.dirname(posixpath.dirname(path)))
-    return posixpath.basename(path).removesuffix(".xml")
-
-
 def _app_of_path(context_path):
     """Application a server.xml <Context path> names (Tomcat's base name:
     "" is ROOT, "/a/b" is a#b)."""
@@ -362,13 +357,14 @@ def _app_of_path(context_path):
 
 
 def _context_sources(instance):
-    """(file, application, <Context> root) for every context Tomcat reads:
-    server.xml's <Context> elements, then each context file."""
+    """(file, application name or None, <Context> root) for every context
+    Tomcat reads: server.xml's <Context> elements, then each context file
+    (`context_sources`) with its application's name."""
     server = instance.evidence["path"]
     for context in instance.server_xml.getroot().iter("Context"):
         yield server, _app_of_path(context.get("path")), context
-    for path in common.context_files(instance):
-        yield path, _app_of(instance, path), common.xml(instance, path)
+    for path, app in common.context_sources(instance):
+        yield path, app and app.name, common.xml(instance, path)
 
 
 def _context_attribute(attribute, elements=("Context",), allowed=None):
@@ -460,12 +456,12 @@ def _security_listener(instance):
     return Outcome("PASS", evidence, "SecurityListener set with expected settings")
 
 
-def _logged(instance, app):
-    paths = [common.base_path(instance, "conf", "context.xml")]
-    paths += [
-        p for p in common.context_files(instance) if _app_of(instance, p) == app.name
-    ]
-    for path in dict.fromkeys(paths):
+def _logged(sources, instance, app):
+    """Whether conf/context.xml or a context.xml of `app` (`sources`, as
+    `context_sources` gives) sets logEffectiveWebXml."""
+    for path, owner in sources:
+        if owner not in (None, app):
+            continue
         tree = common.xml(instance, path, optional=True)
         if tree is not None and common.is_true(tree.get("logEffectiveWebXml")):
             return True
@@ -473,27 +469,32 @@ def _logged(instance, app):
 
 
 def _web_xml_settings(instance):
+    deployed = common.applications(instance)
+    if not deployed:
+        return Outcome("NA", None, "No application deployed")
+    sources = common.context_sources(instance)
     apps = []
-    for app in common.applications(instance):
+    for app in (a for a in deployed if a.inspected):
         tree = common.xml(instance, app.file("web"), optional=True)
         complete = tree is not None and common.is_true(tree.get("metadata-complete"))
         apps.append(
             {
                 "app": app.name,
+                "location": app.location,
                 "metadata_complete": complete,
-                "log_effective_web_xml": _logged(instance, app),
+                "log_effective_web_xml": _logged(sources, instance, app),
             }
         )
-    if not apps:
-        return Outcome("NA", None, "No application deployed")
     evidence = {"apps": [a for a in apps if not all(a.values())] or apps}
     if not all(a["metadata_complete"] and a["log_effective_web_xml"] for a in apps):
-        return Outcome(
+        outcome = Outcome(
             "FAIL",
             evidence,
             "Application without metadata-complete or logEffectiveWebXml",
         )
-    return Outcome("PASS", evidence, "Every application complete and logged")
+    else:
+        outcome = Outcome("PASS", evidence, "Every application complete and logged")
+    return common.unless_inspected(outcome, deployed)
 
 
 def _controls():
