@@ -12,7 +12,8 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import
 )
 from test_httpd_section3 import RUN, RUN_CFG, _bundle, _failed, _ok
 
-SECTION3 = ["passwd", "group", "shadow", "workers", "owners", "writable", "dirs"]
+SECTION3 = ["passwd", "group", "shadow", "workers", "startup"]
+SECTION3 += ["owners", "writable", "dirs"]
 # What collection holds before the section 3 commands run.
 RHEL = _bundle(login_defs=None, **dict.fromkeys(SECTION3))["instances"][0]
 del RHEL["account"]
@@ -79,7 +80,15 @@ def _evidence(shadow):
     }
     login_defs = {"content": "VUlEX01JTiAxMDAwCg=="}  # "UID_MIN 1000\n"
     return httpd_permission_evidence(
-        RHEL, targets, getent, SKIPPED, _result(""), _result(""), SKIPPED, login_defs
+        RHEL,
+        targets,
+        getent,
+        SKIPPED,
+        _result(""),
+        _result(""),
+        SKIPPED,
+        login_defs,
+        SKIPPED,
     )
 
 
@@ -99,13 +108,27 @@ def test_permission_evidence_feeds_the_evaluator():
     assert evidence["files"]["/etc/login.defs"] == {"content": "UID_MIN 1000\n"}
 
 
+def test_startup_user_reaches_the_evaluator():
+    targets = httpd_audit_targets(RHEL, "", "")
+    stat = _result("webadm\twebadm\t700\td\ttmpfs\t/etc/httpd/run\n")
+    startup = _result("webadm                 webadm\n")
+    args = (RHEL, targets, {"results": []}, SKIPPED, SKIPPED, SKIPPED, stat, {})
+
+    evidence = httpd_permission_evidence(*args, startup)
+
+    report = evaluate({**_bundle(), "instances": [evidence]}, {}, [], RUN)
+    [record] = [r for r in report["records"] if r["control_id"] == "3.9"]
+    assert record["verdict"] == "PASS"
+    assert "startup" not in httpd_permission_evidence(*args, SKIPPED)["commands"]
+
+
 def test_runtime_directory_filesystem_type_reaches_the_evaluator():
     targets = httpd_audit_targets(RHEL, "", "")
     stat = _result("root\troot\t700\td\tnfs4\t/etc/httpd/run\n")
     getent = {"results": []}
 
     evidence = httpd_permission_evidence(
-        RHEL, targets, getent, SKIPPED, SKIPPED, SKIPPED, stat, {"content": ""}
+        RHEL, targets, getent, SKIPPED, SKIPPED, SKIPPED, stat, {"content": ""}, SKIPPED
     )
 
     report = evaluate({**_bundle(), "instances": [evidence]}, {}, [], RUN)
@@ -118,7 +141,7 @@ def test_failed_runtime_directory_stat_errors():
     failed = _result("", rc=1) | {"stderr": "find: unknown predicate"}
 
     evidence = httpd_permission_evidence(
-        RHEL, targets, {"results": []}, SKIPPED, SKIPPED, SKIPPED, failed, {}
+        RHEL, targets, {"results": []}, SKIPPED, SKIPPED, SKIPPED, failed, {}, SKIPPED
     )
 
     report = evaluate({**_bundle(), "instances": [evidence]}, {}, [], RUN)
