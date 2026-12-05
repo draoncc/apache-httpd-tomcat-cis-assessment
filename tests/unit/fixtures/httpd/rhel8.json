@@ -20,17 +20,6 @@
                 "stderr": "[Errno 2] No such file or directory: b'getsebool'",
                 "stdout": ""
             },
-            "ps": {
-                "argv": [
-                    "ps",
-                    "-e",
-                    "-o",
-                    "pid=,comm=,label="
-                ],
-                "rc": 0,
-                "stderr": "",
-                "stdout": "      1 systemd         kernel\n     10 systemd-journal kernel\n     20 dbus-daemon     kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    195 httpd           kernel\n    196 httpd           kernel\n    706 httpd           kernel\n    707 httpd           kernel\n    708 httpd           kernel\n    709 httpd           kernel\n   2722 sh              kernel\n   2723 python3.12      kernel\n   2724 ps              kernel"
-            },
             "semodule_list": {
                 "argv": "semodule -l",
                 "rc": null,
@@ -300,7 +289,7 @@
                     "certificate": "/etc/pki/tls/certs/localhost.crt",
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "notAfter=Dec  5 09:51:23 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
+                    "stdout": "notAfter=Dec  5 10:22:45 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
                     "untrusted": [
                         "/etc/pki/tls/certs/localhost.crt"
                     ]
