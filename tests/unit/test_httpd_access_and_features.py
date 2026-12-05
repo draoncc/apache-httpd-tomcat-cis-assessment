@@ -10,9 +10,13 @@ RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
 
 
+RUN_CFG = 'ServerRoot: "/etc/httpd"\nMain DocumentRoot: "/var/www/html"\n'
+
+
 def _bundle(config, includes=None, **commands):
     """Instance whose main config includes `includes` {line: (path, content)},
-    with `commands` results besides DUMP_INCLUDES."""
+    with `commands` results besides DUMP_INCLUDES and DUMP_RUN_CFG."""
+    commands = {"run_cfg": {"rc": 0, "stdout": RUN_CFG, "stderr": ""}} | commands
     dump = f"Included configuration files:\n  (*) {CONF}\n"
     files = {CONF: {"content": config}}
     for line, (path, content) in sorted((includes or {}).items()):
@@ -712,15 +716,19 @@ def _judged(config, control_id, policy=None):
     return record["status"], record["verdict"], record["message"]
 
 
+DENY_HIDDEN_FILES = _files_match("^\\.{word}", "Require all denied")
+
+
 @pytest.mark.parametrize(("control_id", "word"), [("5.11", "git"), ("5.12", "svn")])
 @pytest.mark.parametrize(
     "config",
     [
         _dir_match("/\\.{word}", "Require all denied"),
         _files_match("/\\.{word}", "Require all denied"),
-        _files_match("^\\.{word}", "Order allow,deny", "Deny from all"),
-        '<Files ".{word}*">\n  Require all denied\n</Files>\n',
-        _files_match("^\\.(git|svn)", "Require all denied"),
+        _dir_match("/\\.(git|svn)", "Order allow,deny", "Deny from all"),
+        _dir_match("^/var/www/html/\\.{word}", "Require all denied")
+        + DENY_HIDDEN_FILES,
+        SITE + _dir_match("/\\.{word}(/|$)", "Require all denied"),
     ],
 )
 def test_version_control_files_denied_judged_pass(control_id, word, config):
@@ -732,22 +740,38 @@ def test_version_control_files_denied_judged_pass(control_id, word, config):
 
 @pytest.mark.parametrize(("control_id", "word"), [("5.11", "git"), ("5.12", "svn")])
 @pytest.mark.parametrize(
-    "config",
+    ("config", "named"),
     [
-        "",
-        _dir_match("/\\.{word}", "Require all granted"),
-        _vhost(_dir_match("/\\.{word}", "Require all denied")),
-        _files_match("\\.php$", "Require all denied"),
-        _files_match(
-            "^\\.{word}", "Order Deny,Allow", "Deny from all", "Allow from all"
+        ("", "/var/www/html/.{word}"),
+        (_dir_match("/\\.{word}", "Require all granted"), "/var/www/html/.{word}"),
+        (
+            _vhost(_dir_match("/\\.{word}", "Require all denied")),
+            "/var/www/html/.{word}",
+        ),
+        (_files_match("\\.php$", "Require all denied"), "/var/www/html/.{word}"),
+        (
+            _files_match(
+                "^\\.{word}", "Order Deny,Allow", "Deny from all", "Allow from all"
+            ),
+            "/var/www/html/.{word}",
+        ),
+        # Files sections match names: none covers what is inside .git.
+        (DENY_HIDDEN_FILES, "/var/www/html/.{word}/config"),
+        (
+            '<Files ".{word}*">\n  Require all denied\n</Files>\n',
+            "/var/www/html/.{word}/config",
+        ),
+        (
+            SITE + _dir_match("^/var/www/html/\\.{word}", "Require all denied"),
+            "/srv/site/.{word}",
         ),
     ],
 )
-def test_version_control_files_not_denied_judged_fail(control_id, word, config):
+def test_version_control_files_not_denied_judged_fail(control_id, word, config, named):
     status, verdict, message = _judged(config.format(word=word), control_id)
 
     assert (status, verdict) == ("MANUAL", "FAIL")
-    assert f"denies .{word}" in message
+    assert f"denies {named.format(word=word)}" in message
 
 
 @pytest.mark.parametrize(("control_id", "word"), [("5.11", "git"), ("5.12", "svn")])
