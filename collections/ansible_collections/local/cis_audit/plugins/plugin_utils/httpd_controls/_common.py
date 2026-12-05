@@ -1,8 +1,38 @@
 """Helpers shared by several sections' controls."""
 
+from dataclasses import dataclass
+
 from ..report import EvidenceError, Outcome
 
 ACCESS = ("Require", "Allow", "Deny", "Order")
+# Header actions that give a response header a value.
+SETTING_ACTIONS = ("set", "append", "merge", "add", "setifempty")
+
+
+@dataclass(frozen=True)
+class HeaderParts:
+    """A `Header [condition] action header [value]` directive: condition,
+    action and header lowercased (None when absent), value as written."""
+
+    condition: str | None
+    action: str | None
+    field: str | None
+    value: str
+
+
+def header_parts(directive):
+    words = list(directive.args)
+    condition = None
+    if words[:1] and words[0].lower() in ("always", "onsuccess"):
+        condition = words.pop(0).lower()
+    words += [None] * (3 - len(words))
+    action, field, value = words[:3]
+    return HeaderParts(
+        condition,
+        action and action.lower(),
+        field and field.lower(),
+        value or "",
+    )
 
 
 def where(directive):
