@@ -15,6 +15,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_controls import (
     POLICY_DEFAULTS,
+    POLICY_LISTS,
     section7,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.policy import (
@@ -232,7 +233,9 @@ def httpd_policy_var_names(names):
 def httpd_report(bundle, policy, waivers, run):
     """Host report for an evidence bundle; see plugin_utils/httpd_audit.py."""
     return wrap_var(
-        evaluate(bundle, coerce_policy(policy, POLICY_DEFAULTS), waivers, run)
+        evaluate(
+            bundle, coerce_policy(policy, POLICY_DEFAULTS, POLICY_LISTS), waivers, run
+        )
     )
 
 

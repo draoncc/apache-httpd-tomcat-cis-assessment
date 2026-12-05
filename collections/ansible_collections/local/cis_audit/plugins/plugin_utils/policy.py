@@ -22,11 +22,12 @@ def policy_var_names(names, prefix, thresholds):
     ]
 
 
-def coerce_policy(policy, defaults=None):
+def coerce_policy(policy, defaults=None, lists=()):
     """Toggles as booleans, `defaults` keys as their default's type; extra
     vars arrive as strings (`-e tomcat_cis_audit_section8=false`). A list
-    default takes a comma-separated string. Other keys (levels, vars the
-    evaluator ignores) pass through.
+    default, or a key in `lists` (list policies unset by default), takes a
+    comma-separated string. Other keys (levels, vars the evaluator ignores)
+    pass through.
     """
     defaults = defaults or {}
 
@@ -37,7 +38,8 @@ def coerce_policy(policy, defaults=None):
                 return boolean(value, strict=True)
             if isinstance(default, int):
                 return int(value)
-            if isinstance(default, list) and isinstance(value, str):
+            listed = isinstance(default, list) or key in lists
+            if listed and isinstance(value, str):
                 return [v.strip() for v in value.split(",") if v.strip()]
             return value
         if _TOGGLE.fullmatch(key):
