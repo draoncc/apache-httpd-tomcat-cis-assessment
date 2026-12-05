@@ -689,16 +689,18 @@ def test_collected_mod_ssl_default_config(platform):
     assert context["SSLCertificateFile"] == [
         {"path": "/etc/pki/tls/certs/localhost.crt", "private_key": False}
     ]
-    assert {r["status"] for i, r in records.items() if i not in ("7.1", "7.2")} == {
-        "MANUAL"
-    }
-    # mod_ssl's defaults: no renegotiation or compression, nothing else CIS's.
-    assert {i: r["verdict"] for i, r in records.items() if i != "7.2"} == {
+    assert {r["status"] for i, r in records.items() if i != "7.1"} == {"MANUAL"}
+    # mod_ssl's defaults: no renegotiation or compression, nothing else
+    # CIS's; sscg's certificate chains to its own CA, not the system bundle.
+    assert {i: r["verdict"] for i, r in records.items()} == {
         "7.1": None,
         "7.9": None,
         "7.6": "PASS",
         "7.7": "PASS",
-    } | {i: "FAIL" for i in ("7.3", "7.4", "7.5", "7.8", "7.10", "7.11", "7.12")}
+    } | {i: "FAIL" for i in ("7.2", "7.3", "7.4", "7.5", "7.8", "7.10", "7.11", "7.12")}
+    assert "/etc/pki/tls/certs/localhost.crt untrusted: " in records["7.2"]["message"]
+    [certificate] = records["7.2"]["evidence"]["contexts"][0]["SSLCertificateFile"]
+    assert not certificate["expired"]
 
 
 def test_skipped_tls_file_commands_are_left_out():
