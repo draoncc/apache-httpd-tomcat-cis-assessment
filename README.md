@@ -147,6 +147,16 @@ processes or SELinux contexts. 11.4 (manual) is judged against `httpd_cis_audit_
 comma-separated extra var): FAIL names the enabled `httpd_*` booleans
 outside it. Unset by default: no verdict.
 
+### Secrets in reports
+
+Reports are redacted on the control node before they are written. HTTPD:
+the arguments of directives named like a secret (ending in `pass`,
+`password`, `passphrase` or `secret`, e.g. `AuthLDAPBindPassword`;
+`ProxyPass` excepted) and the `user:password` of any URL argument are
+masked as `***` wherever they appear in evidence and messages; the rest of
+a URL stays readable. Tomcat: secret attributes (`keystorePass`, `secret`,
+...) and secret-named `web.xml` parameters likewise.
+
 Save collected bundles as fixtures: `make fixtures` (or `fixtures-httpd`,
 `fixtures-tomcat`); see `docs/testing.md` "Fixtures".
 

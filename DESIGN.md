@@ -31,7 +31,7 @@ Agreed 2026-11-30 in a design interview. Q-numbers refer to the decisions made t
 ## Policy, waivers, secrets
 - Policy choices are variables with CIS-default values, overridable per group/host. Controls CIS marks Manual report `MANUAL` with evidence, and a `verdict` (`PASS`/`FAIL`) when the tool can judge them; `automated` stays CIS's flag. (Q6)
 - Waivers in **InSpec `waivers.yml` format**, one set per playbook (`httpd_cis_audit_waiver_files`, `tomcat_cis_audit_waiver_files`), attached per host/group, merged in order. Control IDs are plain CIS numbers (no prefix). Only extension: optional `@<instance>` suffix. `run: false` → `WAIVED` without running; expired waiver → real result. (Q14, Q18)
-- **Redaction** on the control node before anything is written: values of `password`, `keystorePass`, `truststorePass`, `certificateKeystorePassword` etc. masked as `***`; key/keystore files reported as metadata only; raw slurped data never written to disk. (Q25)
+- **Redaction** on the control node before anything is written, for HTTPD and Tomcat alike: values of `password`, `keystorePass`, `truststorePass`, `certificateKeystorePassword` etc. masked as `***`; HTTPD: arguments of directives named like a secret (`AuthLDAPBindPassword`, `SessionCryptoPassphrase`; not `ProxyPass`) and `user:password@` in URL arguments; key/keystore files reported as metadata only; raw slurped data never written to disk. (Q25)
 
 ## Output
 - `reports/<run-ts>/{httpd,tomcat}/<host>.{json,html}` on the control node, plus one index page per playbook. Nothing stored on targets. (Q15, Q24)
