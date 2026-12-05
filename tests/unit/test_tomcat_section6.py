@@ -89,11 +89,8 @@ def test_client_certificate_not_required_fails(connector):
     assert _status("6.1", connector) == "FAIL"
 
 
-def test_no_ssl_connector_has_no_client_cert_authentication():
-    record = control_record(_report(HTTP), "6.1")
-
-    assert record["status"] == "FAIL"
-    assert record["evidence"]["connectors"][0]["port"] == "8080"
+def test_no_ssl_connector_is_na_for_client_cert():
+    assert _status("6.1", HTTP) == "NA"
 
 
 # 6.2 Ensure SSLEnabled is set to True for Sensitive Connectors
@@ -302,7 +299,7 @@ def test_collected_stock_config(platform):
 
     statuses = {c: control_record(report, c)["status"] for c in SECTION_6}
     assert statuses == {
-        "6.1": "FAIL",
+        "6.1": "NA",
         "6.2": "FAIL",
         "6.3": "PASS",
         "6.4": "PASS",

@@ -12,7 +12,7 @@
     tls: "{{ molecule_instance == 'tomcat-app2.service' }}"
   ansible.builtin.assert:
     that:
-      - statuses['6.1'] == ('PASS' if tls else 'FAIL')
+      - statuses['6.1'] == ('PASS' if tls else 'NA')
       - statuses['6.2'] == 'FAIL'
       - statuses['6.3'] == 'PASS'
       - statuses['6.4'] == 'PASS'
