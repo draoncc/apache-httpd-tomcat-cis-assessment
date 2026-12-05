@@ -75,6 +75,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `commands.passwd`, `commands.group` | `getent passwd <user>`, `getent group <group>` (CIS 3.1, 3.2). |
 | `commands.shadow` | `getent shadow <user>` (CIS 3.3). The password hash is replaced by `REDACTED` before it enters the bundle; lock markers (`!`, `*`) are kept. Empty (`rc` 2) without root. |
 | `commands.workers` | `ps -o uid= --ppid <master pid>`, only while running (CIS 3.1); `rc` 1 means no workers. |
+| `commands.processes` | `ps -o pid=,label=,comm= -p <master pid> --ppid <master pid>`: the master and its children with their SELinux labels, only while running (CIS 11.2). |
 | `commands.startup` | `ps -o user:64=,group:64= -p <master pid>`: the startup user and group, only while running (CIS 3.8-3.10 accept runtime directories it owns). Without it, a directory owned by another user than root has verdict `null`. |
 | `commands.owners` | `find <ServerRoot> ( ! -user root -o ! -group root ) -printf ...` (CIS 3.4, 3.5). |
 | `commands.writable` | `find -L <ServerRoot> <DocumentRoots outside it> ! -type l -perm /022 -printf ...` (CIS 3.6, 3.11, 3.12). |
