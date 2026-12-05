@@ -316,13 +316,35 @@ def test_altered_server_info_override_judged_pass(control_id, key):
     assert record["evidence"][key] == HARDENED[key]
 
 
-@pytest.mark.parametrize(("control_id", "key"), INFO_CONTROLS)
-def test_server_info_altered_in_catalina_jar_judged_pass(control_id, key):
-    # CIS's remediation rewrites ServerInfo.properties inside the jar.
-    record = _info_record(control_id, server_info=HARDENED)
+@pytest.mark.parametrize(
+    ("control_id", "key", "value"),
+    [
+        ("2.1", "server.info", "Web Server"),
+        ("2.2", "server.number", "0.0"),
+        ("2.3", "server.built", "unknown"),
+    ],
+)
+def test_server_info_key_altered_in_catalina_jar_judged_pass(control_id, key, value):
+    # CIS's remediation rewrites ServerInfo.properties inside the jar, here
+    # only `key`.
+    record = _info_record(control_id, server_info=JAR_INFO | {key: value})
 
     assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
-    assert record["evidence"]["catalina_jar"] == {"stock": False, key: HARDENED[key]}
+    assert record["evidence"]["catalina_jar"] == {"stock": False, key: value}
+
+
+@pytest.mark.parametrize(("control_id", "key"), INFO_CONTROLS[1:])
+def test_stock_looking_key_in_an_altered_catalina_jar_is_not_judged(control_id, key):
+    # server.info is altered, so whether the version-like server.number or
+    # date-like server.built was rewritten too can't be told (10.1.34.0 would
+    # reveal 10.1).
+    jar = JAR_INFO | {"server.info": "Web Server", "server.number": "9.9.9.9"}
+
+    record = _info_record(control_id, server_info=jar)
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+    assert record["evidence"]["catalina_jar"] == {"stock": None, key: jar[key]}
+    assert f"can't tell whether catalina.jar's {key} is stock" in record["message"]
 
 
 @pytest.mark.parametrize(

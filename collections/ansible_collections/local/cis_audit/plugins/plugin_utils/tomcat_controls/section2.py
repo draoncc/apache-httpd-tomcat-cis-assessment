@@ -39,14 +39,28 @@ def _server_info(instance):
     return jar, evidence["server_info"]
 
 
+# Values as Tomcat's build writes them into catalina.jar.
+_STOCK_LOOKING = {
+    "server.info": re.compile(r"Apache Tomcat/.*"),
+    "server.number": re.compile(r"\d+\.\d+\.\d+\.\d+"),
+    "server.built": re.compile(r"[A-Z][a-z]{2} +\d{1,2} \d{4} \d\d:\d\d:\d\d( UTC)?"),
+}
+
+
 def _catalina_jar(instance, key):
-    """catalina.jar's `key`, and whether its ServerInfo.properties is
-    stock: server.info still CIS's default `Apache Tomcat/<version>`, so
-    not rewritten in the jar as CIS's remediation does. None: not read."""
+    """catalina.jar's `key`, and whether that value is stock rather than
+    rewritten in the jar as CIS's remediation does: False when it doesn't
+    look like Tomcat's build value; True when it does and server.info is
+    stock too; None (unknown) when it does but server.info is rewritten.
+    None: the jar wasn't read."""
     jar = instance.evidence.get("server_info")
     if jar is None:
         return None
-    stock = (jar.get("server.info") or "").startswith("Apache Tomcat/")
+
+    def looks_stock(name):
+        return _STOCK_LOOKING[name].fullmatch(jar.get(name) or "") is not None
+
+    stock = looks_stock(key) and (looks_stock("server.info") or None)
     return {"stock": stock, key: jar.get(key)}
 
 
@@ -84,6 +98,11 @@ def _advertised(key, revealing):
             return "FAIL", f"{key} {value!r} reveals version {version}"
         if jar is None:
             return None, "catalina.jar not read; stock value unknown"
+        if jar["stock"] is None and value == jar[key]:
+            return None, (
+                f"{key} {value!r} is catalina.jar's; can't tell whether"
+                f" catalina.jar's {key} is stock"
+            )
         return "PASS", f"{key} {value!r} is altered"
 
     return manual(f"{key} as Tomcat loads it", collect, judge)
