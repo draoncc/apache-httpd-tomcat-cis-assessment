@@ -23,12 +23,29 @@ def none_found(found, shown=5):
     return "FAIL", f"{len(found)} found: {', '.join(names)}{more}"
 
 
+def _access(directives):
+    """(Require args, Allow args, Deny args) of one section's directives."""
+    return tuple(
+        [lowered_args(d) for d in named(directives, n)]
+        for n in ("Require", "Allow", "Deny")
+    )
+
+
 def denies(directives):
-    """Access directives of one section deny everyone."""
-    require = [lowered_args(d) for d in named(directives, "Require")]
-    deny = [lowered_args(d) for d in named(directives, "Deny")]
+    """Access directives of one section deny everyone: `Require all denied`,
+    or `Deny from all` without Require or Allow."""
+    require, allow, deny = _access(directives)
     return require == [("all", "denied")] or (
-        not require and not named(directives, "Allow") and ("from", "all") in deny
+        not require and not allow and ("from", "all") in deny
+    )
+
+
+def grants(directives):
+    """Access directives of one section grant everyone: `Require all
+    granted`, or `Allow from all` without Require or Deny."""
+    require, allow, deny = _access(directives)
+    return require == [("all", "granted")] or (
+        not require and not deny and ("from", "all") in allow
     )
 
 

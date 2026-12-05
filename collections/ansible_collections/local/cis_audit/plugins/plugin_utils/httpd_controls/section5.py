@@ -7,6 +7,8 @@ import re
 
 from ..report import Control, EvidenceError, Outcome, manual
 from ._common import (
+    denies,
+    grants,
     lowered_args,
     named,
     none_found,
@@ -243,23 +245,6 @@ def _covers(section, path):
     return bool(pattern) and any(pattern.search(p) for p in (path, name))
 
 
-def _access(instance, section):
-    """(Require args, Allow args, Deny args) of `section`'s own directives."""
-    own = instance.inside(section)
-    return tuple(
-        [lowered_args(d) for d in named(own, n)] for n in ("Require", "Allow", "Deny")
-    )
-
-
-def _denies(instance, section):
-    """`section` denies all access: `Require all denied`, or `Deny from all`
-    without Require or Allow."""
-    require, allow, deny = _access(instance, section)
-    return require == [("all", "denied")] or (
-        not require and not allow and ("from", "all") in deny
-    )
-
-
 def _server_sections(instance, names):
     return [
         s
@@ -283,7 +268,7 @@ def _ht_files_denied(instance):
         if _covers_all(s, ("/.htaccess", "/.htpasswd"))
     ]
     evidence = sections_with_access(instance, names, lambda s: s in sections)
-    if any(_denies(instance, s) for s in sections):
+    if any(denies(instance.inside(s)) for s in sections):
         return Outcome("PASS", evidence, "Access to .ht* files is denied")
     return Outcome(
         "FAIL", evidence, "No server-level <Files> or <FilesMatch> denies .ht* files"
@@ -309,7 +294,7 @@ def _hidden(word):
                 if mentions(section):
                     unreadable.append(_label(section))
                 continue
-            if covers and _denies(instance, section):
+            if covers and denies(instance.inside(section)):
                 denying.append(_label(section))
         return evidence | {"denying": denying, "unreadable": unreadable}
 
@@ -340,15 +325,6 @@ _PROBED_EXTENSIONS = (
 _EVERY_FILE = ("index.html", "index.bak", "README", ".htaccess", "a.b.c")
 
 
-def _grants(instance, section):
-    """`section` grants all access: `Require all granted`, or `Allow from
-    all` without Require or Deny."""
-    require, allow, deny = _access(instance, section)
-    return require == [("all", "granted")] or (
-        not require and not deny and ("from", "all") in allow
-    )
-
-
 def _reached(pattern, approved):
     """Unapproved extensions (`(none)` for a name without one) whose files
     `pattern` matches."""
@@ -376,9 +352,11 @@ def _extensions_evidence(instance):
         if pattern is None:
             continue
         if evidence["deny_all"] is None:
-            if _denies(instance, section) and all(map(pattern.search, _EVERY_FILE)):
+            if denies(instance.inside(section)) and all(
+                map(pattern.search, _EVERY_FILE)
+            ):
                 evidence["deny_all"] = _label(section)
-        elif _grants(instance, section):
+        elif grants(instance.inside(section)):
             evidence["grants"].append(
                 {"section": _label(section), "reached": _reached(pattern, approved)}
             )
@@ -390,17 +368,17 @@ def _extensions_judged(evidence):
         return None, f"can't judge the regex of {', '.join(evidence['unreadable'])}"
     if evidence["deny_all"] is None:
         return "FAIL", "no server-level <FilesMatch> denies every file"
-    grants = evidence["grants"]
-    if not grants:
+    granting = evidence["grants"]
+    if not granting:
         return "FAIL", f"no <FilesMatch> after {evidence['deny_all']} grants access"
-    reaching = [g for g in grants if g["reached"]]
+    reaching = [g for g in granting if g["reached"]]
     if reaching:
         return "FAIL", "; ".join(
             f"{g['section']} grants {', '.join(g['reached'])}" for g in reaching
         )
     return "PASS", (
         f"{evidence['deny_all']} denies every file;"
-        f" {', '.join(g['section'] for g in grants)} grants approved extensions only"
+        f" {', '.join(g['section'] for g in granting)} grants approved extensions only"
     )
 
 
@@ -547,7 +525,9 @@ def _limited(instance, directory):
     limit_except = [
         s
         for s in instance.sections("LimitExcept")
-        if s.scope[-1:] == (directory,) and _only_allowed(s) and _denies(instance, s)
+        if s.scope[-1:] == (directory,)
+        and _only_allowed(s)
+        and denies(instance.inside(s))
     ]
     allow = named(own, "AllowMethods")
     return where_section(directory) | {
