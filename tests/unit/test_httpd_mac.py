@@ -2,6 +2,7 @@
 
 import pytest
 from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
+    httpd_host_commands,
     httpd_report,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
@@ -342,6 +343,28 @@ def test_selinux_status_without_usable_evidence_errors(commands, message):
 
     assert record["status"] == "ERROR"
     assert message in record["message"]
+
+
+def test_selinux_status_error_shows_the_command_that_could_not_run_as_typed():
+    # ansible.builtin.command when sestatus is missing: errno as rc, the
+    # command as one string.
+    missing = {
+        "item": {"key": "sestatus", "argv": ["sestatus"]},
+        "cmd": "sestatus",
+        "rc": 2,
+        "failed": True,
+        "stdout": "",
+        "stderr": "",
+        "msg": "[Errno 2] No such file or directory: b'sestatus'",
+    }
+    commands = httpd_host_commands({"results": [missing]})
+
+    record = _record(_bundle(**commands), "11.1")
+
+    assert record["status"] == "ERROR"
+    assert record["message"] == (
+        "sestatus could not run: [Errno 2] No such file or directory: b'sestatus'"
+    )
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)

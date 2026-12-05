@@ -65,7 +65,7 @@ Bump `schema_version` on any incompatible change and regenerate fixtures.
 | `args` | Server arguments replayed for `-V` and `-t`: the master's argv, else `ExecStart` without unexpanded `$VARS`; `-k <signal>` dropped. |
 | `running` | Unit `ActiveState` is `active`; always `true` for a process outside any unit. |
 | `product_version` | From `Server version: Apache/<v>` in `httpd -V`. |
-| `commands.<key>` | Read-only command output: `argv`, `rc`, `stdout`, `stderr`. A non-zero `rc` is evidence, not a collection failure. `rc` is `null` when the command could not start (e.g. not installed); `stderr` then holds the reason. |
+| `commands.<key>` | Read-only command output: `argv`, `rc`, `stdout`, `stderr`. A non-zero `rc` is evidence, not a collection failure. `rc` is `null` when the command could not start (e.g. not installed); `stderr` then holds the reason and `argv` is still the list run. |
 | `commands.modules` | `httpd -M`: loaded modules (section 2). |
 | `commands.package` | `rpm -qf` on `binary` (CIS 1.3); `rc` 1 means not owned by a package. |
 | `commands.package_verify` | `rpm -V -f <binary>`: files of the owning package that differ from the rpm database, one per line (CIS 1.3); `rc` 1 with lines means discrepancies. |

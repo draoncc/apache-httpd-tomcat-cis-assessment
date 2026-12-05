@@ -2,6 +2,7 @@
 
 import posixpath
 import re
+import shlex
 from dataclasses import dataclass
 
 from .report import EvidenceError
@@ -19,6 +20,36 @@ def privilege(reason):
     return reason
 
 
+def command_record(result):
+    """Bundle record of one `ansible.builtin.command` result: `argv` (a
+    list), `rc`, `stdout`, `stderr`.
+
+    A command that could not start (e.g. not installed) has the errno as rc,
+    the reason only in msg and `cmd` as one shell-quoted string: report rc
+    null, the reason as stderr, and `cmd` split back into its argv.
+    """
+    argv = result.get("cmd")
+    if isinstance(argv, str):
+        argv = shlex.split(argv)
+    if result.get("msg", "").startswith("[Errno"):
+        return {"argv": argv, "rc": None, "stdout": "", "stderr": result["msg"]}
+    return {
+        "argv": argv,
+        "rc": result.get("rc"),
+        "stdout": result.get("stdout", ""),
+        "stderr": result.get("stderr") or result.get("msg", ""),
+    }
+
+
+def started(result):
+    """`result`; EvidenceError naming the command as typed when it could not
+    start (rc null, see `command_record`)."""
+    if result.get("rc") is None:
+        argv = " ".join(result.get("argv") or [])
+        raise EvidenceError(f"{argv} could not run: {result.get('stderr', '').strip()}")
+    return result
+
+
 # Field count and numeric fields per getent database.
 _GETENT = {"passwd": (7, (2, 3)), "group": (4, (2,)), "shadow": (9, ())}
 
@@ -28,7 +59,7 @@ def getent(result, db):
     what = f"getent {db}"
     if result is None:
         raise EvidenceError(f"{what} was not collected")
-    if result.get("rc") == 2:  # key not found
+    if started(result).get("rc") == 2:  # key not found
         return None
     if result.get("rc") != 0:
         raise EvidenceError(
@@ -80,7 +111,7 @@ def listing(result, what):
     if result is None:
         raise EvidenceError(f"{what} was not collected")
     missing, other = [], []
-    for line in result.get("stderr", "").splitlines():
+    for line in started(result).get("stderr", "").splitlines():
         match = _FIND_ERROR.match(line)
         if match and match["reason"] == "No such file or directory":
             missing.append(match["path"])

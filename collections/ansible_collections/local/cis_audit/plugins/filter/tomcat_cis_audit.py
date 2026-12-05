@@ -17,6 +17,9 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.policy import (
     coerce_policy,
     policy_var_names,
 )
+from ansible_collections.local.cis_audit.plugins.plugin_utils.posix import (
+    command_record as _command,
+)
 from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit import (
     evaluate,
 )
@@ -99,15 +102,6 @@ def _product_version(entries):
     manifest, info = entries
     found = _MANIFEST_VERSION.search(manifest) or _SERVER_INFO_VERSION.search(info)
     return found["version"] if found else None
-
-
-def _command(result):
-    return {
-        "argv": result.get("cmd"),
-        "rc": result.get("rc"),
-        "stdout": result.get("stdout", ""),
-        "stderr": result.get("stderr") or result.get("msg", ""),
-    }
 
 
 def tomcat_instance_evidence(
