@@ -60,7 +60,7 @@ def _icons_access(instance):
     return {"icons_access": icons}
 
 
-def _no_icons_access(evidence):
+def _judge_icons_access(evidence):
     access = [
         {
             "directive": f"{e['directive']} {e['value']}"
@@ -116,7 +116,7 @@ CONTROLS = (
         check=manual(
             "Verify no alias or container gives access to the icons directory",
             _icons_access,
-            _no_icons_access,
+            _judge_icons_access,
         ),
     ),
     Control(
