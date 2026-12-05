@@ -805,6 +805,12 @@ def test_only_approved_extensions_granted_judged_pass(config, policy):
             "grants woff2",
         ),
         (DENY_ALL + _files_match(".*", "Require all granted"), "grants bak"),
+        # Unanchored: x.css.bak matches.
+        (DENY_ALL + _files_match("\\.(css|js)", "Require all granted"), "grants bak"),
+        (
+            DENY_ALL + _files_match("\\.(css|js|a\\w+)$", "Require all granted"),
+            "grants asp",
+        ),
     ],
 )
 def test_unapproved_extensions_reachable_judged_fail(config, named):
@@ -812,6 +818,24 @@ def test_unapproved_extensions_reachable_judged_fail(config, named):
 
     assert (status, verdict) == ("MANUAL", "FAIL")
     assert named in message
+
+
+@pytest.mark.parametrize(
+    "grant",
+    [
+        # Reaches only two-letter j* extensions, none of them probed.
+        "\\.(css|j\\w)$",
+        "(?i)\\.(css|js)$",
+        "^index\\.html$",
+    ],
+)
+def test_grant_not_shown_to_allow_only_approved_extensions_is_not_judged(grant):
+    config = DENY_ALL + _files_match(grant, "Require all granted")
+
+    status, verdict, message = _judged(config, "5.13")
+
+    assert (status, verdict) == ("MANUAL", None)
+    assert f"can't show <FilesMatch {grant}> grants only approved" in message
 
 
 def test_extension_regex_python_cannot_read_is_not_judged():
