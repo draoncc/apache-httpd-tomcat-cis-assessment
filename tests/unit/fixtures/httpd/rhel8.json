@@ -29,7 +29,7 @@
                 ],
                 "rc": 0,
                 "stderr": "",
-                "stdout": "      1 systemd         kernel\n     10 systemd-journal kernel\n     19 dbus-daemon     kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    195 httpd           kernel\n    196 httpd           kernel\n    706 httpd           kernel\n    707 httpd           kernel\n    708 httpd           kernel\n    709 httpd           kernel\n   2662 sh              kernel\n   2663 python3.12      kernel\n   2664 ps              kernel"
+                "stdout": "      1 systemd         kernel\n     10 systemd-journal kernel\n     20 dbus-daemon     kernel\n    192 httpd           kernel\n    193 httpd           kernel\n    194 httpd           kernel\n    195 httpd           kernel\n    196 httpd           kernel\n    706 httpd           kernel\n    707 httpd           kernel\n    708 httpd           kernel\n    709 httpd           kernel\n   2722 sh              kernel\n   2723 python3.12      kernel\n   2724 ps              kernel"
             },
             "semodule_list": {
                 "argv": "semodule -l",
@@ -300,7 +300,7 @@
                     "certificate": "/etc/pki/tls/certs/localhost.crt",
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "notAfter=Dec  5 08:59:42 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
+                    "stdout": "notAfter=Dec  5 09:51:23 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
                     "untrusted": [
                         "/etc/pki/tls/certs/localhost.crt"
                     ]
@@ -480,6 +480,20 @@
                     "stderr": "",
                     "stdout": "apache:x:48:48:Apache:/usr/share/httpd:/sbin/nologin"
                 },
+                "processes": {
+                    "argv": [
+                        "ps",
+                        "-o",
+                        "pid=,label=,comm=",
+                        "-p",
+                        "192",
+                        "--ppid",
+                        "192"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "    192 kernel                          httpd\n    193 kernel                          httpd\n    194 kernel                          httpd\n    195 kernel                          httpd\n    196 kernel                          httpd"
+                },
                 "run_cfg": {
                     "argv": [
                         "/usr/sbin/httpd",
@@ -490,7 +504,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -501,6 +515,18 @@
                     "rc": 0,
                     "stderr": "",
                     "stdout": "apache:!!:20792::::::"
+                },
+                "startup": {
+                    "argv": [
+                        "ps",
+                        "-o",
+                        "user:64=,group:64=",
+                        "-p",
+                        "192"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "root                                                             root"
                 },
                 "version": {
                     "argv": [
@@ -757,6 +783,20 @@
                     "stderr": "",
                     "stdout": "apache:x:48:48:Apache:/usr/share/httpd:/sbin/nologin"
                 },
+                "processes": {
+                    "argv": [
+                        "ps",
+                        "-o",
+                        "pid=,label=,comm=",
+                        "-p",
+                        "706",
+                        "--ppid",
+                        "706"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "    706 kernel                          httpd\n    707 kernel                          httpd\n    708 kernel                          httpd\n    709 kernel                          httpd"
+                },
                 "run_cfg": {
                     "argv": [
                         "/opt/web3/bin/httpd",
@@ -779,6 +819,18 @@
                     "rc": 0,
                     "stderr": "",
                     "stdout": "apache:!!:20792::::::"
+                },
+                "startup": {
+                    "argv": [
+                        "ps",
+                        "-o",
+                        "user:64=,group:64=",
+                        "-p",
+                        "706"
+                    ],
+                    "rc": 0,
+                    "stderr": "",
+                    "stdout": "root                                                             root"
                 },
                 "version": {
                     "argv": [
