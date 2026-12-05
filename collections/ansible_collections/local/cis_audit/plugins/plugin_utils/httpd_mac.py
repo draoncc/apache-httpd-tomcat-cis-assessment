@@ -4,8 +4,6 @@ Targets are RHEL (DESIGN.md): SELinux applies; AppArmor never does and is
 NA without evidence.
 """
 
-import posixpath
-
 from . import httpd_config
 from .report import EvidenceError, Outcome, manual
 
@@ -40,17 +38,16 @@ def selinux_enforcing(instance):
 
 
 def _apache_processes(instance):
-    """Apache processes from `ps -e -o pid=,comm=,label=`.
-
-    Matched by command name, so instances sharing a binary share processes.
-    """
-    names = {"httpd", posixpath.basename(instance.evidence.get("binary") or "")}
+    """This instance's master and children, from `ps -o pid=,label=,comm=
+    -p <master> --ppid <master>`; none when stopped, or exited (rc 1)."""
+    if not instance.evidence.get("running"):
+        return []
     processes = []
-    for line in _stdout(instance, "ps").splitlines():
+    for line in instance.command("processes", ok_rcs=(0, 1))["stdout"].splitlines():
         fields = line.split(None, 2)
-        if len(fields) == 3 and fields[1] in names:
+        if len(fields) == 3 and fields[0].isdigit():
             processes.append(
-                {"pid": int(fields[0]), "comm": fields[1], "label": fields[2]}
+                {"pid": int(fields[0]), "comm": fields[2], "label": fields[1]}
             )
     return processes
 

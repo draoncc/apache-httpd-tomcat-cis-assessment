@@ -22,7 +22,7 @@ MALFORMED = {
 # Host commands added by later sections are malformed too when absent.
 HOST_KEYS = sorted(
     set(COLLECTED["host"].get("commands", {}))
-    | {"sestatus", "semodule_list", "getsebool", "ps"}
+    | {"sestatus", "semodule_list", "getsebool"}
 )
 INSTANCE_KEYS = sorted(COLLECTED["instances"][0]["commands"])
 
