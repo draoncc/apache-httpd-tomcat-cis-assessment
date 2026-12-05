@@ -106,16 +106,8 @@ def _enabled_booleans(instance):
             for p in pairs
             if len(p) == 2 and p[0].startswith("httpd_") and p[1] == "on"
         ],
-        "allowed_booleans": _names(instance.policy["selinux_booleans_allowed"]),
+        "allowed_booleans": instance.policy["selinux_booleans_allowed"],
     }
-
-
-def _names(value):
-    """A list policy whose default is unset (None): coerce_policy can't type
-    it, so an extra var's comma-separated string is split here."""
-    if isinstance(value, str):
-        return [v.strip() for v in value.split(",") if v.strip()]
-    return value
 
 
 def _judge_booleans(evidence):
