@@ -44,39 +44,41 @@ def _path(value):
 
 
 def _document_roots(instance):
-    """Effective DocumentRoot of the main server and of each virtual host."""
+    """Effective DocumentRoot of the main server and of each virtual host, as
+    (scope, path, location); the main server's falls back to run settings."""
     last = {}
     for d in instance.all_directives("DocumentRoot"):
         if not d.scope or (len(d.scope) == 1 and d.scope[0].is_("VirtualHost")):
             last[d.scope] = d
-    return list(last.values())
+    roots = [
+        (d.scope, _path(d.args[0]) if d.args else "", {"file": d.file, "line": d.line})
+        for d in last.values()
+    ]
+    if () not in last:
+        default = instance.run_config.document_root
+        if default is None:
+            raise EvidenceError("httpd -t -D DUMP_RUN_CFG listed no Main DocumentRoot")
+        roots.insert(0, ((), default, {"file": None, "line": None, "default": True}))
+    return roots
 
 
 def _web_root_restricted(instance):
     allowed = [("none",), ("multiviews",)]
     evidence, failed = [], []
-    for root in _document_roots(instance):
-        path = _path(root.args[0]) if root.args else ""
+    for scope, path, location in _document_roots(instance):
         # The main server's <Directory> applies to virtual hosts too.
         sections = [
             s
             for s in instance.sections("Directory")
-            if s.scope in ((), root.scope) and s.args and _path(s.args[0]) == path
+            if s.scope in ((), scope) and s.args and _path(s.args[0]) == path
         ]
         options = [d for s in sections for d in instance.inside(s) if d.is_("Options")]
         evidence.append(
-            {
-                "path": path,
-                "file": root.file,
-                "line": root.line,
-                "Options": [where(d) for d in options],
-            }
+            {"path": path, **location, "Options": [where(d) for d in options]}
         )
         if [lowered_args(d) for d in options] not in ([v] for v in allowed):
             failed.append(path)
     evidence = {"DocumentRoot": evidence}
-    if not evidence["DocumentRoot"]:
-        return Outcome("FAIL", evidence, "No DocumentRoot configured")
     if failed:
         return Outcome(
             "FAIL",

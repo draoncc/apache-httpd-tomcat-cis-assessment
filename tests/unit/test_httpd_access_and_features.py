@@ -292,6 +292,31 @@ def test_web_root_options_not_restricted_fails(config):
     assert _status(config, "5.2") == "FAIL"
 
 
+def test_web_root_judges_compiled_in_default_when_unset():
+    # RUN_CFG reports the compiled-in /var/www/html; no directive sets it.
+    config = _dir("/var/www/html", "Options None")
+
+    record = _record(config, "5.2")
+
+    assert record["status"] == "PASS"
+    assert record["evidence"]["DocumentRoot"] == [
+        {
+            "path": "/var/www/html",
+            "file": None,
+            "line": None,
+            "default": True,
+            "Options": [{"directive": "Options None", "file": CONF, "line": 2}],
+        }
+    ]
+
+
+def test_web_root_compiled_in_default_unrestricted_fails():
+    record = _record(_dir("/var/www/html", "Options Indexes"), "5.2")
+
+    assert record["status"] == "FAIL"
+    assert "/var/www/html" in record["message"]
+
+
 def test_web_root_evidence_names_each_document_root():
     config = WEB + _dir("/var/www/html", "Options None")
 
