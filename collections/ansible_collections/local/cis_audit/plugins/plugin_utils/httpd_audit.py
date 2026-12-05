@@ -6,7 +6,6 @@ from functools import cached_property
 
 from . import httpd_config, posix
 from .httpd_controls import CONTROLS, POLICY_DEFAULTS
-from .httpd_controls.section5 import script_directories
 from .httpd_controls.section6 import log_files
 from .report import (
     LEVELS,
@@ -118,6 +117,31 @@ class Instance:
         outside = [r for r in self.document_roots if not posix.within(r, [server_root])]
         return [server_root, *outside]
 
+    def url_directories(self, url):
+        """Filesystem directories a URL path maps to: through the first Alias
+        or ScriptAlias whose prefix matches, else under every DocumentRoot."""
+        for d in self.directives:
+            if (d.is_("Alias") or d.is_("ScriptAlias")) and len(d.args) == 2:
+                prefix = d.args[0].rstrip("/")
+                if url == prefix or url.startswith(prefix + "/"):
+                    return [d.args[1].rstrip("/") + url[len(prefix) :]]
+        return [posixpath.join(root, url.lstrip("/")) for root in self.document_roots]
+
+    def script_directories(self):
+        """Directories the Script, ScriptAlias and ScriptAliasMatch directives
+        map, listed for CGI samples (5.5/5.6)."""
+        found = []
+        for d in self.directives:
+            if d.is_("ScriptAlias") and len(d.args) == 2:
+                found.append(d.args[1])
+            elif d.is_("ScriptAliasMatch") and len(d.args) == 2:
+                # The target's path before the first substitution, e.g.
+                # /var/www/cgi-bin for `/var/www/cgi-bin$1`.
+                found.append(d.args[1].split("$", 1)[0])
+            elif d.is_("Script") and len(d.args) == 2:
+                found += self.url_directories(posixpath.dirname(d.args[1]))
+        return _unique(posixpath.normpath(p).rstrip("/") or "/" for p in found)
+
     def account(self):
         """(user, group) the instance runs as: config, or role overrides."""
         account = self.evidence.get("account") or {}
@@ -183,7 +207,7 @@ def collection_targets(evidence, service_user="", service_group=""):
         targets["writable_roots"] = instance.writable_roots()
         targets["runtime_directories"] = instance.runtime_directories()
         targets["log_files"] = log_files(instance)
-        targets["script_directories"] = script_directories(instance)
+        targets["script_directories"] = instance.script_directories()
     except EvidenceError:
         # Unreadable config: ServerRoot and the main DocumentRoot only.
         main = [config.document_root] if config.document_root else []
