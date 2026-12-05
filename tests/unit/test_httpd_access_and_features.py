@@ -11,6 +11,12 @@ CONF = "/etc/httpd/conf/httpd.conf"
 
 
 RUN_CFG = 'ServerRoot: "/etc/httpd"\nMain DocumentRoot: "/var/www/html"\n'
+MODULES = {
+    "rc": 0,
+    "stdout": "Loaded Modules:\n core_module (static)\n authz_core_module (shared)\n"
+    " ssl_module (shared)\n",
+    "stderr": "",
+}
 
 
 def _bundle(config, includes=None, **commands):
@@ -70,7 +76,7 @@ ROOT_DENIED = "<Directory />\n    Require all denied\n</Directory>\n"
     ],
 )
 def test_root_directory_denied_passes(config):
-    assert _status(config, "4.1") == "PASS"
+    assert _record(config, "4.1", modules=MODULES)["status"] == "PASS"
 
 
 @pytest.mark.parametrize(
@@ -378,6 +384,87 @@ def test_trace_disabled_passes(config):
 )
 def test_trace_not_disabled_fails(config):
     assert _status(config, "5.8") == "FAIL"
+
+
+def _if(condition, *parts):
+    return f"<IfModule {condition}>\n" + "".join(parts) + "</IfModule>\n"
+
+
+def _trace_status(config, includes=None):
+    return _record(config, "5.8", includes, modules=MODULES)["status"]
+
+
+@pytest.mark.parametrize(
+    "condition", ["ssl_module", "mod_ssl.c", "!rewrite_module", "!mod_rewrite.c"]
+)
+def test_directive_in_holding_ifmodule_counts(condition):
+    assert _trace_status(_if(condition, "TraceEnable off\n")) == "PASS"
+
+
+@pytest.mark.parametrize(
+    "condition", ["rewrite_module", "mod_rewrite.c", "!ssl_module", "!mod_ssl.c"]
+)
+def test_directive_in_false_ifmodule_does_not_count(condition):
+    assert _trace_status(_if(condition, "TraceEnable off\n")) == "FAIL"
+    assert _trace_status("TraceEnable off\n" + _if(condition, "TraceEnable on\n")) == (
+        "PASS"
+    )
+
+
+def test_core_module_resolves_by_its_source_file():
+    assert _trace_status(_if("core.c", "TraceEnable off\n")) == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("outer", "inner", "status"),
+    [
+        ("ssl_module", "core_module", "PASS"),
+        ("ssl_module", "rewrite_module", "FAIL"),
+        ("rewrite_module", "ssl_module", "FAIL"),
+    ],
+)
+def test_nested_ifmodules_count_only_when_all_hold(outer, inner, status):
+    config = _if(outer, _if(inner, "TraceEnable off\n"))
+
+    assert _trace_status(config) == status
+
+
+def test_section_in_false_ifmodule_does_not_count():
+    config = "TraceEnable off\n" + _if("rewrite_module", _vhost("TraceEnable on\n"))
+
+    assert _trace_status(config) == "PASS"
+
+
+def test_include_under_false_ifmodule_does_not_count():
+    config = "TraceEnable off\n" + _if("rewrite_module", "Include conf.d/t.conf\n")
+    includes = {3: ("/etc/httpd/conf.d/t.conf", "TraceEnable on\n")}
+
+    assert _trace_status(config, includes) == "PASS"
+
+
+@pytest.mark.parametrize(
+    "open_",
+    [
+        "<IfDefine NOPE>",
+        "<IfVersion < 1.0>",
+        "<IfFile /nonexistent>",
+        "<IfDirective NoSuchDirective>",
+        "<IfSection NoSuchSection>",
+        "<IfModule a_module b_module>",
+    ],
+)
+def test_unresolved_conditional_container_counts_as_holding(open_):
+    name = open_[1:].split()[0]
+    config = f"{open_}\nTraceEnable off\n</{name}>\n"
+
+    assert _trace_status(config) == "PASS"
+
+
+def test_ifmodule_without_module_evidence_is_an_error():
+    record = _record(_if("ssl_module", "TraceEnable off\n"), "5.8")
+
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
+    assert "modules" in record["message"]
 
 
 HTTP11 = r"""RewriteEngine On
