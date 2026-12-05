@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from .posix import privilege
+from .redaction import is_secret_name
 from .report import EvidenceError
 
 _MODULE = re.compile(r"^\s*(\w+) \((?:static|shared)\)\s*$")
@@ -15,6 +16,10 @@ _WORD = re.compile(r'"((?:\\.|[^"\\])*)"|\'((?:\\.|[^\'\\])*)\'|(\S+)')
 _CONDITIONAL = frozenset(
     ("ifdefine", "ifdirective", "iffile", "ifmodule", "ifsection", "ifversion")
 )
+# Named like a secret, but maps URLs; credentials in them are still found.
+_NOT_SECRET = frozenset(("proxypass",))
+# `user:password@` in a URL, anywhere in an argument.
+_URL_CREDENTIALS = re.compile(r"[a-z][a-z0-9+.-]*://([^\s/?#@:]*:[^\s/?#@]+)@", re.I)
 
 
 @dataclass(frozen=True)
@@ -71,6 +76,18 @@ def config(instance):
     line with the scope enclosing the Include."""
     roots = _include_forest(command(instance["commands"], "dump_includes"))
     return Config(tuple(i for r in roots for i in _walk(r, instance["files"], ())))
+
+
+def secret_values(files):
+    """Secrets in every collected file: the arguments of secret-named
+    directives and `user:password` of URLs, unparsed config included."""
+    found = []
+    for collected in files.values():
+        for _, name, args, _ in _parse(collected.get("content") or ""):
+            if is_secret_name(name) and name.lower() not in _NOT_SECRET:
+                found += args
+            found += [m for arg in args for m in _URL_CREDENTIALS.findall(arg)]
+    return found
 
 
 def command(commands, key, ok_rcs=(0,)):
@@ -231,4 +248,6 @@ def _parse(content):
         if text.startswith("<"):
             kind, text = "open", text[1:].removesuffix(">")
         words = ["".join(groups) for groups in _WORD.findall(text)]
+        if not words:
+            continue
         yield kind, words[0], tuple(words[1:]), start

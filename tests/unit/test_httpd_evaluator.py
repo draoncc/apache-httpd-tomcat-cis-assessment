@@ -1013,3 +1013,55 @@ def test_denied_dump_is_error_for_insufficient_privilege():
 
     assert record["status"] == "ERROR"
     assert "insufficient privilege" in record["message"]
+
+
+def _access_log(report):
+    """First access log of the main server (6.3 evidence)."""
+    [context, *_] = _record(report, "6.3")["evidence"]["contexts"]
+    return context["logs"][0]
+
+
+def test_secret_named_directive_value_never_appears_in_the_report():
+    config = (
+        "AuthLDAPBindPassword hunter2\n"
+        'CustomLog "|/usr/local/bin/ship --password hunter2" combined\n'
+    )
+
+    report = evaluate(_bundle(config), only("6.3"), [], RUN)
+
+    assert "hunter2" not in json.dumps(report)
+    assert _access_log(report)["target"] == "|/usr/local/bin/ship --password ***"
+
+
+def test_url_credentials_are_masked_and_the_rest_of_the_url_kept():
+    config = (
+        'CustomLog "|/usr/bin/curl -T - https://alice:s3cret@logs.example.com/up"'
+        " combined\n"
+    )
+
+    report = evaluate(_bundle(config), only("6.3"), [], RUN)
+
+    assert "s3cret" not in json.dumps(report)
+    assert (
+        _access_log(report)["target"]
+        == "|/usr/bin/curl -T - https://***@logs.example.com/up"
+    )
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "",
+        # ProxyPass is named like a secret but maps URLs.
+        "ProxyPass / http://backend.example.com/\n",
+        # A user without a password is no secret.
+        "ProxyPass /app http://alice@backend.example.com/app\n",
+    ],
+)
+def test_non_secret_evidence_is_unchanged(extra):
+    config = f'{extra}CustomLog "logs/access_log" "%h %l %u %t \\"%r\\" %>s %b"\n'
+
+    report = evaluate(_bundle(config), only("6.3"), [], RUN)
+
+    assert "***" not in json.dumps(report)
+    assert _access_log(report)["target"] == "logs/access_log"

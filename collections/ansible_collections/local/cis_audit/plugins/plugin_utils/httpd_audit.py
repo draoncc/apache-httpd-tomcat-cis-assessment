@@ -7,6 +7,7 @@ from functools import cached_property
 from . import httpd_config, posix
 from .httpd_controls import CONTROLS, POLICY_DEFAULTS
 from .httpd_controls.section6 import log_files
+from .redaction import Redactor
 from .report import (
     LEVELS,
     Benchmark,
@@ -39,6 +40,11 @@ class Instance:
     def command(self, key, ok_rcs=(0,)):
         """Instance command result; see `httpd_config.command`."""
         return httpd_config.command(self.evidence.get("commands", {}), key, ok_rcs)
+
+    @cached_property
+    def redactor(self):
+        """Redactor for the secrets in any collected file."""
+        return Redactor(httpd_config.secret_values(self.evidence.get("files", {})))
 
     @cached_property
     def enabled_services(self):
@@ -235,15 +241,19 @@ def evaluate(bundle, policy, waivers, run):
     merged = Waivers(waivers, run_date)
     records = []
     for evidence in bundle["instances"]:
-        records += instance_records(
-            run,
-            PLAYBOOK,
-            BENCHMARK,
-            host,
-            evidence,
-            Instance(evidence, policy=policy, host=host),
-            controls,
-            merged,
+        instance = Instance(evidence, policy=policy, host=host)
+        records += map(
+            instance.redactor.redact_record,
+            instance_records(
+                run,
+                PLAYBOOK,
+                BENCHMARK,
+                host,
+                evidence,
+                instance,
+                controls,
+                merged,
+            ),
         )
     if not bundle["instances"]:
         outcome = Outcome("NA", None, "No instances discovered")
