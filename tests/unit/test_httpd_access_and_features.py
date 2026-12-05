@@ -1068,3 +1068,20 @@ def test_methods_allowed_without_known_modules_not_judged():
 
     assert _verdict(record) == ("MANUAL", None)
     assert "httpd -M" in record["message"]
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_collected_default_content_cgi_and_methods_verdicts(platform):
+    report = evaluate(collected(platform), {}, [], RUN)
+
+    verdicts = {
+        r["control_id"]: _verdict(r)
+        for r in report["records"]
+        if r["control_id"] in ("5.4", "5.5", "5.6", "5.7")
+    }
+    assert verdicts == {
+        "5.4": ("MANUAL", "FAIL"),  # welcome.conf
+        "5.5": ("MANUAL", "FAIL"),  # molecule prepare's printenv
+        "5.6": ("MANUAL", "PASS"),
+        "5.7": ("MANUAL", "FAIL"),  # no <Directory> limits methods
+    }
