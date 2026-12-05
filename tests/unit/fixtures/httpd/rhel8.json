@@ -289,7 +289,7 @@
                     "certificate": "/etc/pki/tls/certs/localhost.crt",
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "notAfter=Dec  5 10:22:45 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
+                    "stdout": "notAfter=Dec  5 20:11:35 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
                     "untrusted": [
                         "/etc/pki/tls/certs/localhost.crt"
                     ]
@@ -354,7 +354,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "Included configuration files:\n  (*) /etc/httpd/conf/httpd.conf\n    (59) /etc/httpd/conf.modules.d/00-base.conf\n    (59) /etc/httpd/conf.modules.d/00-dav.conf\n    (59) /etc/httpd/conf.modules.d/00-lua.conf\n    (59) /etc/httpd/conf.modules.d/00-mpm.conf\n    (59) /etc/httpd/conf.modules.d/00-optional.conf\n    (59) /etc/httpd/conf.modules.d/00-proxy.conf\n    (59) /etc/httpd/conf.modules.d/00-ssl.conf\n    (59) /etc/httpd/conf.modules.d/00-systemd.conf\n    (59) /etc/httpd/conf.modules.d/01-cgi.conf\n    (59) /etc/httpd/conf.modules.d/10-h2.conf\n    (59) /etc/httpd/conf.modules.d/10-proxy_h2.conf\n    (356) /etc/httpd/conf.d/autoindex.conf\n    (356) /etc/httpd/conf.d/rhel-snipolicy.conf\n    (356) /etc/httpd/conf.d/ssl.conf\n    (356) /etc/httpd/conf.d/userdir.conf\n    (356) /etc/httpd/conf.d/welcome.conf"
+                    "stdout": "Included configuration files:\n  (*) /etc/httpd/conf/httpd.conf\n    (59) /etc/httpd/conf.modules.d/00-base.conf\n    (59) /etc/httpd/conf.modules.d/00-dav.conf\n    (59) /etc/httpd/conf.modules.d/00-lua.conf\n    (59) /etc/httpd/conf.modules.d/00-mpm.conf\n    (59) /etc/httpd/conf.modules.d/00-optional.conf\n    (59) /etc/httpd/conf.modules.d/00-proxy.conf\n    (59) /etc/httpd/conf.modules.d/00-ssl.conf\n    (59) /etc/httpd/conf.modules.d/00-systemd.conf\n    (59) /etc/httpd/conf.modules.d/01-cgi.conf\n    (59) /etc/httpd/conf.modules.d/10-h2.conf\n    (59) /etc/httpd/conf.modules.d/10-proxy_h2.conf\n    (356) /etc/httpd/conf.d/autoindex.conf\n    (356) /etc/httpd/conf.d/rhel-snipolicy.conf\n    (356) /etc/httpd/conf.d/ssl.conf\n    (356) /etc/httpd/conf.d/trace.conf\n    (356) /etc/httpd/conf.d/userdir.conf\n    (356) /etc/httpd/conf.d/welcome.conf"
                 },
                 "group": {
                     "argv": [
@@ -475,13 +475,13 @@
                         "-o",
                         "pid=,label=,comm=",
                         "-p",
-                        "192",
+                        "212",
                         "--ppid",
-                        "192"
+                        "212"
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "    192 kernel                          httpd\n    193 kernel                          httpd\n    194 kernel                          httpd\n    195 kernel                          httpd\n    196 kernel                          httpd"
+                    "stdout": "    212 kernel                          httpd\n    213 kernel                          httpd\n    214 kernel                          httpd\n    215 kernel                          httpd\n    216 kernel                          httpd"
                 },
                 "run_cfg": {
                     "argv": [
@@ -493,7 +493,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -511,7 +511,7 @@
                         "-o",
                         "user:64=,group:64=",
                         "-p",
-                        "192"
+                        "212"
                     ],
                     "rc": 0,
                     "stderr": "",
@@ -533,7 +533,7 @@
                         "-o",
                         "uid=",
                         "--ppid",
-                        "192"
+                        "212"
                     ],
                     "rc": 0,
                     "stderr": "",
@@ -567,6 +567,9 @@
                 },
                 "/etc/httpd/conf.d/ssl.conf": {
                     "content": "#\n# When we also provide SSL we have to listen to the \n# standard HTTPS port in addition.\n#\nListen 443 https\n\n##\n##  SSL Global Context\n##\n##  All SSL configuration in this context applies both to\n##  the main server and all SSL-enabled virtual hosts.\n##\n\n#   Pass Phrase Dialog:\n#   Configure the pass phrase gathering process.\n#   The filtering dialog program (`builtin' is a internal\n#   terminal dialog) has to provide the pass phrase on stdout.\nSSLPassPhraseDialog exec:/usr/libexec/httpd-ssl-pass-dialog\n\n#   Inter-Process Session Cache:\n#   Configure the SSL Session Cache: First the mechanism \n#   to use and second the expiring timeout (in seconds).\nSSLSessionCache         shmcb:/run/httpd/sslcache(512000)\nSSLSessionCacheTimeout  300\n\n#\n# Use \"SSLCryptoDevice\" to enable any supported hardware\n# accelerators. Use \"openssl engine -v\" to list supported\n# engine names.  NOTE: If you enable an accelerator and the\n# server does not start, consult the error logs and ensure\n# your accelerator is functioning properly. \n#\nSSLCryptoDevice builtin\n#SSLCryptoDevice ubsec\n\n##\n## SSL Virtual Host Context\n##\n\n<VirtualHost _default_:443>\n\n# General setup for the virtual host, inherited from global configuration\n#DocumentRoot \"/var/www/html\"\n#ServerName www.example.com:443\n\n# Use separate log files for the SSL virtual host; note that LogLevel\n# is not inherited from httpd.conf.\nErrorLog logs/ssl_error_log\nTransferLog logs/ssl_access_log\nLogLevel warn\n\n#   SSL Engine Switch:\n#   Enable/Disable SSL for this virtual host.\nSSLEngine on\n\n#   List the protocol versions which clients are allowed to connect with.\n#   The OpenSSL system profile is used by default.  See\n#   update-crypto-policies(8) for more details.\n#SSLProtocol all -SSLv3\n#SSLProxyProtocol all -SSLv3\n\n#   User agents such as web browsers are not configured for the user's\n#   own preference of either security or performance, therefore this\n#   must be the prerogative of the web server administrator who manages\n#   cpu load versus confidentiality, so enforce the server's cipher order.\nSSLHonorCipherOrder on\n\n#   SSL Cipher Suite:\n#   List the ciphers that the client is permitted to negotiate.\n#   See the mod_ssl documentation for a complete list.\n#   The OpenSSL system profile is configured by default.  See\n#   update-crypto-policies(8) for more details.\nSSLCipherSuite PROFILE=SYSTEM\nSSLProxyCipherSuite PROFILE=SYSTEM\n\n#   Point SSLCertificateFile at a PEM encoded certificate.  If\n#   the certificate is encrypted, then you will be prompted for a\n#   pass phrase.  Note that restarting httpd will prompt again.  Keep\n#   in mind that if you have both an RSA and a DSA certificate you\n#   can configure both in parallel (to also allow the use of DSA\n#   ciphers, etc.)\n#   Some ECC cipher suites (http://www.ietf.org/rfc/rfc4492.txt)\n#   require an ECC certificate which can also be configured in\n#   parallel.\nSSLCertificateFile /etc/pki/tls/certs/localhost.crt\n\n#   Server Private Key:\n#   If the key is not combined with the certificate, use this\n#   directive to point at the key file.  Keep in mind that if\n#   you've both a RSA and a DSA private key you can configure\n#   both in parallel (to also allow the use of DSA ciphers, etc.)\n#   ECC keys, when in use, can also be configured in parallel\nSSLCertificateKeyFile /etc/pki/tls/private/localhost.key\n\n#   Server Certificate Chain:\n#   Point SSLCertificateChainFile at a file containing the\n#   concatenation of PEM encoded CA certificates which form the\n#   certificate chain for the server certificate. Alternatively\n#   the referenced file can be the same as SSLCertificateFile\n#   when the CA certificates are directly appended to the server\n#   certificate for convenience.\n#SSLCertificateChainFile /etc/pki/tls/certs/server-chain.crt\n\n#   Certificate Authority (CA):\n#   Set the CA certificate verification path where to find CA\n#   certificates for client authentication or alternatively one\n#   huge file containing all of them (file must be PEM encoded)\n#SSLCACertificateFile /etc/pki/tls/certs/ca-bundle.crt\n\n#   Client Authentication (Type):\n#   Client certificate verification type and depth.  Types are\n#   none, optional, require and optional_no_ca.  Depth is a\n#   number which specifies how deeply to verify the certificate\n#   issuer chain before deciding the certificate is not valid.\n#SSLVerifyClient require\n#SSLVerifyDepth  10\n\n#   Access Control:\n#   With SSLRequire you can do per-directory access control based\n#   on arbitrary complex boolean expressions containing server\n#   variable checks and other lookup directives.  The syntax is a\n#   mixture between C and Perl.  See the mod_ssl documentation\n#   for more details.\n#<Location />\n#SSLRequire (    %{SSL_CIPHER} !~ m/^(EXP|NULL)/ \\\n#            and %{SSL_CLIENT_S_DN_O} eq \"Snake Oil, Ltd.\" \\\n#            and %{SSL_CLIENT_S_DN_OU} in {\"Staff\", \"CA\", \"Dev\"} \\\n#            and %{TIME_WDAY} >= 1 and %{TIME_WDAY} <= 5 \\\n#            and %{TIME_HOUR} >= 8 and %{TIME_HOUR} <= 20       ) \\\n#           or %{REMOTE_ADDR} =~ m/^192\\.76\\.162\\.[0-9]+$/\n#</Location>\n\n#   SSL Engine Options:\n#   Set various options for the SSL engine.\n#   o FakeBasicAuth:\n#     Translate the client X.509 into a Basic Authorisation.  This means that\n#     the standard Auth/DBMAuth methods can be used for access control.  The\n#     user name is the `one line' version of the client's X.509 certificate.\n#     Note that no password is obtained from the user. Every entry in the user\n#     file needs this password: `xxj31ZMTZzkVA'.\n#   o ExportCertData:\n#     This exports two additional environment variables: SSL_CLIENT_CERT and\n#     SSL_SERVER_CERT. These contain the PEM-encoded certificates of the\n#     server (always existing) and the client (only existing when client\n#     authentication is used). This can be used to import the certificates\n#     into CGI scripts.\n#   o StdEnvVars:\n#     This exports the standard SSL/TLS related `SSL_*' environment variables.\n#     Per default this exportation is switched off for performance reasons,\n#     because the extraction step is an expensive operation and is usually\n#     useless for serving static content. So one usually enables the\n#     exportation for CGI and SSI requests only.\n#   o StrictRequire:\n#     This denies access when \"SSLRequireSSL\" or \"SSLRequire\" applied even\n#     under a \"Satisfy any\" situation, i.e. when it applies access is denied\n#     and no other module can change it.\n#   o OptRenegotiate:\n#     This enables optimized SSL connection renegotiation handling when SSL\n#     directives are used in per-directory context. \n#SSLOptions +FakeBasicAuth +ExportCertData +StrictRequire\n<FilesMatch \"\\.(cgi|shtml|phtml|php)$\">\n    SSLOptions +StdEnvVars\n</FilesMatch>\n<Directory \"/var/www/cgi-bin\">\n    SSLOptions +StdEnvVars\n</Directory>\n\n#   SSL Protocol Adjustments:\n#   The safe and default but still SSL/TLS standard compliant shutdown\n#   approach is that mod_ssl sends the close notify alert but doesn't wait for\n#   the close notify alert from client. When you need a different shutdown\n#   approach you can use one of the following variables:\n#   o ssl-unclean-shutdown:\n#     This forces an unclean shutdown when the connection is closed, i.e. no\n#     SSL close notify alert is sent or allowed to be received.  This violates\n#     the SSL/TLS standard but is needed for some brain-dead browsers. Use\n#     this when you receive I/O errors because of the standard approach where\n#     mod_ssl sends the close notify alert.\n#   o ssl-accurate-shutdown:\n#     This forces an accurate shutdown when the connection is closed, i.e. a\n#     SSL close notify alert is sent and mod_ssl waits for the close notify\n#     alert of the client. This is 100% SSL/TLS standard compliant, but in\n#     practice often causes hanging connections with brain-dead browsers. Use\n#     this only for browsers where you know that their SSL implementation\n#     works correctly. \n#   Notice: Most problems of broken clients are also related to the HTTP\n#   keep-alive facility, so you usually additionally want to disable\n#   keep-alive for those clients, too. Use variable \"nokeepalive\" for this.\n#   Similarly, one has to force some clients to use HTTP/1.0 to workaround\n#   their broken HTTP/1.1 implementation. Use variables \"downgrade-1.0\" and\n#   \"force-response-1.0\" for this.\nBrowserMatch \"MSIE [2-5]\" \\\n         nokeepalive ssl-unclean-shutdown \\\n         downgrade-1.0 force-response-1.0\n\n#   Per-Server Logging:\n#   The home of a custom SSL log file. Use this when you want a\n#   compact non-error SSL logfile on a virtual host basis.\nCustomLog logs/ssl_request_log \\\n          \"%t %h %{SSL_PROTOCOL}x %{SSL_CIPHER}x \\\"%r\\\" %b\"\n\n</VirtualHost>\n\n"
+                },
+                "/etc/httpd/conf.d/trace.conf": {
+                    "content": "<IfModule !mod_ssl.c>\n    TraceEnable off\n</IfModule>\n"
                 },
                 "/etc/httpd/conf.d/userdir.conf": {
                     "content": "#\n# UserDir: The name of the directory that is appended onto a user's home\n# directory if a ~user request is received.\n#\n# The path to the end user account 'public_html' directory must be\n# accessible to the webserver userid.  This usually means that ~userid\n# must have permissions of 711, ~userid/public_html must have permissions\n# of 755, and documents contained therein must be world-readable.\n# Otherwise, the client will only receive a \"403 Forbidden\" message.\n#\n<IfModule mod_userdir.c>\n    #\n    # UserDir is disabled by default since it can confirm the presence\n    # of a username on the system (depending on home directory\n    # permissions).\n    #\n    UserDir disabled\n\n    #\n    # To enable requests to /~user/ to serve the user's public_html\n    # directory, remove the \"UserDir disabled\" line above, and uncomment\n    # the following line instead:\n    # \n    #UserDir public_html\n</IfModule>\n\n#\n# Control access to UserDir directories.  The following is an example\n# for a site where these directories are restricted to read-only.\n#\n<Directory \"/home/*/public_html\">\n    AllowOverride FileInfo AuthConfig Limit Indexes\n    Options MultiViews Indexes SymLinksIfOwnerMatch IncludesNoExec\n    Require method GET POST OPTIONS\n</Directory>\n\n"
@@ -778,13 +781,13 @@
                         "-o",
                         "pid=,label=,comm=",
                         "-p",
-                        "706",
+                        "726",
                         "--ppid",
-                        "706"
+                        "726"
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "    706 kernel                          httpd\n    707 kernel                          httpd\n    708 kernel                          httpd\n    709 kernel                          httpd"
+                    "stdout": "    726 kernel                          httpd\n    727 kernel                          httpd\n    728 kernel                          httpd\n    729 kernel                          httpd"
                 },
                 "run_cfg": {
                     "argv": [
@@ -815,7 +818,7 @@
                         "-o",
                         "user:64=,group:64=",
                         "-p",
-                        "706"
+                        "726"
                     ],
                     "rc": 0,
                     "stderr": "",
@@ -838,7 +841,7 @@
                         "-o",
                         "uid=",
                         "--ppid",
-                        "706"
+                        "726"
                     ],
                     "rc": 0,
                     "stderr": "",
