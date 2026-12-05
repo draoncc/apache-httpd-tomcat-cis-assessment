@@ -212,7 +212,7 @@ def _verdict_report():
 def test_verdict_appears_per_record():
     rows = _parse(host_html(_verdict_report())).rows
 
-    assert [r["attrs"]["data-verdict"] for r in rows] == ["FAIL", "", "PASS"]
+    assert [r["attrs"]["data-verdict"] for r in rows] == ["FAIL", "null", "PASS"]
     assert "FAIL" in rows[0]["text"]
     assert "PASS" in rows[2]["text"]
 
@@ -220,6 +220,17 @@ def test_verdict_appears_per_record():
 def test_host_html_filters_by_present_verdicts():
     page = _parse(host_html(_verdict_report()))
 
+    assert page.filters["verdict"] == ["", "PASS", "FAIL", "null"]
+    assert "not judged" in page.outside
+
+
+def test_records_with_no_verdict_to_give_are_not_offered_as_not_judged():
+    report = _verdict_report()
+    report["records"][1] |= {"status": "ERROR"}
+
+    page = _parse(host_html(report))
+
+    assert page.rows[1]["attrs"]["data-verdict"] == ""
     assert page.filters["verdict"] == ["", "PASS", "FAIL"]
 
 

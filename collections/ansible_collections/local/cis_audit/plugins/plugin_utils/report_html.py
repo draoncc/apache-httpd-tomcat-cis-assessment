@@ -47,10 +47,22 @@ def _json(value):
     return "" if value is None else f"<pre>{escape(json.dumps(value, indent=2))}</pre>"
 
 
+# Filter value of a MANUAL record without a verdict, as the summary counts it.
+_NOT_JUDGED = "null"
+
+
+def _verdict(rec):
+    """A record's verdict filter value: its verdict, `null` for a MANUAL
+    record without one, else None."""
+    if rec["verdict"] is None and rec["status"] == "MANUAL":
+        return _NOT_JUDGED
+    return rec["verdict"]
+
+
 def _row(rec):
     return (
         f'<tr data-status="{_text(rec["status"])}"'
-        f' data-verdict="{_text(rec["verdict"])}"'
+        f' data-verdict="{_text(_verdict(rec))}"'
         f' data-level="{_text(rec["level"])}"'
         f' data-instance="{_text(rec["instance"])}">'
         f"<td>{_text(rec['control_id'])}</td>"
@@ -66,8 +78,11 @@ def _row(rec):
     )
 
 
-def _filter(name, values):
-    options = "".join(f'<option value="{_text(v)}">{_text(v)}</option>' for v in values)
+def _filter(name, values, labels=None):
+    labels = labels or {}
+    options = "".join(
+        f'<option value="{_text(v)}">{_text(labels.get(v, v))}</option>' for v in values
+    )
     return (
         f"<label>{name.capitalize()} "
         f'<select data-filter="{name}"><option value="">all</option>{options}'
@@ -78,17 +93,21 @@ def _filter(name, values):
 def _filters(records):
     """Filters offering the values present, in schema or record order."""
 
-    def present(key):
-        return [v for v in dict.fromkeys(r[key] for r in records) if v is not None]
+    def present(values):
+        return [v for v in dict.fromkeys(values) if v is not None]
 
-    statuses = present("status")
-    verdicts = present("verdict")
+    statuses = present(r["status"] for r in records)
+    verdicts = present(map(_verdict, records))
     return "".join(
         (
             _filter("status", [s for s in STATUSES if s in statuses]),
-            _filter("verdict", [v for v in VERDICTS if v in verdicts]),
-            _filter("level", sorted(present("level"))),
-            _filter("instance", present("instance")),
+            _filter(
+                "verdict",
+                [v for v in (*VERDICTS, _NOT_JUDGED) if v in verdicts],
+                {_NOT_JUDGED: "not judged"},
+            ),
+            _filter("level", sorted(present(r["level"] for r in records))),
+            _filter("instance", present(r["instance"] for r in records)),
         )
     )
 
