@@ -6,6 +6,7 @@ from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_logging_evidence,
     httpd_package_evidence,
     httpd_permission_evidence,
+    httpd_process_evidence,
 )
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
@@ -198,6 +199,16 @@ def test_cgi_evidence_adds_the_cgi_sample_listing():
 
     assert evidence["commands"]["cgi_samples"]["stdout"].endswith("/printenv\n")
     assert "cgi_samples" not in httpd_cgi_evidence(instance, SKIPPED)["commands"]
+
+
+def test_process_evidence_adds_the_instance_processes():
+    instance = _bundle()["instances"][0]
+    found = _result("   1366 system_u:system_r:httpd_t:s0 httpd\n")
+
+    evidence = httpd_process_evidence(instance, found)
+
+    assert evidence["commands"]["processes"]["stdout"].endswith(" httpd\n")
+    assert "processes" not in httpd_process_evidence(instance, SKIPPED)["commands"]
 
 
 def test_logging_evidence_adds_resolved_log_paths_and_logrotate_files():

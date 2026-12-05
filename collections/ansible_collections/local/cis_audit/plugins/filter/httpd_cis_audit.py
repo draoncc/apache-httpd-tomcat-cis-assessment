@@ -190,6 +190,15 @@ def httpd_cgi_evidence(instance, cgi_samples):
     return wrap_var(instance | {"commands": commands})
 
 
+def httpd_process_evidence(instance, processes):
+    """Instance evidence plus the master's and its children's processes
+    (CIS 11.2; left out when skipped: not running)."""
+    if processes.get("skipped"):
+        return wrap_var(instance)
+    commands = dict(instance["commands"]) | {"processes": _command(processes)}
+    return wrap_var(instance | {"commands": commands})
+
+
 def httpd_tls_files(instance):
     """Key and certificate files to inspect for section 7 (metadata only)."""
     return wrap_var(section7.tls_files(Instance(instance, policy={}, host={})))
@@ -256,6 +265,7 @@ class FilterModule:
             "httpd_permission_evidence": httpd_permission_evidence,
             "httpd_logging_evidence": httpd_logging_evidence,
             "httpd_cgi_evidence": httpd_cgi_evidence,
+            "httpd_process_evidence": httpd_process_evidence,
             "httpd_tls_files": httpd_tls_files,
             "httpd_tls_evidence": httpd_tls_evidence,
             "httpd_report": httpd_report,
