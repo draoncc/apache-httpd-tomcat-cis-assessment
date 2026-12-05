@@ -1,5 +1,7 @@
 ---
-# app1 has no applications; Tomcat 9 keeps the stock webapps (docs,
+# app1's one application, shop, in its shop.example Host's appBase, has
+# its own logging and AccessLogValve (prepare.yml); Tomcat 9 keeps the
+# stock webapps (docs,
 # examples, host-manager, manager, ROOT), none with logging.properties or
 # an AccessLogValve of its own. Stock logs dirs are root-owned; app2's is
 # tomcat_admin and its service group tomcat (prepare.yml).
@@ -8,11 +10,17 @@
     records: "{{ molecule_converge_report.records | selectattr('control_id', 'match', '7\\.') | list }}"
     app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | items2dict('control_id', 'status') }}"
     tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | items2dict('control_id', 'status') }}"
+    app1_7_1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '7.1') | first }}"
+    app1_7_3: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '7.3') | first }}"
     app2_7_6: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'eq', '7.6') | first }}"
     tomcat9_7_6: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '7.6') | first }}"
   ansible.builtin.assert:
     that:
-      - app1['7.1'] == 'NA'
+      - app1['7.1'] == 'PASS'
+      - app1_7_1.evidence.apps == ['shop']
+      - app1['7.3'] == 'PASS'
+      - app1_7_3.evidence.files == ['/srv/app1-shop/shop/META-INF/context.xml']
+      - app1['7.5'] == 'PASS'
       - app1['7.2'] == 'PASS'
       - app1['7.6'] == 'FAIL'
       - app2_7_6.status == 'PASS'

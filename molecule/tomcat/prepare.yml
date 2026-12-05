@@ -200,6 +200,60 @@
                       'jaspic-providers.xml', 'logging.properties', 'server.xml',
                       'tomcat-users.xml', 'web.xml']) | list }}
 
+    # Applications outside CATALINA_BASE/webapps: app1 adds a Host whose
+    # absolute appBase holds one application, its own config compliant with
+    # CIS 2.5, 2.6, 7.1, 7.3, 7.5 and 10.18.
+    - name: Create the shop.example appBase of app1
+      ansible.builtin.file:
+        path: /srv/app1-shop/shop/{{ item }}
+        state: directory
+        mode: "0755"
+      loop: [META-INF, WEB-INF/classes]
+
+    - name: Configure the shop application of app1
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: /srv/app1-shop/shop/{{ item.path }}
+        mode: "0644"
+      loop:
+        - path: WEB-INF/web.xml
+          content: |
+            <?xml version="1.0" encoding="UTF-8"?>
+            <web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" version="6.0" metadata-complete="true">
+              <error-page>
+                <exception-type>java.lang.Throwable</exception-type>
+                <location>/error.jsp</location>
+              </error-page>
+              <security-constraint>
+                <web-resource-collection>
+                  <web-resource-name>restricted methods</web-resource-name>
+                  <url-pattern>/*</url-pattern>
+                  <http-method>TRACE</http-method>
+                </web-resource-collection>
+                <auth-constraint/>
+              </security-constraint>
+            </web-app>
+        - path: META-INF/context.xml
+          content: |
+            <Context logEffectiveWebXml="true">
+              <Valve className="org.apache.catalina.valves.AccessLogValve" directory="logs"
+                     prefix="shop_access_log" pattern="%t %U %a %A %m %p %q %s"/>
+            </Context>
+        - path: WEB-INF/classes/logging.properties
+          content: |
+            handlers = org.apache.juli.FileHandler
+            org.apache.juli.FileHandler.level = FINE
+            org.apache.juli.FileHandler.directory = ${catalina.base}/logs
+            org.apache.juli.FileHandler.prefix = shop.
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Add the shop.example Host to app1
+      ansible.builtin.replace:
+        path: /opt/tomcat/app1/conf/server.xml
+        regexp: '(\s*)</Engine>'
+        replace: '\1  <Host name="shop.example" appBase="/srv/app1-shop"/>\1</Engine>'
+
     - name: Start tomcat-app1
       ansible.builtin.systemd_service:
         name: tomcat-app1

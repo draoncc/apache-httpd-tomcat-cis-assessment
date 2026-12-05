@@ -476,8 +476,9 @@ def test_collected_stock_config(platform):
     assert statuses == {
         "2.1": "MANUAL",
         "2.4": "PASS",
-        "2.5": "FAIL",
-        # tomcat-app1's CATALINA_BASE deploys no application.
+        # tomcat-app1's one application, shop in its shop.example Host
+        # (molecule prepare), defines both.
+        "2.5": "PASS",
         "2.6": "PASS",
         "2.7": "FAIL",
     }

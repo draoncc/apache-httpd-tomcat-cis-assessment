@@ -3,12 +3,14 @@
 # listener on, SecurityListener and RemoteAddrValve commented out; stock
 # conf/web.xml forces no SSL. Tomcat 9's stock manager and host-manager run
 # privileged (allowed by policy) and no stock application sets
-# metadata-complete and logEffectiveWebXml.
+# metadata-complete and logEffectiveWebXml; app1's shop (shop.example Host,
+# prepare.yml) sets both.
 - name: Assert section 10 on every instance
   vars:
     records: "{{ molecule_converge_report.records | selectattr('control_id', 'match', '10\\.') | list }}"
     app1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | items2dict('control_id', 'status') }}"
     tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | items2dict('control_id', 'status') }}"
+    app1_logged: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '10.18') | first }}"
     rename: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '10.5') | first }}"
     # Stopped app2: flags from its unit and bin/setenv.sh (prepare.yml).
     app2_facades: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'eq', '10.7') | first }}"
@@ -32,7 +34,8 @@
       - app1['10.15'] == 'PASS'
       - app1['10.16'] == 'PASS'
       - app1['10.17'] == 'FAIL'
-      - app1['10.18'] == 'NA'
+      - app1['10.18'] == 'PASS'
+      - app1_logged.evidence.apps | map(attribute='location') | list == ['/srv/app1-shop/shop']
       - tomcat9['10.13'] == 'PASS'
       - tomcat9['10.18'] == 'FAIL'
       - rename.status == 'MANUAL'
