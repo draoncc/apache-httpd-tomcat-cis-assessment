@@ -452,41 +452,10 @@ _CGI = ("Script", "ScriptAlias", "ScriptAliasMatch")
 CGI_SAMPLES = ("printenv", "test-cgi")
 
 
-def _url_directories(instance, url):
-    """Filesystem directories a URL path maps to: through the first Alias or
-    ScriptAlias whose prefix matches, else under every DocumentRoot."""
-    for d in instance.directives:
-        if (d.is_("Alias") or d.is_("ScriptAlias")) and len(d.args) == 2:
-            prefix = d.args[0].rstrip("/")
-            if url == prefix or url.startswith(prefix + "/"):
-                return [d.args[1].rstrip("/") + url[len(prefix) :]]
-    return [posixpath.join(root, url.lstrip("/")) for root in instance.document_roots]
-
-
-def _match_directory(target):
-    """Directory of a ScriptAliasMatch target: its path before the first
-    substitution, e.g. /var/www/cgi-bin for `/var/www/cgi-bin$1`."""
-    return target.split("$", 1)[0]
-
-
-def script_directories(instance):
-    """Directories the Script, ScriptAlias and ScriptAliasMatch directives map,
-    listed for CGI samples (5.5/5.6)."""
-    found = []
-    for d in instance.directives:
-        if d.is_("ScriptAlias") and len(d.args) == 2:
-            found.append(d.args[1])
-        elif d.is_("ScriptAliasMatch") and len(d.args) == 2:
-            found.append(_match_directory(d.args[1]))
-        elif d.is_("Script") and len(d.args) == 2:
-            found += _url_directories(instance, posixpath.dirname(d.args[1]))
-    return list(dict.fromkeys(_path(posixpath.normpath(p)) for p in found))
-
-
 def _cgi_sample(name):
     def collect(instance):
         cgi = [where(d) for d in instance.directives if any(d.is_(n) for n in _CGI)]
-        directories = script_directories(instance)
+        directories = instance.script_directories()
         evidence = {"cgi": cgi, "directories": directories, "missing": [], name: []}
         if directories:
             found = instance.listing("cgi_samples", "find CGI directories")
