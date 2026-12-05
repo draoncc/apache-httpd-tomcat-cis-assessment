@@ -44,7 +44,7 @@ import re
 from dataclasses import dataclass
 
 from ..report import Control, EvidenceError, Outcome, manual
-from ._common import section_tag, where
+from ._common import SETTING_ACTIONS, header_parts, section_tag, where
 
 # Policy (role vars `httpd_cis_audit_<key>`), CIS values by default.
 POLICY_DEFAULTS = {
@@ -303,19 +303,16 @@ def _stapling(instance, context):
 
 
 _HSTS = "strict-transport-security"
-_SETTING_ACTIONS = ("set", "add", "append", "merge", "setifempty")
 _MAX_AGE = re.compile(r"max-age=(?P<seconds>\d+)", re.IGNORECASE)
 
 
 def _hsts_max_age(header):
     """(acts on HSTS, max-age it sets or None) for a Header directive."""
-    words = list(header.args)
-    if words[:1] and words[0].lower() in ("always", "onsuccess"):
-        words = words[1:]
-    if len(words) < 2 or words[1].lower() != _HSTS:
+    parts = header_parts(header)
+    if parts.field != _HSTS:
         return False, None
-    match = _MAX_AGE.search(words[2]) if len(words) > 2 else None
-    if words[0].lower() in _SETTING_ACTIONS and match:
+    match = _MAX_AGE.search(parts.value)
+    if parts.action in SETTING_ACTIONS and match:
         return True, int(match["seconds"])
     return True, None
 
