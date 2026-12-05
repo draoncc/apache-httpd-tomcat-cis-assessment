@@ -135,11 +135,12 @@ def _masked_shadow(result):
 
 
 def httpd_permission_evidence(
-    instance, targets, getent, workers, owners, writable, dirs, login_defs
+    instance, targets, getent, workers, owners, writable, dirs, login_defs, startup
 ):
     """Instance evidence plus section 3 command results.
 
-    Skipped commands are left out; their controls report ERROR.
+    Skipped commands are left out; their controls report ERROR (or, for
+    `startup`, judge without the startup user).
     """
     commands = {}
     for result in getent["results"]:
@@ -149,6 +150,7 @@ def httpd_permission_evidence(
         commands[db] = _command(_masked_shadow(result) if db == "shadow" else result)
     for key, result in (
         ("workers", workers),
+        ("startup", startup),
         ("owners", owners),
         ("writable", writable),
         ("dirs", dirs),

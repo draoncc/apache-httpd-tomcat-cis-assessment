@@ -7,6 +7,7 @@
     statuses: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
     verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
     account: "{{ records | selectattr('control_id', 'eq', '3.1') | map(attribute='evidence') | first }}"
+    pid_file: "{{ records | selectattr('control_id', 'eq', '3.9') | map(attribute='evidence') | first }}"
   ansible.builtin.assert:
     that:
       - statuses['3.1'] == 'PASS'
@@ -25,6 +26,8 @@
       - verdicts['3.8'] == 'PASS'
       - verdicts['3.9'] == 'FAIL'
       - verdicts['3.10'] == 'PASS'
+      # systemd starts the master as root.
+      - "pid_file.startup == {'user': 'root', 'group': 'root'}"
       - account.account.user == 'apache'
       - account.account.group == 'apache'
       # Workers may not have forked yet right after prepare starts httpd.

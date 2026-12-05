@@ -36,6 +36,7 @@ COMMANDS = {
     "group": _ok("apache:x:48:"),
     "shadow": _ok("apache:!!:20788::::::"),
     "workers": _ok("   48\n   48\n"),
+    "startup": _ok("root                  root\n"),
     "owners": _ok(""),
     "writable": _ok(""),
     "dirs": _ok("root\tapache\t710\td\toverlay\t/etc/httpd/run\n"),
@@ -562,6 +563,48 @@ def test_runtime_directory_in_apache_group_judged_fail_naming_it(control_id, run
 
     assert _verdict(record) == ("MANUAL", "FAIL")
     assert "/etc/httpd/run: group apache" in record["message"]
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), RUNTIME)
+def test_runtime_directory_owned_by_the_startup_user_judged_pass(control_id, run_cfg):
+    dirs = _dirs(("webadm", "webadm", "700", "d", "tmpfs", "/etc/httpd/run"))
+    startup = _ok("webadm                webadm\n")
+
+    record = _record(
+        _bundle(run_cfg=_ok(run_cfg), dirs=dirs, startup=startup), control_id
+    )
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert record["evidence"]["startup"] == {"user": "webadm", "group": "webadm"}
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), RUNTIME)
+def test_runtime_directory_owned_by_another_user_judged_fail(control_id, run_cfg):
+    dirs = _dirs(("webadm", "webadm", "700", "d", "tmpfs", "/etc/httpd/run"))
+
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "/etc/httpd/run: owner webadm" in record["message"]
+
+
+@pytest.mark.parametrize(("control_id", "run_cfg"), RUNTIME)
+@pytest.mark.parametrize(
+    "unknown",
+    [
+        pytest.param({"running": False, "startup": None}, id="stopped"),
+        pytest.param({"startup": _failed("", rc=1)}, id="exited"),
+    ],
+)
+def test_runtime_directory_owned_by_a_user_not_judged_without_startup_user(
+    control_id, run_cfg, unknown
+):
+    dirs = _dirs(("webadm", "webadm", "700", "d", "tmpfs", "/etc/httpd/run"))
+
+    record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs, **unknown), control_id)
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "/etc/httpd/run: owner webadm, startup user unknown" in record["message"]
 
 
 @pytest.mark.parametrize(("control_id", "run_cfg"), RUNTIME)
