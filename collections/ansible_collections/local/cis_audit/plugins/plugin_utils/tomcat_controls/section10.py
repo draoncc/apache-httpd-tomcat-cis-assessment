@@ -59,7 +59,11 @@ def _admin_restricted(instance):
 
 def _manager_files(instance, kind):
     """Manager application config files of `kind` that exist."""
-    paths = [common.app_path(instance, MANAGER, kind)] if kind != "descriptor" else []
+    paths = (
+        [a.file(kind) for a in common.applications(instance) if a.name == MANAGER]
+        if kind != "descriptor"
+        else []
+    )
     if kind in ("context", "descriptor"):
         paths += [
             p
@@ -102,11 +106,8 @@ def _manager_ssl(instance):
 
 
 def _manager_renamed(instance):
-    base = instance.evidence["catalina_base"]
     present = [
-        posixpath.join(base, "webapps", app)
-        for app in common.applications(instance)
-        if app == MANAGER
+        a.location for a in common.applications(instance) if a.name == MANAGER
     ] + _manager_files(instance, "descriptor")
     return Outcome(
         "MANUAL",
@@ -394,7 +395,9 @@ def _security_listener(instance):
 
 def _logged(instance, app):
     paths = [common.base_path(instance, "conf", "context.xml")]
-    paths += [p for p in common.context_files(instance) if _app_of(instance, p) == app]
+    paths += [
+        p for p in common.context_files(instance) if _app_of(instance, p) == app.name
+    ]
     for path in dict.fromkeys(paths):
         tree = common.xml(instance, path, optional=True)
         if tree is not None and common.is_true(tree.get("logEffectiveWebXml")):
@@ -405,13 +408,11 @@ def _logged(instance, app):
 def _web_xml_settings(instance):
     apps = []
     for app in common.applications(instance):
-        tree = common.xml(
-            instance, common.app_path(instance, app, "web"), optional=True
-        )
+        tree = common.xml(instance, app.file("web"), optional=True)
         complete = tree is not None and common.is_true(tree.get("metadata-complete"))
         apps.append(
             {
-                "app": app,
+                "app": app.name,
                 "metadata_complete": complete,
                 "log_effective_web_xml": _logged(instance, app),
             }

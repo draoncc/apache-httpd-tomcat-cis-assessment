@@ -33,9 +33,9 @@ def _app_logging(instance):
     apps = _apps(instance)
     if not apps:
         return Outcome("NA", None, "No application deployed")
-    paths = [common.app_path(instance, a, "logging") for a in apps]
+    paths = [a.file("logging") for a in apps]
     missing = [p for p in paths if common.collected(instance, p, optional=True) is None]
-    evidence = {"apps": apps, "missing": missing}
+    evidence = {"apps": [a.name for a in apps], "missing": missing}
     if missing:
         return Outcome("FAIL", evidence, "Application without its own logging")
     return Outcome("PASS", evidence, "Every application has its own logging")
@@ -46,7 +46,7 @@ def _logging_files(instance):
     paths = [common.base_path(instance, "conf", "logging.properties")]
     paths += [
         p
-        for p in (common.app_path(instance, a, "logging") for a in _apps(instance))
+        for p in (a.file("logging") for a in _apps(instance))
         if common.exists(instance, p)
     ]
     return paths
@@ -76,7 +76,7 @@ def _app_contexts(instance):
     """(path, tree or None) of every application's META-INF/context.xml."""
     return [
         (path, common.xml(instance, path, optional=True))
-        for path in (common.app_path(instance, a, "context") for a in _apps(instance))
+        for path in (a.file("context") for a in _apps(instance))
     ]
 
 

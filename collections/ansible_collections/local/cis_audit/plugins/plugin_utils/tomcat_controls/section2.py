@@ -7,7 +7,6 @@ from ..posix import privilege
 from ..report import Control, EvidenceError, Outcome, manual
 from ..tomcat_config import SERVER_INFO, properties, server_info_overrides
 from ._common import (
-    app_path,
     applications,
     base_path,
     connector,
@@ -206,7 +205,7 @@ def _denies_trace(root):
 
 def _application_web_xmls(instance):
     """WEB-INF/web.xml of each application directory in CATALINA_BASE/webapps."""
-    return [app_path(instance, a, "web") for a in applications(instance)]
+    return [a.file("web") for a in applications(instance)]
 
 
 def _trace(instance):
