@@ -156,10 +156,11 @@ def _rewrite_guard(instance, variable, matches):
     return on and evidence["RewriteRule"] is not None, evidence
 
 
-def _old_http_disallowed(instance):
-    guarded, evidence = _rewrite_guard(
-        instance, "%{THE_REQUEST}", lambda p: "HTTP/1.1" in p.replace("\\", "")
-    )
+def _inherited_guard(instance, variable, matches, missing, passed):
+    """Outcome of a `_rewrite_guard` that every virtual host must inherit:
+    server-level rewrite rules don't apply in a virtual host without
+    `RewriteEngine On` and `RewriteOptions Inherit`."""
+    guarded, evidence = _rewrite_guard(instance, variable, matches)
     hosts = []
     for vhost in instance.sections("VirtualHost"):
         own = instance.inside(vhost)
@@ -181,31 +182,34 @@ def _old_http_disallowed(instance):
         )
     evidence["VirtualHost"] = hosts
     if not guarded:
-        return Outcome(
-            "FAIL",
-            evidence,
-            "No server-level rewrite rule forbids pre-HTTP/1.1 requests",
-        )
+        return Outcome("FAIL", evidence, missing)
     if not all(h["inherits"] for h in hosts):
         return Outcome(
             "FAIL",
             evidence,
             "Virtual hosts need 'RewriteEngine On' and 'RewriteOptions Inherit'",
         )
-    return Outcome("PASS", evidence, "Requests older than HTTP/1.1 are forbidden")
+    return Outcome("PASS", evidence, passed)
+
+
+def _old_http_disallowed(instance):
+    return _inherited_guard(
+        instance,
+        "%{THE_REQUEST}",
+        lambda p: "HTTP/1.1" in p.replace("\\", ""),
+        "No server-level rewrite rule forbids pre-HTTP/1.1 requests",
+        "Requests older than HTTP/1.1 are forbidden",
+    )
 
 
 def _ip_requests_disallowed(instance):
-    # `!^$` would only forbid requests without a Host header.
-    guarded, evidence = _rewrite_guard(
-        instance, "%{HTTP_HOST}", lambda p: p.lstrip("!").strip("^$") != ""
-    )
-    if guarded:
-        return Outcome(
-            "PASS", evidence, "Requests without an expected Host are forbidden"
-        )
-    return Outcome(
-        "FAIL", evidence, "No server-level rewrite rule forbids IP based requests"
+    return _inherited_guard(
+        instance,
+        "%{HTTP_HOST}",
+        # `!^$` would only forbid requests without a Host header.
+        lambda p: p.lstrip("!").strip("^$") != "",
+        "No server-level rewrite rule forbids IP based requests",
+        "Requests without an expected Host are forbidden",
     )
 
 

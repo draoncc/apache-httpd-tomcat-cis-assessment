@@ -431,8 +431,23 @@ RewriteRule ^.(.*) - [L,F]
 """
 
 
-def test_ip_based_requests_disallowed_passes():
-    assert _status(HOST_ONLY, "5.14") == "PASS"
+@pytest.mark.parametrize(
+    "config",
+    [
+        HOST_ONLY,
+        HOST_ONLY + _vhost(INHERIT),
+        HOST_ONLY + _vhost("RewriteEngine On\nRewriteOptions InheritBefore\n"),
+    ],
+)
+def test_ip_based_requests_disallowed_passes(config):
+    assert _status(config, "5.14") == "PASS"
+
+
+def test_ip_based_requests_names_hosts_not_inheriting():
+    record = _record(HOST_ONLY + _vhost(INHERIT) + _vhost("ServerName b\n"), "5.14")
+
+    assert record["status"] == "FAIL"
+    assert [h["inherits"] for h in record["evidence"]["VirtualHost"]] == [True, False]
 
 
 @pytest.mark.parametrize(
@@ -440,6 +455,9 @@ def test_ip_based_requests_disallowed_passes():
     [
         "",
         _vhost(HOST_ONLY),
+        HOST_ONLY + _vhost("RewriteEngine On\n"),
+        HOST_ONLY + _vhost("RewriteOptions Inherit\n"),
+        HOST_ONLY + _vhost("RewriteEngine Off\nRewriteOptions Inherit\n"),
         HOST_ONLY.replace("RewriteEngine On", "RewriteEngine Off"),
         HOST_ONLY.replace("[L,F]", "[L]"),
         HOST_ONLY.replace("%{HTTP_HOST} !", "%{HTTP_HOST} "),
