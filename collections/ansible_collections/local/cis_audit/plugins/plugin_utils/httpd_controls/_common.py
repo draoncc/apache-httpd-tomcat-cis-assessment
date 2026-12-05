@@ -9,9 +9,17 @@ def where(directive):
     return {"directive": directive.text, "file": directive.file, "line": directive.line}
 
 
+def section_tag(section):
+    """A section's opening tag, e.g. `<Directory "/var/www">`."""
+    return f"<{' '.join((section.name, *section.args))}>"
+
+
 def where_section(section):
-    text = f"<{' '.join((section.name, *section.args))}>"
-    return {"directive": text, "file": section.file, "line": section.line}
+    return {
+        "directive": section_tag(section),
+        "file": section.file,
+        "line": section.line,
+    }
 
 
 def _where_name(found):
@@ -108,7 +116,7 @@ def sections_with_access(instance, names, keep=lambda section: True):
     return {
         "sections": [
             {
-                "section": f"<{' '.join((s.name, *s.args))}>",
+                "section": section_tag(s),
                 "file": s.file,
                 "line": s.line,
                 "access": [
