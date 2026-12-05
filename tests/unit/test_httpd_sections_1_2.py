@@ -379,6 +379,7 @@ def test_collected_default_modules(platform):
     assert "dav_module" in _record(report, "2.3")["evidence"]["disallowed"]
     assert _record(report, "2.3")["status"] == "FAIL"
     assert _record(report, "1.3")["evidence"]["package"].startswith("httpd")
+    assert _record(report, "1.3")["verdict"] == "PASS"
     assert "auth_basic_module" in _record(report, "2.1")["evidence"]["auth"]
 
 
