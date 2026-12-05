@@ -8,6 +8,9 @@ from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_instance_evidence,
     httpd_launch,
 )
+from ansible_collections.local.cis_audit.plugins.plugin_utils import (
+    httpd_discovery as discovery,
+)
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_config import (
     run_config,
 )
@@ -226,7 +229,8 @@ Server version: Apache/2.4.63 (Red Hat Enterprise Linux)
 
 
 def _evidence(candidate, args=(), version=VERSION, run_cfg=""):
-    launch = {"binary": "/usr/sbin/httpd", "args": list(args)}
+    trust = {"binary": None, "directory": None, "refused": None}
+    launch = {"binary": "/usr/sbin/httpd", "args": list(args), "trust": trust}
     ok = _command("")
     return httpd_instance_evidence(
         candidate,
@@ -298,3 +302,95 @@ def test_config_path_honours_server_root_and_config_args(args, path):
     candidate = httpd_candidates(_show(HTTPD), "")[0]
 
     assert _evidence(candidate, args)["path"] == path
+
+
+def _owned(path, owner="root", group="root", mode="0755"):
+    return {"path": path, "owner": owner, "group": group, "mode": mode}
+
+
+LAUNCH = {
+    "binary": "/usr/sbin/httpd",
+    "args": ["-DFOREGROUND"],
+    "argv": ["/usr/sbin/httpd", "-DFOREGROUND"],
+}
+BINARY = _owned("/usr/sbin/httpd")
+SBIN = _owned("/usr/sbin", mode="0555")
+
+
+def test_root_owned_binary_in_root_owned_directory_is_trusted():
+    launch = discovery.trust(LAUNCH, BINARY, SBIN)
+
+    assert launch["argv"] == ["/usr/sbin/httpd", "-DFOREGROUND"]
+    assert launch["trust"] == {"binary": BINARY, "directory": SBIN, "refused": None}
+
+
+@pytest.mark.parametrize(
+    ("binary", "directory", "refused"),
+    [
+        (
+            _owned("/usr/sbin/httpd", owner="alice"),
+            SBIN,
+            "/usr/sbin/httpd is owned by alice, not root",
+        ),
+        (
+            _owned("/usr/sbin/httpd", mode="0775"),
+            SBIN,
+            "/usr/sbin/httpd is group- or other-writable (mode 0775)",
+        ),
+        (
+            _owned("/usr/sbin/httpd", mode="0757"),
+            SBIN,
+            "/usr/sbin/httpd is group- or other-writable (mode 0757)",
+        ),
+        (
+            BINARY,
+            _owned("/usr/sbin", owner="alice"),
+            "/usr/sbin is owned by alice, not root",
+        ),
+        (
+            BINARY,
+            _owned("/usr/sbin", mode="1777"),
+            "/usr/sbin is group- or other-writable (mode 1777)",
+        ),
+    ],
+)
+def test_binary_or_directory_writable_by_non_root_is_refused(
+    binary, directory, refused
+):
+    launch = discovery.trust(LAUNCH, binary, directory)
+
+    assert launch["trust"]["refused"] == refused
+
+
+def test_group_owner_other_than_root_alone_is_trusted():
+    binary = _owned("/opt/web/bin/httpd", group="web", mode="0750")
+
+    launch = discovery.trust(LAUNCH, binary, _owned("/opt/web/bin", group="web"))
+
+    assert launch["trust"]["refused"] is None
+
+
+def test_binary_that_could_not_be_stat_ed_is_refused():
+    missing = {"path": "/usr/sbin/httpd", "error": "not found"}
+
+    launch = discovery.trust(LAUNCH, missing, None)
+
+    assert launch["trust"]["refused"] == "/usr/sbin/httpd: not found"
+
+
+def test_launch_without_binary_is_refused():
+    launch = {"binary": None, "args": [], "argv": [None]}
+
+    trusted = discovery.trust(launch, None, None)
+
+    assert trusted["trust"]["refused"] == "no server binary found"
+
+
+def test_launch_runs_the_resolved_binary_it_vetted():
+    real = _owned("/opt/httpd-2.4/bin/httpd")
+    launch = LAUNCH | {"binary": "/usr/local/bin/httpd"}
+
+    trusted = discovery.trust(launch, real, _owned("/opt/httpd-2.4/bin"))
+
+    assert trusted["binary"] == "/opt/httpd-2.4/bin/httpd"
+    assert trusted["argv"] == ["/opt/httpd-2.4/bin/httpd", "-DFOREGROUND"]

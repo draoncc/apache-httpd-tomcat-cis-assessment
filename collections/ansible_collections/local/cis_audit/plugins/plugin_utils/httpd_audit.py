@@ -1,5 +1,6 @@
 """HTTPD evaluator: evidence bundle in, host report out."""
 
+import dataclasses
 import datetime
 import posixpath
 from functools import cached_property
@@ -221,6 +222,19 @@ def collection_targets(evidence, service_user="", service_group=""):
     return targets
 
 
+def _vetted(controls, evidence):
+    """`controls`, each ERROR when collection refused to run the server
+    binary (see `httpd_discovery.trust`): its evidence can't be had."""
+    refused = (evidence.get("binary_trust") or {}).get("refused")
+    if not refused:
+        return controls
+
+    def check(_instance):
+        raise EvidenceError(f"Server binary not run: {refused}")
+
+    return [dataclasses.replace(c, check=check) for c in controls]
+
+
 def evaluate(bundle, policy, waivers, run):
     """Host report for one evidence bundle.
 
@@ -251,7 +265,7 @@ def evaluate(bundle, policy, waivers, run):
                 host,
                 evidence,
                 instance,
-                controls,
+                _vetted(controls, evidence),
                 merged,
             ),
         )

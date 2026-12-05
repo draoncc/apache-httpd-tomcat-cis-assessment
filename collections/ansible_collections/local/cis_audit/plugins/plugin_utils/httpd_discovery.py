@@ -127,6 +127,40 @@ def launch(candidate, cmdline, exe, siblings):
     return {"binary": binary, "args": args, "argv": [binary, *args]}
 
 
+# Group- or other-writable.
+_WRITABLE = 0o022
+
+
+def _untrusted(file):
+    """Why a file (or directory) a non-root user could change is untrusted."""
+    if "error" in file:
+        return f"{file['path']}: {file['error']}"
+    if file["owner"] != "root":
+        return f"{file['path']} is owned by {file['owner']}, not root"
+    if int(file["mode"], 8) & _WRITABLE:
+        return f"{file['path']} is group- or other-writable (mode {file['mode']})"
+    return None
+
+
+def trust(launch, binary, directory):
+    """Launch with its server binary vetted before anything runs it.
+
+    `binary` and `directory` are the resolved (symlink-free) binary's and its
+    directory's {path, owner, group, mode}, or {path, error} when they could
+    not be read; None when there is no binary. The resolved binary is what
+    runs. `trust.refused` says why it must not run, else None.
+    """
+    if binary is None:
+        refused = "no server binary found"
+    else:
+        refused = _untrusted(binary) or _untrusted(directory)
+        path = binary["path"]
+        launch = launch | {"binary": path, "argv": [path, *launch["args"]]}
+    return launch | {
+        "trust": {"binary": binary, "directory": directory, "refused": refused}
+    }
+
+
 def config_path(args, httpd_root, server_config_file):
     """Main config: -f (or the compiled default) under -d (or HTTPD_ROOT);
     None when neither args nor `httpd -V` say."""

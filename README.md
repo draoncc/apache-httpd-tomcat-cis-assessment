@@ -84,6 +84,23 @@ includes under a false container, or nested in one, count nowhere. Other
 conditional containers (`<IfFile>`, `<IfDirective>`, `<IfSection>`) and
 conditions the tool can't parse are read as if they hold.
 
+### Server binary trust
+
+HTTPD evidence comes from running the instance's server binary (`httpd -V`,
+`-M`, `-t -D DUMP_INCLUDES`, `-t -D DUMP_RUN_CFG`) as the audit user,
+usually root. Before running it, the audit resolves the binary's symlinks
+and checks the binary and its directory: both must be owned by root and not
+writable by group or other. Otherwise, or when they can't be read, nothing
+runs the binary and every control of that instance reports `ERROR`, naming
+the path and why (e.g. `Server binary not run: /opt/web/bin/httpd is owned
+by alice, not root`). Package and tarball installs owned by root are
+audited as usual. Owner, group and mode of both are kept in the instance's
+`binary_trust` evidence.
+
+Caveat: `-t` loads the configured modules, and some run code from the
+config at that point (e.g. mod_perl's `PerlRequire` startup scripts). The
+audit doesn't vet that code: keep it, too, writable by root only.
+
 ### Installation (section 1)
 
 1.3 (Manual) reports `MANUAL` with verdict `PASS` when the server binary
