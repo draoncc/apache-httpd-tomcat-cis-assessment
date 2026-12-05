@@ -10,7 +10,7 @@ import re
 
 from ..posix import privilege
 from ..report import Control, EvidenceError, Outcome
-from ._common import where
+from ._common import section_tag, where
 
 # Policy (role vars `httpd_cis_audit_<key>`), CIS values by default.
 POLICY_DEFAULTS = {"log_retention_days_min": 91}
@@ -31,10 +31,6 @@ _DEFAULT_LOGLEVEL = "warn"
 _DEFAULT_ERRORLOG = "logs/error_log"
 
 
-def _label(section):
-    return f"<{' '.join((section.name, *section.args))}>" if section else "server"
-
-
 def _contexts(instance, *names):
     """(label, scope) of the main server, each virtual host, and each other
     section directly holding one of the directives `names`."""
@@ -44,7 +40,7 @@ def _contexts(instance, *names):
     sections = [
         s for s in instance.config.sections if s.is_("VirtualHost") or s in holding
     ]
-    return [("server", ())] + [(_label(s), (*s.scope, s)) for s in sections]
+    return [("server", ())] + [(section_tag(s), (*s.scope, s)) for s in sections]
 
 
 def _effective(instance, name, scope):
