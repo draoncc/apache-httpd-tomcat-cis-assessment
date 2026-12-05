@@ -289,7 +289,9 @@ def _logrotate_rules(files):
     rules = []
 
     def read(path):
-        stanza, script = None, False
+        # `pending`: patterns of a stanza whose `{` is still to come; like
+        # logrotate, a top-level line not starting with a letter lists files.
+        stanza, script, pending = None, False, None
         for number, raw in enumerate(_logrotate_file(files, path).splitlines(), 1):
             text = raw.split("#")[0]
             words = ["".join(g) for g in _LOGROTATE_WORD.findall(text)]
@@ -300,10 +302,16 @@ def _logrotate_rules(files):
                 script = key != "endscript"
             elif key in _SCRIPTS:
                 script = True
-            elif stanza is None and "{" in text:
-                patterns = [w for w in words if w != "{"]
-                stanza = {"file": path, "line": number, "patterns": patterns}
-                stanza |= settings
+            elif (
+                stanza is None
+                and key != "}"
+                and (pending or "{" in text or not text.lstrip()[0].isalpha())
+            ):
+                pending = pending or {"line": number, "patterns": []}
+                pending["patterns"] += [w for w in words if w != "{"]
+                if "{" in text:
+                    stanza = {"file": path, **pending} | settings
+                    pending = None
             elif key == "}":
                 rules.append(stanza)
                 stanza = None
