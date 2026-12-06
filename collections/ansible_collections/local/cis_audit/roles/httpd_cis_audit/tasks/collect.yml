@@ -48,7 +48,7 @@
   failed_when: false
   check_mode: false
 
-- name: Stat server binary and its directory of {{ httpd_cis_audit_label }}
+- name: Stat server binary and the directories above it of {{ httpd_cis_audit_label }}
   ansible.builtin.stat:
     path: "{{ item }}"
     follow: false

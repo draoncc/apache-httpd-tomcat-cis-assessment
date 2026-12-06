@@ -90,17 +90,19 @@ HTTPD evidence comes from running the instance's server binary (`httpd -V`,
 `-M`, `-t -D DUMP_INCLUDES`, `-t -D DUMP_RUN_CFG`) as the audit user,
 usually root. Before running it, the audit resolves the binary's symlinks,
 its own and its directories' (`/sbin` -> `usr/sbin`), and checks the binary
-and its directory: both must be owned by root and not
-writable by group or other. Otherwise, or when they can't be read, nothing
-runs the binary and every control of that instance reports `ERROR`, naming
-the path and why (e.g. `Server binary not run: /opt/web/bin/httpd is owned
-by alice, not root`). Package and tarball installs owned by root are
-audited as usual. Owner, group and mode of both are kept in the instance's
-`binary_trust` evidence.
+and every directory above it up to `/`: each must be owned by root and not
+writable by group or other, and no directory may be sticky (like `/tmp`).
+Otherwise, or when they can't be read, nothing runs the binary and every
+control of that instance reports `ERROR`, naming the path and why (e.g.
+`Server binary not run: /opt/web/bin/httpd is owned by alice, not root`).
+Package and tarball installs owned by root are audited as usual. Owner,
+group and mode of each are kept in the instance's `binary_trust` evidence.
 
-Caveat: `-t` loads the configured modules, and some run code from the
-config at that point (e.g. mod_perl's `PerlRequire` startup scripts). The
-audit doesn't vet that code: keep it, too, writable by root only.
+Caveat: only the binary is vetted, not what it loads. `-t` and `-M` read
+the config under `ServerRoot` and load the modules its `LoadModule` lines
+name (`.so` files), and some modules run code from the config at that point
+(e.g. mod_perl's `PerlRequire` startup scripts). The audit doesn't vet
+those: keep them, too, writable by root only.
 
 ### Installation (section 1)
 

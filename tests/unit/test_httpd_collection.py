@@ -311,13 +311,19 @@ def _realpath(path):
 def test_binary_paths_are_the_binary_and_its_directory():
     paths = httpd_binary_paths(LAUNCH, _realpath("/usr/sbin/httpd"))
 
-    assert paths == ["/usr/sbin/httpd", "/usr/sbin"]
+    assert paths == ["/usr/sbin/httpd", "/usr/sbin", "/usr", "/"]
 
 
 def test_binary_paths_follow_a_symlinked_binary():
     paths = httpd_binary_paths(LAUNCH, _realpath("/opt/httpd/bin/httpd"))
 
-    assert paths == ["/opt/httpd/bin/httpd", "/opt/httpd/bin"]
+    assert paths == [
+        "/opt/httpd/bin/httpd",
+        "/opt/httpd/bin",
+        "/opt/httpd",
+        "/opt",
+        "/",
+    ]
 
 
 def test_binary_paths_follow_a_symlinked_directory():
@@ -326,14 +332,14 @@ def test_binary_paths_follow_a_symlinked_directory():
 
     paths = httpd_binary_paths(launch, _realpath("/usr/sbin/httpd"))
 
-    assert paths == ["/usr/sbin/httpd", "/usr/sbin"]
+    assert paths[:2] == ["/usr/sbin/httpd", "/usr/sbin"]
 
 
 def test_binary_paths_unresolved_are_the_binary_as_launched():
     # realpath -e fails on a missing binary; its stat then says so.
     paths = httpd_binary_paths(LAUNCH, _result("", rc=1))
 
-    assert paths == ["/usr/sbin/httpd", "/usr/sbin"]
+    assert paths[:2] == ["/usr/sbin/httpd", "/usr/sbin"]
 
 
 def test_trusted_launch_refuses_a_symlink_never_judging_its_own_mode():
@@ -353,6 +359,7 @@ def test_no_binary_has_no_paths():
 
 def test_trusted_launch_records_owner_group_and_mode():
     stats = [_file_stat("/usr/sbin/httpd"), _file_stat("/usr/sbin", mode="0555")]
+    stats += [_file_stat("/usr"), _file_stat("/", mode="0555")]
 
     launch = httpd_trusted_launch(LAUNCH, {"results": stats})
 
@@ -363,14 +370,22 @@ def test_trusted_launch_records_owner_group_and_mode():
             "group": "root",
             "mode": "0755",
         },
-        "directory": {
-            "path": "/usr/sbin",
-            "owner": "root",
-            "group": "root",
-            "mode": "0555",
-        },
+        "directories": [
+            {"path": "/usr/sbin", "owner": "root", "group": "root", "mode": "0555"},
+            {"path": "/usr", "owner": "root", "group": "root", "mode": "0755"},
+            {"path": "/", "owner": "root", "group": "root", "mode": "0555"},
+        ],
         "refused": None,
     }
+
+
+def test_trusted_launch_refuses_a_user_owned_ancestor_directory():
+    stats = [_file_stat("/opt/web/bin/httpd"), _file_stat("/opt/web/bin")]
+    stats += [_file_stat("/opt/web", owner="alice"), _file_stat("/opt")]
+
+    launch = httpd_trusted_launch(LAUNCH, {"results": stats})
+
+    assert launch["trust"]["refused"] == "/opt/web is owned by alice, not root"
 
 
 def test_trusted_launch_refuses_a_user_owned_binary():
@@ -405,7 +420,7 @@ def test_trusted_launch_without_binary_is_refused():
 
 
 def test_instance_evidence_keeps_binary_trust_and_leaves_out_skipped_commands():
-    refused = {"binary": None, "directory": None, "refused": "no server binary found"}
+    refused = {"binary": None, "directories": [], "refused": "no server binary found"}
     launch = {"binary": None, "args": [], "argv": [None], "trust": refused}
     candidate = {"unit": "httpd.service", "running": False, "pid": None}
 

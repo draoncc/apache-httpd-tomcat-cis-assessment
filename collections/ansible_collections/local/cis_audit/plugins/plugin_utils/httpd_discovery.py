@@ -129,35 +129,43 @@ def launch(candidate, cmdline, exe, siblings):
 
 # Group- or other-writable.
 _WRITABLE = 0o022
+_STICKY = 0o1000
 
 
 def _untrusted(file):
-    """Why a file (or directory) a non-root user could change is untrusted."""
+    """Why a file (or directory) a non-root user could change is untrusted.
+    A sticky directory (/tmp) is: others may own entries in it."""
     if "error" in file:
         return f"{file['path']}: {file['error']}"
     if file["owner"] != "root":
         return f"{file['path']} is owned by {file['owner']}, not root"
-    if int(file["mode"], 8) & _WRITABLE:
+    mode = int(file["mode"], 8)
+    if mode & _WRITABLE:
         return f"{file['path']} is group- or other-writable (mode {file['mode']})"
+    if mode & _STICKY:
+        return f"{file['path']} has the sticky bit set (mode {file['mode']})"
     return None
 
 
-def trust(launch, binary, directory):
+def trust(launch, binary, directories):
     """Launch with its server binary vetted before anything runs it.
 
-    `binary` and `directory` are the resolved (symlink-free) binary's and its
-    directory's {path, owner, group, mode}, or {path, error} when they could
-    not be read; None when there is no binary. The resolved binary is what
-    runs. `trust.refused` says why it must not run, else None.
+    `binary` is the resolved (symlink-free) binary's {path, owner, group,
+    mode}, or {path, error} when it could not be read; None when there is
+    no binary. `directories` are the same of every directory above it, up
+    to /. The resolved binary is what runs. `trust.refused` says why it
+    must not run, else None.
     """
     if binary is None:
         refused = "no server binary found"
     else:
-        refused = _untrusted(binary) or _untrusted(directory)
+        refused = next(
+            filter(None, (_untrusted(f) for f in [binary, *directories])), None
+        )
         path = binary["path"]
         launch = launch | {"binary": path, "argv": [path, *launch["args"]]}
     return launch | {
-        "trust": {"binary": binary, "directory": directory, "refused": refused}
+        "trust": {"binary": binary, "directories": directories, "refused": refused}
     }
 
 
