@@ -367,3 +367,31 @@ def stat(instance, path):
 def jvm_args(instance):
     """The running JVM's argv; None when not running."""
     return instance.evidence.get("jvm_args")
+
+
+def _setenv(instance):
+    """(path, text) of the setenv.sh catalina.sh sources: CATALINA_BASE's,
+    else CATALINA_HOME's; None when neither exists."""
+    evidence = instance.evidence
+    for root in dict.fromkeys((evidence["catalina_base"], evidence["catalina_home"])):
+        path = posixpath.join(root, "bin", "setenv.sh")
+        text = collected(instance, path, optional=True)
+        if text is not None:
+            return path, text
+    return None
+
+
+def startup_sources(instance):
+    """(source, text) of the startup configuration a stopped instance would
+    start with: its unit's Environment, setenv.sh, its unit's ExecStart."""
+    startup = instance.evidence.get("startup") or {}
+    sources = []
+    if environment := startup.get("environment"):
+        sources.append(("unit Environment", " ".join(environment.values())))
+    if setenv := _setenv(instance):
+        path, text = setenv
+        lines = (ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+        sources.append((path, "\n".join(lines)))
+    if argv := startup.get("exec"):
+        sources.append(("unit ExecStart", " ".join(argv)))
+    return sources

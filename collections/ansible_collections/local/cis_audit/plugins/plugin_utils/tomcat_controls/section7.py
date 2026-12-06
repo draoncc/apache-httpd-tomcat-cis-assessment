@@ -84,13 +84,7 @@ def _app_contexts(apps, instance):
 
 
 def _valves(tree):
-    if tree is None:
-        return []
-    return [
-        v
-        for v in common.elements(tree, "Valve")
-        if v.get("className") in config.ACCESS_LOG_VALVES
-    ]
+    return [] if tree is None else config.access_log_valves(tree)
 
 
 def _class_name(instance):
