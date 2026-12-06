@@ -4,6 +4,7 @@ import pytest
 from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import (
     evaluate,
 )
+from records import verdict_of
 
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
@@ -50,10 +51,6 @@ def _record(config, control_id, loaded=True):
     return record
 
 
-def _verdict(record):
-    return record["status"], record["verdict"]
-
-
 @pytest.mark.parametrize(
     ("control_id", "config"),
     [
@@ -67,7 +64,7 @@ def _verdict(record):
     ],
 )
 def test_timeout_within_policy_judged_pass(control_id, config):
-    assert _verdict(_record(config, control_id)) == ("MANUAL", "PASS")
+    assert verdict_of(_record(config, control_id)) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize(
@@ -82,7 +79,7 @@ def test_timeout_within_policy_judged_pass(control_id, config):
 def test_timeout_over_policy_judged_fail_naming_it(control_id, config, finding):
     record = _record(config, control_id)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert finding in record["message"]
     assert f"{CONF}:1" in record["message"]
 
@@ -93,7 +90,7 @@ def test_any_occurrence_over_policy_fails():
         "<VirtualHost *:80>\nRequestReadTimeout header=50\n</VirtualHost>\n"
     )
 
-    assert _verdict(_record(config, "9.5")) == ("MANUAL", "FAIL")
+    assert verdict_of(_record(config, "9.5")) == ("MANUAL", "FAIL")
 
 
 @pytest.mark.parametrize("control_id", ["9.5", "9.6"])
@@ -101,7 +98,7 @@ def test_any_occurrence_over_policy_fails():
 def test_module_not_loaded_judged_fail(control_id, config):
     record = _record(config, control_id, loaded=False)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "mod_reqtimeout is not loaded" in record["message"]
 
 
@@ -116,12 +113,12 @@ def test_module_not_loaded_judged_fail(control_id, config):
 def test_unparseable_timeout_not_judged(control_id, config):
     record = _record(config, control_id)
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert "cannot parse" in record["message"]
 
 
 def test_unparseable_other_phase_does_not_block_judgement():
-    assert _verdict(_record("RequestReadTimeout body=bad\n", "9.5")) == (
+    assert verdict_of(_record("RequestReadTimeout body=bad\n", "9.5")) == (
         "MANUAL",
         "PASS",
     )

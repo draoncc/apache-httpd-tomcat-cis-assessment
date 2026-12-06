@@ -5,6 +5,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import
     evaluate,
 )
 from collected import PLATFORMS, collected
+from records import verdict_of
 
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
@@ -485,14 +486,10 @@ LOCAL_RUNTIME = [
 RUNTIME = [*LOCAL_RUNTIME, pytest.param("3.9", RUN_CFG, id="3.9")]
 
 
-def _verdict(record):
-    return record["status"], record["verdict"]
-
-
 def test_unset_core_dump_directory_judged_pass():
     record = _record(_bundle(), "3.7")
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
     assert "not set" in record["message"]
 
 
@@ -501,7 +498,7 @@ def test_secured_core_dump_directory_judged_pass():
 
     record = _record(_bundle(CORE, dirs=dirs), "3.7")
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize(
@@ -515,7 +512,7 @@ def test_secured_core_dump_directory_judged_pass():
 def test_insecure_core_dump_directory_judged_fail_naming_it(entry, finding):
     record = _record(_bundle(CORE, dirs=_dirs(SECURE_RUN, entry)), "3.7")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert f"/var/core: {finding}" in record["message"]
 
 
@@ -524,7 +521,7 @@ def test_core_dump_directory_in_document_root_judged_fail():
 
     record = _record(_bundle("CoreDumpDirectory /var/www/html/c\n", dirs=dirs), "3.7")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "/var/www/html/c: inside a DocumentRoot" in record["message"]
 
 
@@ -536,7 +533,7 @@ def test_missing_core_dump_directory_not_judged():
 
     record = _record(_bundle(CORE, dirs=dirs), "3.7")
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert "/var/core: does not exist" in record["message"]
 
 
@@ -544,7 +541,7 @@ def test_missing_core_dump_directory_not_judged():
 def test_no_lock_or_scoreboard_file_judged_pass(control_id):
     record = _record(_bundle(), control_id)
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
     assert record["message"].endswith("; not used")
 
 
@@ -552,7 +549,7 @@ def test_no_lock_or_scoreboard_file_judged_pass(control_id):
 def test_secured_runtime_directory_judged_pass(control_id, run_cfg):
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=_dirs(SECURE_RUN)), control_id)
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
     assert "/etc/httpd/run" in record["message"]
 
 
@@ -561,7 +558,7 @@ def test_runtime_directory_in_apache_group_judged_fail_naming_it(control_id, run
     # The RHEL package's /run/httpd: root:apache 710.
     record = _record(_bundle(run_cfg=_ok(run_cfg)), control_id)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "/etc/httpd/run: group apache" in record["message"]
 
 
@@ -574,7 +571,7 @@ def test_runtime_directory_owned_by_the_startup_user_judged_pass(control_id, run
         _bundle(run_cfg=_ok(run_cfg), dirs=dirs, startup=startup), control_id
     )
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
     assert record["evidence"]["startup"] == {"user": "webadm", "group": "webadm"}
 
 
@@ -584,7 +581,7 @@ def test_runtime_directory_owned_by_another_user_judged_fail(control_id, run_cfg
 
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "/etc/httpd/run: owner webadm" in record["message"]
 
 
@@ -603,7 +600,7 @@ def test_runtime_directory_owned_by_a_user_not_judged_without_startup_user(
 
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs, **unknown), control_id)
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert "/etc/httpd/run: owner webadm, startup user unknown" in record["message"]
 
 
@@ -613,7 +610,7 @@ def test_runtime_directory_writable_by_group_judged_fail(control_id, run_cfg):
 
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "mode 0770" in record["message"]
 
 
@@ -625,7 +622,7 @@ def test_runtime_directory_in_document_root_judged_fail(control_id):
 
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "/var/www/html/run: inside a DocumentRoot" in record["message"]
 
 
@@ -637,7 +634,7 @@ def test_lock_or_scoreboard_directory_on_network_filesystem_judged_fail(
 
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "/etc/httpd/run: network filesystem nfs4" in record["message"]
 
 
@@ -655,7 +652,7 @@ def test_unknown_filesystem_type_not_judged(control_id, run_cfg, fstype):
 
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert "/etc/httpd/run: filesystem type unknown" in record["message"]
 
 
@@ -665,7 +662,7 @@ def test_missing_runtime_directory_not_judged(control_id, run_cfg):
 
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), control_id)
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert "/etc/httpd/run: does not exist" in record["message"]
 
 
@@ -678,14 +675,14 @@ def test_insecure_directory_fails_even_beside_a_missing_one():
 
     record = _record(_bundle(run_cfg=_ok(run_cfg), dirs=dirs), "3.8")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "/var/lock: does not exist" in record["message"]
 
 
 def test_pid_file_not_listed_errors():
     run_cfg = RUN_CFG.replace('PidFile: "/etc/httpd/run/httpd.pid"\n', "")
 
-    assert _verdict(_record(_bundle(run_cfg=_ok(run_cfg)), "3.9")) == ("ERROR", None)
+    assert verdict_of(_record(_bundle(run_cfg=_ok(run_cfg)), "3.9")) == ("ERROR", None)
 
 
 @pytest.mark.parametrize(
