@@ -88,8 +88,9 @@ conditions the tool can't parse are read as if they hold.
 
 HTTPD evidence comes from running the instance's server binary (`httpd -V`,
 `-M`, `-t -D DUMP_INCLUDES`, `-t -D DUMP_RUN_CFG`) as the audit user,
-usually root. Before running it, the audit resolves the binary's symlinks
-and checks the binary and its directory: both must be owned by root and not
+usually root. Before running it, the audit resolves the binary's symlinks,
+its own and its directories' (`/sbin` -> `usr/sbin`), and checks the binary
+and its directory: both must be owned by root and not
 writable by group or other. Otherwise, or when they can't be read, nothing
 runs the binary and every control of that instance reports `ERROR`, naming
 the path and why (e.g. `Server binary not run: /opt/web/bin/httpd is owned

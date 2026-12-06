@@ -303,20 +303,46 @@ def _file_stat(path, owner="root", mode="0755", **stat):
 LAUNCH = {"binary": "/usr/sbin/httpd", "args": [], "argv": ["/usr/sbin/httpd"]}
 
 
-def test_binary_paths_are_the_binary_and_its_directory():
-    resolved = {"stat": _file_stat("/usr/sbin/httpd", islnk=False)["stat"]}
+def _realpath(path):
+    """`realpath -e` result resolving the binary to `path`."""
+    return _result(f"{path}\n")
 
-    paths = httpd_binary_paths(LAUNCH, resolved)
+
+def test_binary_paths_are_the_binary_and_its_directory():
+    paths = httpd_binary_paths(LAUNCH, _realpath("/usr/sbin/httpd"))
 
     assert paths == ["/usr/sbin/httpd", "/usr/sbin"]
 
 
 def test_binary_paths_follow_a_symlinked_binary():
-    link = {"exists": True, "islnk": True, "lnk_source": "/opt/httpd/bin/httpd"}
-
-    paths = httpd_binary_paths(LAUNCH, {"stat": link})
+    paths = httpd_binary_paths(LAUNCH, _realpath("/opt/httpd/bin/httpd"))
 
     assert paths == ["/opt/httpd/bin/httpd", "/opt/httpd/bin"]
+
+
+def test_binary_paths_follow_a_symlinked_directory():
+    # Merged /usr: /sbin is a link to usr/sbin.
+    launch = LAUNCH | {"binary": "/sbin/httpd", "argv": ["/sbin/httpd"]}
+
+    paths = httpd_binary_paths(launch, _realpath("/usr/sbin/httpd"))
+
+    assert paths == ["/usr/sbin/httpd", "/usr/sbin"]
+
+
+def test_binary_paths_unresolved_are_the_binary_as_launched():
+    # realpath -e fails on a missing binary; its stat then says so.
+    paths = httpd_binary_paths(LAUNCH, _result("", rc=1))
+
+    assert paths == ["/usr/sbin/httpd", "/usr/sbin"]
+
+
+def test_trusted_launch_refuses_a_symlink_never_judging_its_own_mode():
+    link = _file_stat("/usr/sbin/httpd", mode="0777", islnk=True)
+    stats = [link, _file_stat("/usr/sbin")]
+
+    launch = httpd_trusted_launch(LAUNCH, {"results": stats})
+
+    assert launch["trust"]["refused"] == "/usr/sbin/httpd: unresolved symlink"
 
 
 def test_no_binary_has_no_paths():
