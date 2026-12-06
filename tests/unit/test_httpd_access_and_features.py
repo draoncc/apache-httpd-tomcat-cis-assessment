@@ -5,6 +5,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_audit import
     evaluate,
 )
 from collected import PLATFORMS, collected
+from records import verdict_of
 
 RUN = {"run_id": "20261201T120000Z", "timestamp": "2026-12-01T12:00:00Z"}
 CONF = "/etc/httpd/conf/httpd.conf"
@@ -900,7 +901,7 @@ def test_no_cgi_sample_judged_pass(config, samples, control_id):
 
     record = _record(config, control_id, **commands)
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize(
@@ -923,7 +924,7 @@ def test_cgi_sample_in_a_mapped_directory_judged_fail_naming_it(
 
     record = _record(config, control_id, cgi_samples=samples)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert path in record["message"]
     assert path.rsplit("/", 1)[0] in record["evidence"]["directories"]
 
@@ -933,7 +934,7 @@ def test_only_the_named_cgi_sample_fails():
 
     record = _record(SCRIPT_ALIAS, "5.5", cgi_samples=samples)
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize(
@@ -949,7 +950,7 @@ def test_unlisted_cgi_directory_is_an_error(samples, control_id):
 
     record = _record(SCRIPT_ALIAS, control_id, **commands)
 
-    assert _verdict(record) == ("ERROR", None)
+    assert verdict_of(record) == ("ERROR", None)
 
 
 def test_version_control_evidence_lists_matching_sections():
@@ -1282,14 +1283,10 @@ def test_collected_default_config(platform, control_id, status):
     assert record["status"] == status
 
 
-def _verdict(record):
-    return record["status"], record["verdict"]
-
-
 def test_no_default_content_judged_pass():
     record = _record(ROOT_DENIED, "5.4")
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize(
@@ -1322,7 +1319,7 @@ def test_no_default_content_judged_pass():
 def test_default_content_in_effect_judged_fail_naming_it(config, named):
     record = _record(config, "5.4")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert named in record["message"]
 
 
@@ -1354,7 +1351,7 @@ ALLOW_METHODS = "AllowMethods GET POST OPTIONS"
 def test_methods_limited_in_every_directory_judged_pass(config):
     record = _record(config, "5.7", modules=_modules("allowmethods_module"))
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize(
@@ -1381,7 +1378,7 @@ def test_methods_limited_in_every_directory_judged_pass(config):
 def test_methods_not_limited_judged_fail_naming_the_directory(config, modules):
     record = _record(config, "5.7", modules=_modules(*modules))
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert f"<Directory /srv/1> at {CONF}:" in record["message"]
     assert "/srv/0>" not in record["message"]
 
@@ -1389,7 +1386,7 @@ def test_methods_not_limited_judged_fail_naming_the_directory(config, modules):
 def test_methods_allowed_without_known_modules_not_judged():
     record = _record(_dirs(ALLOW_METHODS), "5.7")
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert "httpd -M" in record["message"]
 
 
@@ -1398,7 +1395,7 @@ def test_collected_default_content_cgi_and_methods_verdicts(platform):
     report = evaluate(collected(platform), {}, [], RUN)
 
     verdicts = {
-        r["control_id"]: _verdict(r)
+        r["control_id"]: verdict_of(r)
         for r in report["records"]
         if r["control_id"] in ("5.4", "5.5", "5.6", "5.7")
     }

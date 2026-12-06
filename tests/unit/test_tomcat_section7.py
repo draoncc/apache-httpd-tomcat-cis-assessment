@@ -6,6 +6,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 )
 from collected import PLATFORMS
 from policy import only_tomcat
+from records import verdict_of
 from tomcat_bundle import BASE, RUN, control_record, server_xml, tomcat_collected
 from tomcat_config_bundle import (
     CONF,
@@ -293,17 +294,13 @@ def test_access_log_directories_are_manual_evidence():
     assert valve["directory"] == "/srv/l"
 
 
-def _verdict(record):
-    return record["status"], record["verdict"]
-
-
 def test_secure_access_log_directory_judged_pass():
     # directory="logs" resolves against CATALINA_BASE: LOGS, tomcat_admin:tomcat 0750.
     bundle = config_bundle(apps={"shop": {"context": _valve()}})
 
     record = _record(bundle, "7.4")
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
     assert record["evidence"]["valves"][0]["dir"] == LOGS
     assert record["message"].endswith(
         "; every access log directory o-rwx, owned by tomcat_admin:tomcat"
@@ -328,7 +325,7 @@ def test_open_misowned_or_missing_access_log_directory_judged_fail(stat):
 
     record = _record(bundle, "7.4")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert record["message"].endswith(
         "; 1 access log directory(ies) not o-rwx and owned by tomcat_admin:tomcat: "
         "/srv/l"
@@ -341,7 +338,7 @@ def test_root_service_account_judges_access_log_directories_fail():
 
     record = _record(bundle, "7.4")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert record["message"].endswith(
         "; runs as root:root; CIS expects a dedicated non-root service group"
     )
@@ -355,7 +352,7 @@ def test_uninspected_access_log_directory_not_judged():
 
     record = _record(bundle, "7.4")
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert record["message"].endswith("; /srv/l: not inspected")
 
 
@@ -364,7 +361,7 @@ def test_no_access_log_valve_not_judged():
 
     record = _record(bundle, "7.4")
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert record["message"].endswith("; no AccessLogValve directory to judge")
 
 
@@ -525,7 +522,7 @@ def test_collected_stock_logging(platform):
     # shop's AccessLogValve directory is set up as CIS asks, but app1 runs
     # as root.
     record = control_record(report, "7.4")
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     [valve] = record["evidence"]["valves"]
     assert (valve["dir"], valve["owner"], valve["mode"]) == (
         "/var/log/app1-shop",
