@@ -14,7 +14,13 @@ from tomcat_bundle import (
     server_xml,
     tomcat_collected,
 )
-from tomcat_config_bundle import CONF, app_file, app_location, config_bundle
+from tomcat_config_bundle import (
+    APP_BASE,
+    CONF,
+    app_file,
+    app_location,
+    config_bundle,
+)
 
 MEMORY_LEAK = (
     '<Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener"/>'
@@ -461,6 +467,20 @@ def test_application_at_an_external_doc_base_is_judged_there():
 
     assert record["status"] == "FAIL"
     assert record["evidence"]["apps"][0]["location"] == "/srv/ext"
+
+
+def test_application_deeper_in_an_app_base_is_judged_at_its_doc_base():
+    deep = f"{APP_BASE}/v2/shop"
+    bundle = config_bundle(
+        conf={"Catalina/localhost/shop.xml": f'<Context docBase="{deep}"/>'},
+        files={app_file(deep, "web"): {"content": _web()}},
+        doc_bases=[deep],
+    )
+
+    record = _record(bundle, "10.18")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["apps"][0]["location"] == deep
 
 
 def test_war_is_not_inspected_for_10_18():

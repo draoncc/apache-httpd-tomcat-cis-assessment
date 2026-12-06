@@ -36,7 +36,7 @@
 
 # Applications (CIS 1.1, 2.5, 2.6, 7, 10): the entries of every Host's
 # appBase (tomcat_config.app_bases), a missing one being evidence too, and
-# each context descriptor's docBase outside them.
+# each context descriptor's docBase not directly in one.
 - name: Locate the Host appBases of {{ tomcat_cis_audit_label }}
   ansible.builtin.set_fact:
     tomcat_cis_audit_app_bases: "{{ tomcat_cis_audit_server_xml | local.cis_audit.tomcat_app_bases(tomcat_cis_audit_paths) }}"

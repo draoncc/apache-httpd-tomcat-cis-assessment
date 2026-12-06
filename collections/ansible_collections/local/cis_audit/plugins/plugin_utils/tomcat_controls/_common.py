@@ -135,8 +135,9 @@ def _in_app_bases(instance, hosts):
 
 
 def _at_doc_bases(instance, hosts):
-    """Applications whose context descriptor's docBase lies outside every
-    appBase (`commands.doc_bases`); a missing docBase deploys nothing."""
+    """Applications whose context descriptor's docBase is not directly in
+    an appBase (`external_doc_base`, `commands.doc_bases`); a missing
+    docBase deploys nothing."""
     evidence = instance.evidence
     external = {}
     for path in descriptors(instance):
@@ -165,7 +166,7 @@ def _at_doc_bases(instance, hosts):
 def applications(instance):
     """Every application the instance deploys, as `Application` records:
     the directories and WARs in each Host's appBase, and each context
-    descriptor's docBase outside the appBases. ERROR when a listing is
+    descriptor's docBase not directly in one. ERROR when a listing is
     missing or unreadable."""
     hosts = _hosts(instance)
     if not hosts:

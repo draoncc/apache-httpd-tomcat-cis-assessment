@@ -142,8 +142,8 @@ Per-application controls (1.1, 2.5, 2.6, 7.1, 7.3-7.5, 10.3-10.5, 10.12-10.14,
 WAR in the `appBase` of every `<Host>` in `server.xml` (relative to
 `CATALINA_BASE` unless absolute; a WAR beside its unpacked directory is
 that one application), and each context descriptor
-(`conf/<engine>/<host>/<app>.xml`) whose `docBase` lies outside every
-`appBase`, judged at that `docBase`. Applications in `CATALINA_HOME/webapps`
+(`conf/<engine>/<host>/<app>.xml`) whose `docBase` is not directly in an
+`appBase` (outside every one, or deeper in one), judged at that `docBase`. Applications in `CATALINA_HOME/webapps`
 count only when a Host deploys them. WAR contents are never read: 2.5, 2.6,
 7.1-7.3, 7.5, 7.6, 10.12-10.14 and 10.18, which need an application's own
 `web.xml`, `context.xml` or `logging.properties`, list WARs as
