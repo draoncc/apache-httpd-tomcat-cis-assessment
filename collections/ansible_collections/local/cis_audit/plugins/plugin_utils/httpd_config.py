@@ -1,5 +1,6 @@
 """Effective HTTPD configuration from an evidence bundle instance."""
 
+import operator
 import re
 from dataclasses import dataclass
 from functools import cached_property
@@ -12,8 +13,8 @@ _MODULE = re.compile(r"^\s*(\w+) \((?:static|shared)\)\s*$")
 _INCLUDE = re.compile(r"^(?P<indent>\s*)\((?P<line>\*|\d+)\) (?P<path>.+)$")
 # Like ap_getword_conf: quotes count only at the start of a word.
 _WORD = re.compile(r'"((?:\\.|[^"\\])*)"|\'((?:\\.|[^\'\\])*)\'|(\S+)')
-# Conditional containers: they add no scope. `<IfModule>` is resolved against
-# the loaded modules; the rest count as if their condition holds.
+# Conditional containers: they add no scope. `<IfModule>`, `<IfDefine>` and
+# `<IfVersion>` are resolved; the rest count as if their condition holds.
 _CONDITIONAL = frozenset(
     ("ifdefine", "ifdirective", "iffile", "ifmodule", "ifsection", "ifversion")
 )
@@ -83,37 +84,112 @@ class Config:
 def config(instance):
     """Directives and sections httpd applies, in effective order: includes
     spliced in at their line with the scope enclosing the Include, nothing
-    under an `<IfModule>` whose condition is false."""
+    under an `<IfModule>`, `<IfDefine>` or `<IfVersion>` whose condition is
+    false."""
     roots = _include_forest(command(instance["commands"], "dump_includes"))
-    context = _RunContext(instance["commands"])
+    context = _RunContext(instance)
     return Config(
         tuple(i for r in roots for i in _walk(r, instance["files"], (), context))
     )
 
 
 class _RunContext:
-    """What conditional containers are resolved against; module evidence is
-    read only when an `<IfModule>` needs it."""
+    """What conditional containers are resolved against; each piece of
+    evidence is read only when a container needs it."""
 
-    def __init__(self, commands):
-        self._commands = commands
+    def __init__(self, instance):
+        self._commands = instance["commands"]
+        self._version = instance.get("product_version")
 
     @cached_property
     def _modules(self):
         names = loaded_modules(command(self._commands, "modules")["stdout"])
         return frozenset(names) | {_source_file(n) for n in names}
 
+    @cached_property
+    def _defines(self):
+        return run_config(self._commands).defines
+
     def holds(self, name, args):
         """Whether a conditional container's content applies; True for
-        conditions not resolved here."""
-        if name.lower() != "ifmodule" or len(args) != 1:
+        conditions not resolved here or not parseable."""
+        resolve = {
+            "ifmodule": self._module_holds,
+            "ifdefine": self._define_holds,
+            "ifversion": self._version_holds,
+        }.get(name.lower())
+        return True if resolve is None else resolve(args)
+
+    def _module_holds(self, args):
+        return _negatable(args, lambda module: module in self._modules)
+
+    def _define_holds(self, args):
+        return _negatable(args, lambda define: define in self._defines)
+
+    def _version_holds(self, args):
+        """mod_version: `[[!]op] version`; `=`/`==` compare, or match a
+        `/regex/`; `~` matches a regex; `<`, `<=`, `>`, `>=` compare."""
+        if len(args) == 1:
+            op, wanted = "=", args[0]
+        elif len(args) == 2:
+            op, wanted = args
+        else:
             return True
-        module = args[0]
-        negated = module.startswith("!")
-        module = module.removeprefix("!")
-        if not module:
+        negated = op.startswith("!")
+        op = op.removeprefix("!")
+        if op in ("=", "==") and len(wanted) > 1 and wanted[0] == wanted[-1] == "/":
+            op, wanted = "~", wanted[1:-1]
+        if op == "~":
+            try:
+                pattern = re.compile(wanted)
+            except re.error:
+                return True
+            return bool(pattern.search(self._product_version)) != negated
+        compare = _VERSION_OPS.get(op)
+        if compare is None or not (parsed := _version(wanted)):
             return True
-        return (module in self._modules) != negated
+        actual = _version(self._product_version)
+        if not actual:
+            raise EvidenceError(
+                f"product version {self._product_version!r} is not major.minor.patch"
+            )
+        return compare(actual, parsed) != negated
+
+    @property
+    def _product_version(self):
+        if not self._version:
+            raise EvidenceError("product version unknown (httpd -V)")
+        return self._version
+
+
+def _negatable(args, holds):
+    """`<IfModule>`/`<IfDefine>` condition: one name, `!` negating; True
+    when unparseable."""
+    if len(args) != 1:
+        return True
+    negated = args[0].startswith("!")
+    name = args[0].removeprefix("!")
+    if not name:
+        return True
+    return holds(name) != negated
+
+
+_VERSION_OPS = {
+    "=": operator.eq,
+    "==": operator.eq,
+    "<": operator.lt,
+    "<=": operator.le,
+    ">": operator.gt,
+    ">=": operator.ge,
+}
+_VERSION_NUMBER = re.compile(r"(\d+)(?:\.(\d+)(?:\.(\d+))?)?")
+
+
+def _version(text):
+    """(major, minor, patch) like mod_version reads it, missing parts 0;
+    None unless the whole text is `major[.minor[.patch]]`."""
+    match = _VERSION_NUMBER.fullmatch(text)
+    return match and tuple(int(part or 0) for part in match.groups())
 
 
 def _source_file(module):
@@ -159,12 +235,16 @@ class RunConfig:
     user: tuple[str, int] | None  # (name, id)
     group: tuple[str, int] | None
     mutexes: tuple[tuple[str, str, str], ...]  # (name, dir, mechanism)
+    defines: frozenset[str] = frozenset()  # names, as `<IfDefine>` sees them
 
 
 _RUN_PATH = re.compile(
     r'^(?P<key>ServerRoot|Main DocumentRoot|PidFile|ScoreBoardFile): "(?P<path>[^"]*)"'
 )
 _RUN_ID = re.compile(r'^(?P<key>User|Group): name="(?P<name>[^"]*)" id=(?P<id>-?\d+)')
+_RUN_DEFINE = re.compile(r"^Define: (?P<name>[^=\s]+)")
+# Defined only to make httpd dump its run settings, not when it runs.
+_DUMP_DEFINE = "DUMP_RUN_CFG"
 _RUN_MUTEX = re.compile(
     r'^Mutex (?P<name>\S+): dir="(?P<dir>[^"]*)" mechanism=(?P<mechanism>\S+)'
 )
@@ -173,7 +253,7 @@ _RUN_MUTEX = re.compile(
 def run_config(commands):
     """Parse `httpd -t -D DUMP_RUN_CFG` output (command `run_cfg`)."""
     result = command(commands, "run_cfg")
-    paths, ids, mutexes = {}, {}, []
+    paths, ids, mutexes, defines = {}, {}, [], set()
     for text in result["stdout"].splitlines():
         if match := _RUN_PATH.match(text):
             paths[match["key"]] = match["path"].rstrip("/") or "/"
@@ -182,6 +262,8 @@ def run_config(commands):
         elif match := _RUN_MUTEX.match(text):
             dir_ = match["dir"].rstrip("/") or "/"
             mutexes.append((match["name"], dir_, match["mechanism"]))
+        elif match := _RUN_DEFINE.match(text):
+            defines.add(match["name"])
     if "ServerRoot" not in paths:
         raise EvidenceError("httpd -t -D DUMP_RUN_CFG listed no ServerRoot")
     return RunConfig(
@@ -192,6 +274,7 @@ def run_config(commands):
         user=ids.get("User"),
         group=ids.get("Group"),
         mutexes=tuple(mutexes),
+        defines=frozenset(defines - {_DUMP_DEFINE}),
     )
 
 

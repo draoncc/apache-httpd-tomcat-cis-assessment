@@ -831,7 +831,9 @@ def test_request_read_timeout_sees_compiled_in_module(control_id):
 def test_request_read_timeout_evidence_shows_module_not_loaded(control_id):
     # A LoadModule httpd never applies doesn't load the module.
     bundle = _with_modules(
-        _bundle("<IfDefine NEVER>\nLoadModule reqtimeout_module m.so\n</IfDefine>\n"),
+        _bundle(
+            "<IfModule !core_module>\nLoadModule reqtimeout_module m.so\n</IfModule>\n"
+        ),
         "core_module",
     )
 

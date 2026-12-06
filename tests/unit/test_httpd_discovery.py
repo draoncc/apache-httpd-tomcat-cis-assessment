@@ -8,6 +8,9 @@ from ansible_collections.local.cis_audit.plugins.filter.httpd_cis_audit import (
     httpd_instance_evidence,
     httpd_launch,
 )
+from ansible_collections.local.cis_audit.plugins.plugin_utils.httpd_config import (
+    run_config,
+)
 
 FILTERS = FilterModule().filters()
 httpd_candidates = FILTERS["httpd_candidates"]
@@ -222,12 +225,33 @@ Server version: Apache/2.4.63 (Red Hat Enterprise Linux)
 """
 
 
-def _evidence(candidate, args=(), version=VERSION):
+def _evidence(candidate, args=(), version=VERSION, run_cfg=""):
     launch = {"binary": "/usr/sbin/httpd", "args": list(args)}
     ok = _command("")
     return httpd_instance_evidence(
-        candidate, launch, _command(version), ok, ok, ok, ok, {"results": []}
+        candidate,
+        launch,
+        _command(version),
+        ok,
+        ok,
+        ok,
+        _command(run_cfg),
+        {"results": []},
     )
+
+
+def test_run_settings_expose_the_defines_httpd_runs_with():
+    candidate = httpd_candidates(_show(HTTPD), "")[0]
+    run_cfg = (
+        'ServerRoot: "/etc/httpd"\n'
+        "Define: FOREGROUND\nDefine: SSL=on\nDefine: DUMP_RUN_CFG\n"
+        'User: name="apache" id=48\n'
+    )
+
+    evidence = _evidence(candidate, ["-D", "SSL"], run_cfg=run_cfg)
+
+    # DUMP_RUN_CFG is defined only for the dump, not when httpd runs.
+    assert run_config(evidence["commands"]).defines == {"FOREGROUND", "SSL"}
 
 
 def test_process_without_resolvable_config_is_named_by_pid():
