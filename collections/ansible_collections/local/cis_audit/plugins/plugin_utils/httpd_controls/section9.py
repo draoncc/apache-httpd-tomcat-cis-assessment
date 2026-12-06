@@ -62,21 +62,25 @@ _REQTIMEOUT_DEFAULTS = {"header": 40, "body": 20}
 
 
 def _upper_bound(value, phase):
-    """Seconds a `RequestReadTimeout` value allows for `phase`, from the
-    `phase=timeout[-max][,MinRate=n]` argument it holds; None when it sets
-    none, infinity when 0 disables the limit. ValueError: unparseable."""
+    """(seconds, open-ended) a `RequestReadTimeout` value allows for
+    `phase`, from the `phase=timeout[-max][,MinRate=n]` argument it holds:
+    seconds None when it sets none, infinity when 0 disables the limit;
+    open-ended when MinRate raises the timeout with no maximum. ValueError:
+    unparseable."""
     for argument in value.split():
         name, _, setting = argument.partition("=")
         if name.lower() != phase:
             continue
-        timeouts = setting.split(",")[0].split("-")
+        timeout, *options = setting.split(",")
+        timeouts = timeout.split("-")
         if len(timeouts) > 2:
             raise ValueError(argument)
         bound = int(timeouts[-1])
         if bound < 0:
             raise ValueError(argument)
-        return bound or math.inf
-    return None
+        rate = any(o.lower().startswith("minrate=") for o in options)
+        return bound or math.inf, rate and len(timeouts) == 1
+    return None, False
 
 
 def _judge_request_read_timeout(phase):
@@ -89,7 +93,7 @@ def _judge_request_read_timeout(phase):
         for found in evidence["RequestReadTimeout"]:
             where = f"{found['file']}:{found['line']}"
             try:
-                bound = _upper_bound(found["value"], phase)
+                bound, open_ended = _upper_bound(found["value"], phase)
             except ValueError:
                 return None, f"cannot parse RequestReadTimeout at {where}"
             if bound is None:
@@ -97,6 +101,13 @@ def _judge_request_read_timeout(phase):
             explicit = True
             if bound == math.inf:
                 failures.append(f"{phase} timeout 0 disables the limit at {where}")
+            # CIS 9.6's remediation itself sets body=20,MinRate=500: only the
+            # header phase must name a maximum.
+            elif open_ended and phase == "header":
+                failures.append(
+                    f"{phase} timeout {bound}s with MinRate and no maximum is"
+                    f" unbounded at {where}"
+                )
             elif bound > limit:
                 failures.append(f"{phase} timeout {bound}s exceeds {limit}s at {where}")
         if failures:

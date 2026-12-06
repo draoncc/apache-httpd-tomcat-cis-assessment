@@ -74,6 +74,12 @@ def test_timeout_within_policy_judged_pass(control_id, config):
         ("9.5", "RequestReadTimeout header=0\n", "header timeout 0 disables the limit"),
         ("9.6", "RequestReadTimeout body=30\n", "body timeout 30s exceeds 20s"),
         ("9.6", "RequestReadTimeout body=0\n", "body timeout 0 disables the limit"),
+        # MinRate raises the limit with every byte read; no -max: no bound.
+        (
+            "9.5",
+            "RequestReadTimeout header=20,MinRate=500\n",
+            "header timeout 20s with MinRate and no maximum is unbounded",
+        ),
     ],
 )
 def test_timeout_over_policy_judged_fail_naming_it(control_id, config, finding):
