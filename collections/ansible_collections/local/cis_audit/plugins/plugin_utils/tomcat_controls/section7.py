@@ -123,7 +123,10 @@ def _valve_directories(instance):
                 }
                 | _valve_dir_stat(instance, resolved)
             )
-    evidence = _expected_owner(instance) | {"valves": valves}
+    evidence = _expected_owner(instance) | {
+        "valves": valves,
+        "not_inspected": common.not_inspected(apps),
+    }
     verdict, finding = _judge_valve_directories(evidence)
     outcome = Outcome(
         "MANUAL",
@@ -144,9 +147,7 @@ def _valve_dir_stat(instance, directory):
 
 
 def _judge_valve_directories(evidence):
-    if not evidence["valves"]:
-        return None, "no AccessLogValve directory to judge"
-    if evidence["root"]:
+    if evidence["root"] and evidence["valves"]:
         return "FAIL", evidence["root"]
     judged = [v for v in evidence["valves"] if "error" not in v]
     if insecure := _insecure_dirs(judged, evidence):
@@ -157,6 +158,10 @@ def _judge_valve_directories(evidence):
     errors = list(dict.fromkeys(v["error"] for v in evidence["valves"] if "error" in v))
     if errors:
         return None, "; ".join(errors)
+    if skipped := evidence["not_inspected"]:
+        return None, f"WAR(s) never inspected: {', '.join(skipped)}"
+    if not evidence["valves"]:
+        return "PASS", "no AccessLogValve; nothing to secure"
     return "PASS", f"every access log directory o-rwx, owned by {_owners(evidence)}"
 
 
