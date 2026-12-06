@@ -131,6 +131,8 @@ def test_running_with_security_manager_judged_pass(flag):
     [
         ["java", "-Djava.security.policy==/x/catalina.policy"],
         ["java", "-Djava.security.manager=disallow"],
+        # Java 17+: `allow` lets an application install one later; none is.
+        ["java", "-Djava.security.manager=allow"],
         ["java"],
     ],
 )
