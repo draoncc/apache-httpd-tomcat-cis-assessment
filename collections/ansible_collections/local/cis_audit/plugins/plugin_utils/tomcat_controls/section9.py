@@ -8,7 +8,6 @@ import re
 
 from ..report import Control, Outcome, manual
 from . import _common as common
-from .section10 import _startup_sources
 
 _SECURITY_MANAGER_ARGS = (
     "-security",
@@ -27,7 +26,7 @@ def _enables_security_manager(arg):
 def _startup_args(instance):
     """(Security Manager arguments, sources) of the startup configuration a
     stopped instance would start with; None when it has none."""
-    sources = _startup_sources(instance)
+    sources = common.startup_sources(instance)
     if not sources:
         return None
     words = (w for _, text in sources for w in re.findall(r"-[^\s\"']+", text))
