@@ -360,34 +360,6 @@ _partition = manual(
 )
 
 
-def _setenv(instance):
-    """(path, text) of the setenv.sh catalina.sh sources: CATALINA_BASE's,
-    else CATALINA_HOME's; None when neither exists."""
-    evidence = instance.evidence
-    for root in dict.fromkeys((evidence["catalina_base"], evidence["catalina_home"])):
-        path = posixpath.join(root, "bin", "setenv.sh")
-        text = common.collected(instance, path, optional=True)
-        if text is not None:
-            return path, text
-    return None
-
-
-def _startup_sources(instance):
-    """(source, text) of the startup configuration a stopped instance would
-    start with: its unit's Environment, setenv.sh, its unit's ExecStart."""
-    startup = instance.evidence.get("startup") or {}
-    sources = []
-    if environment := startup.get("environment"):
-        sources.append(("unit Environment", " ".join(environment.values())))
-    if setenv := _setenv(instance):
-        path, text = setenv
-        lines = (ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
-        sources.append((path, "\n".join(lines)))
-    if argv := startup.get("exec"):
-        sources.append(("unit ExecStart", " ".join(argv)))
-    return sources
-
-
 def _jvm_properties(*names, judge=None):
     """MANUAL with the -D flags `names` as the instance runs with them: the
     running JVM's arguments, else what its startup configuration sets (a
@@ -402,7 +374,7 @@ def _jvm_properties(*names, judge=None):
         if args is not None:
             sources = [("JVM arguments", "\n".join(args))]
         else:
-            sources = _startup_sources(instance)
+            sources = common.startup_sources(instance)
         if not sources:
             return Outcome(
                 "MANUAL",
@@ -442,21 +414,19 @@ def _judge_properties(unsafe):
     return judge
 
 
-def _is_true(value):
-    return value is not None and value.strip().lower() == "true"
-
-
 def _strict_servlet(properties):
     return {
         name: f"is {value or 'not set'}, not true"
         for name, value in properties.items()
-        if not _is_true(value)
+        if not common.is_true(value)
     }
 
 
 def _flags_off(properties):
     """Boolean flags that default to false: wrong only when true."""
-    return {name: "is true" for name, value in properties.items() if _is_true(value)}
+    return {
+        name: "is true" for name, value in properties.items() if common.is_true(value)
+    }
 
 
 def _connector_settings(message, judge=None, **defaults):
