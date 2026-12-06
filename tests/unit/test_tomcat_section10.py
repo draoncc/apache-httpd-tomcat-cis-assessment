@@ -6,6 +6,7 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 )
 from collected import PLATFORMS
 from policy import only_tomcat
+from records import verdict_of
 from tomcat_bundle import (
     BASE,
     RUN,
@@ -697,10 +698,6 @@ def test_stopped_instance_without_startup_config_says_so():
 # 10.6-10.8 judge the flags in effect
 
 
-def _verdict(record):
-    return record["status"], record["verdict"]
-
-
 def _flags(*flags):
     return config_bundle(jvm_args=["java", *flags], version="9.0.98")
 
@@ -714,48 +711,48 @@ SLASH = "org.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH"
 def test_strict_servlet_compliance_true_judged_pass(version):
     bundle = config_bundle(jvm_args=["java", f"-D{STRICT}=true"], version=version)
 
-    assert _verdict(_record(bundle, "10.6")) == ("MANUAL", "PASS")
+    assert verdict_of(_record(bundle, "10.6")) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize("flags", [[], [f"-D{STRICT}=false"]])
 def test_strict_servlet_compliance_off_or_unset_judged_fail(flags):
     record = _record(_flags(*flags), "10.6")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "STRICT_SERVLET_COMPLIANCE" in record["message"]
 
 
 def test_strict_servlet_compliance_not_judged_without_startup_config():
-    assert _verdict(_record(_stopped(), "10.6")) == ("MANUAL", None)
+    assert verdict_of(_record(_stopped(), "10.6")) == ("MANUAL", None)
 
 
 def test_stopped_strict_servlet_compliance_judged_from_setenv_sh():
     bundle = _stopped({SETENV: {"content": f"CATALINA_OPTS=-D{STRICT}=true\n"}})
 
-    assert _verdict(_record(bundle, "10.6")) == ("MANUAL", "PASS")
+    assert verdict_of(_record(bundle, "10.6")) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize("flags", [[], [f"-D{RECYCLE}=false"]])
 def test_tomcat_9_facades_not_recycled_judged_pass(flags):
-    assert _verdict(_record(_flags(*flags), "10.7")) == ("MANUAL", "PASS")
+    assert verdict_of(_record(_flags(*flags), "10.7")) == ("MANUAL", "PASS")
 
 
 def test_tomcat_9_recycled_facades_judged_fail():
     record = _record(_flags(f"-D{RECYCLE}=true"), "10.7")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "RECYCLE_FACADES" in record["message"]
 
 
 def test_tomcat_9_facades_not_judged_without_startup_config():
     bundle = _stopped(version="9.0.98")
 
-    assert _verdict(_record(bundle, "10.7")) == ("MANUAL", None)
+    assert verdict_of(_record(bundle, "10.7")) == ("MANUAL", None)
 
 
 @pytest.mark.parametrize("flags", [[], [f"-D{BACKSLASH}=false", f"-D{SLASH}=false"]])
 def test_tomcat_9_no_delimiter_flags_judged_pass(flags):
-    assert _verdict(_record(_flags(*flags), "10.8")) == ("MANUAL", "PASS")
+    assert verdict_of(_record(_flags(*flags), "10.8")) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize(
@@ -772,14 +769,14 @@ def test_tomcat_9_no_delimiter_flags_judged_pass(flags):
 def test_tomcat_9_allowed_delimiter_judged_fail_naming_it(flags, named):
     record = _record(_flags(*flags), "10.8")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert all(name in record["message"] for name in named)
 
 
 def test_tomcat_9_delimiters_not_judged_without_startup_config():
     bundle = _stopped(version="9.0.98")
 
-    assert _verdict(_record(bundle, "10.8")) == ("MANUAL", None)
+    assert verdict_of(_record(bundle, "10.8")) == ("MANUAL", None)
 
 
 def _connector_record(control_id, connectors):
@@ -790,7 +787,7 @@ def _connector_record(control_id, connectors):
 def test_tomcat_10_1_default_facades_judged_pass():
     record = _connector_record("10.7", '<Connector port="8080"/>')
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 def test_tomcat_10_1_recycled_facade_judged_fail_naming_the_connector():
@@ -800,19 +797,19 @@ def test_tomcat_10_1_recycled_facade_judged_fail_naming_the_connector():
 
     record = _connector_record("10.7", connectors)
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "port 8443" in record["message"]
     assert "port 8080" not in record["message"]
 
 
 def test_tomcat_10_1_facades_not_judged_without_connectors():
-    assert _verdict(_connector_record("10.7", "")) == ("MANUAL", None)
+    assert verdict_of(_connector_record("10.7", "")) == ("MANUAL", None)
 
 
 def test_tomcat_10_1_facades_not_judged_for_a_property_value():
     connector = '<Connector port="8080" discardFacades="${facades}"/>'
 
-    assert _verdict(_connector_record("10.7", connector)) == ("MANUAL", None)
+    assert verdict_of(_connector_record("10.7", connector)) == ("MANUAL", None)
 
 
 @pytest.mark.parametrize(
@@ -820,7 +817,7 @@ def test_tomcat_10_1_facades_not_judged_for_a_property_value():
     ['<Connector port="8080"/>', '<Connector port="8080" allowBackslash="false"/>'],
 )
 def test_tomcat_10_1_default_delimiters_judged_pass(connector):
-    assert _verdict(_connector_record("10.8", connector)) == ("MANUAL", "PASS")
+    assert verdict_of(_connector_record("10.8", connector)) == ("MANUAL", "PASS")
 
 
 @pytest.mark.parametrize(
@@ -834,13 +831,13 @@ def test_tomcat_10_1_default_delimiters_judged_pass(connector):
 def test_tomcat_10_1_allowed_delimiter_judged_fail_naming_it(attributes, named):
     record = _connector_record("10.8", f'<Connector port="8080" {attributes}/>')
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert named in record["message"]
     assert "port 8080" in record["message"]
 
 
 def test_tomcat_10_1_delimiters_not_judged_without_connectors():
-    assert _verdict(_connector_record("10.8", "")) == ("MANUAL", None)
+    assert verdict_of(_connector_record("10.8", "")) == ("MANUAL", None)
 
 
 def test_manager_evidence_is_manual():
@@ -866,10 +863,6 @@ def test_manager_evidence_is_manual():
     assert digest["evidence"]["auth_method"] == ["BASIC"]
 
 
-def _verdict(record):
-    return record["status"], record["verdict"]
-
-
 def _manager_context(valve):
     return f"<Context>{valve}</Context>"
 
@@ -890,7 +883,7 @@ def _manager(context=None, web=None):
 def test_manager_restricted_to_loopback_judged_pass():
     record = _record(_manager(_manager_context(_remote_addr("127\\.\\d+"))), "10.3")
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
     assert "restricts" in record["message"]
 
 
@@ -899,13 +892,13 @@ def test_manager_cidr_valve_judged_pass():
 
     record = _record(_manager(_manager_context(valve)), "10.3")
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 def test_manager_valve_admitting_any_address_judged_fail_naming_it():
     record = _record(_manager(_manager_context(_remote_addr(".*"))), "10.3")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "admits public addresses" in record["message"]
     assert "context.xml:1" in record["message"]
 
@@ -913,14 +906,14 @@ def test_manager_valve_admitting_any_address_judged_fail_naming_it():
 def test_manager_without_a_valve_judged_fail():
     record = _record(_manager(_manager_context("")), "10.3")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "no RemoteAddrValve" in record["message"]
 
 
 def test_manager_war_alone_not_judged_for_10_3():
     record = _record(config_bundle(apps={"manager.war": {}}), "10.3")
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
     assert "not inspected" in record["message"]
 
 
@@ -934,7 +927,7 @@ def test_manager_not_deployed_is_na_for_10_3_and_10_4():
 def test_manager_all_constraints_confidential_judged_pass():
     record = _record(_manager(web=_web(body=CONFIDENTIAL * 2)), "10.4")
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 def test_manager_constraint_without_confidential_judged_fail_naming_it():
@@ -942,34 +935,34 @@ def test_manager_constraint_without_confidential_judged_fail_naming_it():
 
     record = _record(_manager(web=web), "10.4")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "1 security constraint(s) not CONFIDENTIAL: NONE" in record["message"]
 
 
 def test_manager_constraint_without_a_guarantee_judged_fail():
     record = _record(_manager(web=_web(body="<security-constraint/>")), "10.4")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "no transport-guarantee" in record["message"]
 
 
 def test_manager_without_a_constraint_judged_fail():
     record = _record(_manager(web=_web()), "10.4")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "no security constraint" in record["message"]
 
 
 def test_manager_war_alone_not_judged_for_10_4():
     record = _record(config_bundle(apps={"manager.war": {}}), "10.4")
 
-    assert _verdict(record) == ("MANUAL", None)
+    assert verdict_of(record) == ("MANUAL", None)
 
 
 def test_manager_application_judged_fail_for_10_5():
     record = _record(config_bundle(apps={"manager": {}}), "10.5")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert f"{BASE}/webapps/manager" in record["message"]
 
 
@@ -978,14 +971,14 @@ def test_manager_descriptor_judged_fail_for_10_5():
 
     record = _record(config_bundle(conf=conf, doc_bases=[]), "10.5")
 
-    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "manager.xml" in record["message"]
 
 
 def test_no_manager_judged_pass_for_10_5():
     record = _record(config_bundle(apps={"shop": {}}), "10.5")
 
-    assert _verdict(record) == ("MANUAL", "PASS")
+    assert verdict_of(record) == ("MANUAL", "PASS")
 
 
 def test_unlisted_app_base_is_an_error_for_10_5():
