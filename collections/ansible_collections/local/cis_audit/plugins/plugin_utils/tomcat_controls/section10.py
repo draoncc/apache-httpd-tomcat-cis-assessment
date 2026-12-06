@@ -136,25 +136,21 @@ def _manager_deployed(instance):
     return bool(_manager_apps(instance) or _manager_files(instance, "descriptor"))
 
 
-def _manager_evidence(instance, collect):
-    """`collect(instance)` for a control about a deployed manager, with the
-    manager WARs whose config is never read; None when it isn't deployed."""
-    if not _manager_deployed(instance):
-        return None
-    return collect(instance) | {
-        "not_inspected": common.not_inspected(_manager_apps(instance))
-    }
-
-
 def _manager_check(collect, judge, message):
-    """Check judging a deployed manager: NA when it isn't deployed."""
+    """Check judging a deployed manager: `collect(instance)` plus the manager
+    WARs whose config is never read; NA when it isn't deployed."""
+
+    def evidence(instance):
+        return collect(instance) | {
+            "not_inspected": common.not_inspected(_manager_apps(instance))
+        }
+
+    judged = manual(message, evidence, judge)
 
     def check(instance):
-        evidence = _manager_evidence(instance, collect)
-        if evidence is None:
+        if not _manager_deployed(instance):
             return Outcome("NA", {}, "The manager application is not deployed")
-        verdict, finding = judge(evidence)
-        return Outcome("MANUAL", evidence, f"{message}; {finding}", verdict)
+        return judged(instance)
 
     return check
 
@@ -360,15 +356,14 @@ _partition = manual(
 )
 
 
-def _jvm_properties(*names, judge=None):
+def _jvm_properties(judge, *names):
     """MANUAL with the -D flags `names` as the instance runs with them: the
     running JVM's arguments, else what its startup configuration sets (a
     later source wins). `judge(evidence)` gives the verdict."""
     wanted = "|".join(re.escape(n) for n in names)
     flag = re.compile(rf"-D(?P<name>{wanted})=(?P<value>[^\s\"']*)")
-    message = "Check the startup script sets " + ", ".join(f"-D{n}" for n in names)
 
-    def check(instance):
+    def collect(instance):
         running = instance.evidence.get("running")
         args = common.jvm_args(instance)
         if args is not None:
@@ -376,27 +371,22 @@ def _jvm_properties(*names, judge=None):
         else:
             sources = common.startup_sources(instance)
         if not sources:
-            return Outcome(
-                "MANUAL",
-                {"running": running, "properties": None, "sources": []},
-                "JVM not running and no startup configuration (setenv.sh, unit) "
-                f"found; {message[0].lower()}{message[1:]}",
-            )
+            return {"running": running, "properties": None, "sources": []}
         found = dict.fromkeys(names)
         for _, text in sources:
             for match in flag.finditer(text):
                 found[match["name"]] = match["value"]
-        evidence = {
+        return {
             "running": running,
             "properties": found,
             "sources": [source for source, _ in sources],
         }
-        if judge is None:
-            return Outcome("MANUAL", evidence, message)
-        verdict, finding = judge(evidence)
-        return Outcome("MANUAL", evidence, f"{message}; {finding}", verdict)
 
-    return check
+    return manual(
+        "Check the startup script sets " + ", ".join(f"-D{n}" for n in names),
+        collect,
+        judge,
+    )
 
 
 def _judge_properties(unsafe):
@@ -405,7 +395,10 @@ def _judge_properties(unsafe):
 
     def judge(evidence):
         if evidence["properties"] is None:
-            return None, "no JVM arguments or startup configuration; not judged"
+            return None, (
+                "JVM not running and no startup configuration (setenv.sh, unit) "
+                "found; not judged"
+            )
         wrong = unsafe(evidence["properties"])
         if not wrong:
             return "PASS", "every flag is as CIS requires"
@@ -429,34 +422,31 @@ def _flags_off(properties):
     }
 
 
-def _connector_settings(message, judge=None, **defaults):
+def _connector_settings(message, judge, **defaults):
     """MANUAL with every Connector's attributes `defaults` ({name: Tomcat's
     default}), the default shown where one isn't set. `judge(evidence)`
     gives the verdict."""
 
-    def check(instance):
-        connectors = [
-            common.location(instance.evidence["path"], c)
-            | {
-                "port": c.get("port"),
-                "protocol": c.get("protocol"),
-                "attributes": {
-                    name: {
-                        "value": c.get(name, default),
-                        "default": name not in c.attrib,
-                    }
-                    for name, default in defaults.items()
-                },
-            }
-            for c in common.connectors(instance)
-        ]
-        evidence = {"connectors": connectors}
-        if judge is None:
-            return Outcome("MANUAL", evidence, message)
-        verdict, finding = judge(evidence)
-        return Outcome("MANUAL", evidence, f"{message}; {finding}", verdict)
+    def collect(instance):
+        return {
+            "connectors": [
+                common.location(instance.evidence["path"], c)
+                | {
+                    "port": c.get("port"),
+                    "protocol": c.get("protocol"),
+                    "attributes": {
+                        name: {
+                            "value": c.get(name, default),
+                            "default": name not in c.attrib,
+                        }
+                        for name, default in defaults.items()
+                    },
+                }
+                for c in common.connectors(instance)
+            ]
+        }
 
-    return check
+    return manual(message, collect, judge)
 
 
 def _judge_connector_settings(required):
@@ -682,17 +672,17 @@ def _web_xml_settings(instance):
 
 
 _STRICT_SERVLET = _jvm_properties(
+    _judge_properties(_strict_servlet),
     "org.apache.catalina.STRICT_SERVLET_COMPLIANCE",
-    judge=_judge_properties(_strict_servlet),
 )
 _TOMCAT_9_FACADES = _jvm_properties(
+    _judge_properties(_flags_off),
     "org.apache.catalina.connector.RECYCLE_FACADES",
-    judge=_judge_properties(_flags_off),
 )
 _TOMCAT_9_DELIMITERS = _jvm_properties(
+    _judge_properties(_flags_off),
     "org.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH",
     "org.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH",
-    judge=_judge_properties(_flags_off),
 )
 # Tomcat 10.1 dropped those system properties for Connector attributes.
 _TOMCAT_10_1_FACADES = _connector_settings(
