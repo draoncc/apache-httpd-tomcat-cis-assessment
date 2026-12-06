@@ -297,27 +297,55 @@ def descriptors(instance):
     )
 
 
+@dataclass(frozen=True, eq=False)
+class ContextSource:
+    """One <Context> Tomcat reads, in file `path`: a server.xml <Context>
+    (its `element`) or a context file's root. It configures the application
+    `name` of Host `host`, or every one when `shared` (conf/context.xml);
+    neither for a descriptor of no application found."""
+
+    path: str
+    host: str | None = None
+    name: str | None = None
+    shared: bool = False
+    element: object = None
+
+    def configures(self, app):
+        """Whether it applies to `Application` `app`."""
+        return self.shared or (self.host, self.name) == (app.host, app.name)
+
+    def root(self, instance, optional=False):
+        """The <Context> element; for a file, None as `xml` gives."""
+        if self.element is not None:
+            return self.element
+        return xml(instance, self.path, optional)
+
+
 def context_sources(instance):
-    """(path, `Application` or None) of every context.xml the instance
-    reads: conf/context.xml (every application's: None), each context
-    descriptor (the application it defines; None when it defines none
-    found), and each application's own META-INF/context.xml that exists
-    (never a WAR's)."""
+    """Every <Context> the instance reads (`ContextSource`): server.xml's,
+    conf/context.xml (every application's), each context descriptor (the
+    application it defines, if found), and each application's own
+    META-INF/context.xml that exists (never a WAR's)."""
+    server = instance.evidence["path"]
+    sources = [
+        ContextSource(server, host.get("name"), context_name(c.get("path")), element=c)
+        for host in instance.server_xml.getroot().iter("Host")
+        for c in host.iter("Context")
+    ]
+    sources.append(
+        ContextSource(base_path(instance, "conf", "context.xml"), shared=True)
+    )
     apps = applications(instance)
     defined = {a.descriptor: a for a in apps if a.descriptor}
-    sources = [(base_path(instance, "conf", "context.xml"), None)]
-    sources += [(p, defined.get(p)) for p in descriptors(instance)]
+    for path in descriptors(instance):
+        app = defined.get(path)
+        sources.append(ContextSource(path, app and app.host, app and app.name))
     sources += [
-        (a.file("context"), a)
+        ContextSource(a.file("context"), a.host, a.name)
         for a in apps
         if a.inspected and exists(instance, a.file("context"))
     ]
     return sources
-
-
-def context_files(instance):
-    """Paths of every context.xml the instance reads (`context_sources`)."""
-    return [path for path, _ in context_sources(instance)]
 
 
 def elements(root, name):
