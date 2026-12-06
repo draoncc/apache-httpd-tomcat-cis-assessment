@@ -2,7 +2,7 @@
 
 import posixpath
 
-from ..report import Control, Outcome, manual
+from ..report import Control, manual
 from ._common import applications, catalina_home_webapps, connector, connectors
 
 POLICY_DEFAULTS = {
@@ -19,22 +19,33 @@ def _is_stock(location):
     return posixpath.basename(location).removesuffix(".war") in STOCK_WEBAPPS
 
 
-def _extraneous_resources(instance):
+def _extraneous(instance):
     # Stock applications any Host deploys, and those in CATALINA_HOME/webapps
     # (the CIS audit's), deployed or not.
     apps = applications(instance)
     extraneous = {a.location for a in apps if a.name in STOCK_WEBAPPS}
     extraneous |= set(filter(_is_stock, catalina_home_webapps(instance)))
-    extraneous = sorted(extraneous)
-    evidence = {
+    return {
         "applications": [a.report() for a in apps],
-        "extraneous": extraneous,
+        "extraneous": sorted(extraneous),
     }
-    return Outcome(
-        "MANUAL",
-        evidence,
-        f"{len(extraneous)} stock web application(s) present; confirm none is needed",
+
+
+def _judge_extraneous(evidence):
+    extraneous = evidence["extraneous"]
+    if not extraneous:
+        return "PASS", "0 stock web application(s) present"
+    return (
+        "FAIL",
+        f"{len(extraneous)} stock web application(s) present: " + ", ".join(extraneous),
     )
+
+
+_extraneous_resources = manual(
+    "Stock web applications listed; confirm none is needed",
+    _extraneous,
+    _judge_extraneous,
+)
 
 
 def _connectors(instance):

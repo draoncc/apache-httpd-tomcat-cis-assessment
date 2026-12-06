@@ -167,6 +167,15 @@
         dest: /etc/systemd/system/tomcat-app2.service.d/account.conf
         mode: "0644"
 
+    # CIS 1.1, 10.3-10.5: app2 (never started) deploys the stock manager.
+    # app1 deploys none (its 10.3 and 10.4 are NA); Tomcat 9 has its own.
+    - name: Deploy the stock manager application in app2
+      ansible.builtin.copy:
+        src: "{{ molecule_tomcat10_home }}/webapps/manager"
+        dest: /opt/tomcat/app2/webapps/
+        remote_src: true
+        mode: preserve
+
     - name: Restrict CATALINA_HOME, app2's CATALINA_BASE and their directories
       ansible.builtin.file:
         path: "{{ item.path }}"

@@ -138,8 +138,18 @@ def test_stock_applications_in_catalina_home_webapps_are_extraneous():
 def test_no_application_leaves_nothing_to_review():
     record = _extraneous(config_bundle())
 
-    assert record["status"] == "MANUAL"
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
     assert record["evidence"]["extraneous"] == []
+
+
+def test_stock_application_judged_fail_naming_it():
+    record = _extraneous(config_bundle(apps={"examples": {}}))
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert (
+        f"1 stock web application(s) present: {APP_BASE}/examples"
+        in (record["message"])
+    )
 
 
 def test_missing_app_base_leaves_nothing_to_review():
