@@ -57,8 +57,63 @@ def _keepalive_timeout(instance):
     return bounded(instance, "KeepAliveTimeout", 5, 0, limit, _seconds)
 
 
+# mod_reqtimeout's defaults apply to a phase no directive sets.
+_REQTIMEOUT_DEFAULTS = {"header": 40, "body": 20}
+
+
+def _upper_bound(value, phase):
+    """Seconds a `RequestReadTimeout` value allows for `phase`, from the
+    `phase=timeout[-max][,MinRate=n]` argument it holds; None when it sets
+    none, infinity when 0 disables the limit. ValueError: unparseable."""
+    for argument in value.split():
+        name, _, setting = argument.partition("=")
+        if name.lower() != phase:
+            continue
+        timeouts = setting.split(",")[0].split("-")
+        if len(timeouts) > 2:
+            raise ValueError(argument)
+        bound = int(timeouts[-1])
+        if bound < 0:
+            raise ValueError(argument)
+        return bound or math.inf
+    return None
+
+
+def _judge_request_read_timeout(phase):
+    def judge(evidence):
+        limit = evidence["max"]
+        if not evidence["reqtimeout_module"]:
+            return "FAIL", "mod_reqtimeout is needed to limit reads"
+        failures = []
+        explicit = False
+        for found in evidence["RequestReadTimeout"]:
+            where = f"{found['file']}:{found['line']}"
+            try:
+                bound = _upper_bound(found["value"], phase)
+            except ValueError:
+                return None, f"cannot parse RequestReadTimeout at {where}"
+            if bound is None:
+                continue
+            explicit = True
+            if bound == math.inf:
+                failures.append(f"{phase} timeout 0 disables the limit at {where}")
+            elif bound > limit:
+                failures.append(f"{phase} timeout {bound}s exceeds {limit}s at {where}")
+        if failures:
+            return "FAIL", "; ".join(failures)
+        if explicit:
+            return "PASS", f"{phase} timeout within {limit}s"
+        default = _REQTIMEOUT_DEFAULTS[phase]
+        if default > limit:
+            return "FAIL", f"default {phase} timeout {default}s exceeds {limit}s"
+        return "PASS", f"default {phase} timeout {default}s within {limit}s"
+
+    return judge
+
+
 def _request_read_timeout(phase, policy_key):
-    # Manual per CIS: RequestReadTimeout syntax has too many forms to judge.
+    judge = _judge_request_read_timeout(phase.split()[-1])
+
     def check(instance):
         loaded = "reqtimeout_module" in instance.loaded_modules
         limit = instance.policy[policy_key]
@@ -70,11 +125,13 @@ def _request_read_timeout(phase, policy_key):
             "max": limit,
         }
         module = "loaded" if loaded else "not loaded"
+        verdict, finding = judge(evidence)
         return Outcome(
             "MANUAL",
             evidence,
             f"Verify the {phase} timeout is {limit}s or less;"
-            f" mod_reqtimeout is {module}",
+            f" mod_reqtimeout is {module}; {finding}",
+            verdict,
         )
 
     return check

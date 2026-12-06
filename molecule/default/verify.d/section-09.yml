@@ -11,7 +11,8 @@
       - converge.status == 'FAIL'
       - check.status == 'PASS'
 
-# RHEL loads mod_reqtimeout; 9.5/9.6 read it from httpd -M.
+# RHEL loads mod_reqtimeout (read from httpd -M) and sets no
+# RequestReadTimeout: the module defaults (header 40, body 20) are compliant.
 - name: Assert request read timeout evidence on the distro httpd
   vars:
     records: "{{ molecule_converge_report.records | selectattr('instance', 'eq', 'httpd.service') | selectattr('control_id', 'in', ['9.5', '9.6']) | list }}"
@@ -20,4 +21,5 @@
       - records | length == 2
       - records | map(attribute='status') | unique | list == ['MANUAL']
       - records | map(attribute='evidence.reqtimeout_module') | unique | list == [true]
+      - records | map(attribute='verdict') | unique | list == ['PASS']
     fail_msg: "{{ records | to_json }}"
