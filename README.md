@@ -82,7 +82,8 @@ instance's version (`httpd -V`) using mod_version's operators (`=`, `==`,
 legacy `<IfVersion < 2.4>` blocks don't count. Directives, sections and
 includes under a false container, or nested in one, count nowhere. Other
 conditional containers (`<IfFile>`, `<IfDirective>`, `<IfSection>`) and
-conditions the tool can't parse are read as if they hold.
+conditions the tool can't parse or lacks the evidence for (no `httpd -M`,
+`DUMP_RUN_CFG` or version) are read as if they hold.
 
 ### Server binary trust
 

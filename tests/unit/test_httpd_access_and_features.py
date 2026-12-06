@@ -555,25 +555,27 @@ def test_include_under_false_ifdefine_does_not_count():
     assert _conditional_status(config, includes) == "PASS"
 
 
-def test_ifversion_without_product_version_is_an_error():
-    bundle = _bundle(_cond("IfVersion", ">= 2.4", "TraceEnable off\n"))
-    bundle["instances"][0]["product_version"] = None
+# Unresolvable without its evidence: read as holding, negated or not.
+
+
+@pytest.mark.parametrize("version", [None, "2.4.x"])
+@pytest.mark.parametrize("condition", [">= 2.4", "!~ ^2\\.2"])
+def test_ifversion_without_product_version_counts_as_holding(version, condition):
+    bundle = _bundle(_cond("IfVersion", condition, "TraceEnable off\n"))
+    bundle["instances"][0]["product_version"] = version
 
     report = evaluate(bundle, {}, [], RUN)
     [record] = [r for r in report["records"] if r["control_id"] == "5.8"]
 
-    assert (record["status"], record["verdict"]) == ("ERROR", None)
-    assert "version" in record["message"]
+    assert record["status"] == "PASS"
 
 
-def test_ifdefine_without_run_settings_is_an_error():
+@pytest.mark.parametrize("condition", ["SSL", "!SSL"])
+def test_ifdefine_without_run_settings_counts_as_holding(condition):
     failed = {"rc": 1, "stdout": "", "stderr": "AH00526: Syntax error"}
-    config = _cond("IfDefine", "SSL", "TraceEnable off\n")
+    config = _cond("IfDefine", condition, "TraceEnable off\n")
 
-    record = _record(config, "5.8", run_cfg=failed)
-
-    assert (record["status"], record["verdict"]) == ("ERROR", None)
-    assert "AH00526" in record["message"]
+    assert _record(config, "5.8", run_cfg=failed)["status"] == "PASS"
 
 
 @pytest.mark.parametrize(
@@ -599,11 +601,11 @@ def test_unresolved_conditional_container_counts_as_holding(open_):
     assert _trace_status(config) == "PASS"
 
 
-def test_ifmodule_without_module_evidence_is_an_error():
-    record = _record(_if("ssl_module", "TraceEnable off\n"), "5.8")
+@pytest.mark.parametrize("condition", ["ssl_module", "!ssl_module"])
+def test_ifmodule_without_module_evidence_counts_as_holding(condition):
+    record = _record(_if(condition, "TraceEnable off\n"), "5.8")
 
-    assert (record["status"], record["verdict"]) == ("ERROR", None)
-    assert "modules" in record["message"]
+    assert record["status"] == "PASS"
 
 
 HTTP11 = r"""RewriteEngine On
