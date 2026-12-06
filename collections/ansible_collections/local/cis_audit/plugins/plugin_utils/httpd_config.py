@@ -112,13 +112,19 @@ class _RunContext:
 
     def holds(self, name, args):
         """Whether a conditional container's content applies; True for
-        conditions not resolved here or not parseable."""
+        conditions not resolved here, not parseable, or whose evidence
+        (`httpd -M`, `DUMP_RUN_CFG`, `httpd -V`) is missing or unreadable."""
         resolve = {
             "ifmodule": self._module_holds,
             "ifdefine": self._define_holds,
             "ifversion": self._version_holds,
         }.get(name.lower())
-        return True if resolve is None else resolve(args)
+        if resolve is None:
+            return True
+        try:
+            return resolve(args)
+        except EvidenceError:
+            return True
 
     def _module_holds(self, args):
         return _negatable(args, lambda module: module in self._modules)
@@ -150,9 +156,7 @@ class _RunContext:
             return True
         actual = _version(self._product_version)
         if not actual:
-            raise EvidenceError(
-                f"product version {self._product_version!r} is not major.minor.patch"
-            )
+            return True
         return compare(actual, parsed) != negated
 
     @property
