@@ -1,7 +1,9 @@
 """CIS section 1: Remove Extraneous Resources."""
 
+import posixpath
+
 from ..report import Control, Outcome, manual
-from ._common import applications, connector, connectors
+from ._common import applications, catalina_home_webapps, connector, connectors
 
 POLICY_DEFAULTS = {
     # CIS 1.2: ports of the Connectors the instance needs; any other
@@ -13,9 +15,17 @@ POLICY_DEFAULTS = {
 STOCK_WEBAPPS = ("docs", "examples", "host-manager", "manager", "ROOT")
 
 
+def _is_stock(location):
+    return posixpath.basename(location).removesuffix(".war") in STOCK_WEBAPPS
+
+
 def _extraneous_resources(instance):
+    # Stock applications any Host deploys, and those in CATALINA_HOME/webapps
+    # (the CIS audit's), deployed or not.
     apps = applications(instance)
-    extraneous = sorted(a.location for a in apps if a.name in STOCK_WEBAPPS)
+    extraneous = {a.location for a in apps if a.name in STOCK_WEBAPPS}
+    extraneous |= set(filter(_is_stock, catalina_home_webapps(instance)))
+    extraneous = sorted(extraneous)
     evidence = {
         "applications": [a.report() for a in apps],
         "extraneous": extraneous,

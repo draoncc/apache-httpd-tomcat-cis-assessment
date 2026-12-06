@@ -10,6 +10,7 @@ from ansible_collections.local.cis_audit.plugins.filter.tomcat_cis_audit import 
     tomcat_config_paths,
     tomcat_descriptor_paths,
     tomcat_doc_bases,
+    tomcat_listed_app_bases,
     tomcat_log_dirs,
 )
 
@@ -105,6 +106,18 @@ def test_app_bases_are_every_hosts_resolved_against_catalina_base():
         f"{BASE}/webapps",
         "/srv/shop",
     ]
+
+
+def test_listed_app_bases_add_catalina_home_webapps():
+    # CIS 1.1 lists $CATALINA_HOME/webapps whether a Host deploys it or not.
+    app_bases = [f"{BASE}/webapps", "/srv/shop"]
+
+    assert tomcat_listed_app_bases(PATHS, app_bases) == sorted(
+        [f"{BASE}/webapps", f"{HOME}/webapps", "/srv/shop"]
+    )
+    same = {"base": HOME, "home": HOME}
+    assert tomcat_listed_app_bases(same, [f"{HOME}/webapps"]) == [f"{HOME}/webapps"]
+    assert tomcat_listed_app_bases({"base": None, "home": None}, []) == []
 
 
 @pytest.mark.parametrize(

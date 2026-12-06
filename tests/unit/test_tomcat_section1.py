@@ -117,6 +117,24 @@ def test_stock_application_at_an_external_doc_base_is_extraneous():
     assert _extraneous(bundle)["evidence"]["extraneous"] == ["/opt/samples/examples"]
 
 
+# CATALINA_HOME of `instance_bundle`, apart from its CATALINA_BASE.
+HOME_WEBAPPS = "/opt/tomcat/apache-tomcat-10.1.34/webapps"
+
+
+def test_stock_applications_in_catalina_home_webapps_are_extraneous():
+    # CIS audits $CATALINA_HOME/webapps, deployed by a Host or not.
+    apps = {f"{HOME_WEBAPPS}/examples": {}, f"{HOME_WEBAPPS}/docs.war": {}}
+    apps |= {f"{HOME_WEBAPPS}/shop": {}, "manager": {}}
+
+    record = _extraneous(config_bundle(apps=apps))
+
+    assert record["evidence"]["extraneous"] == sorted(
+        [f"{APP_BASE}/manager", f"{HOME_WEBAPPS}/docs.war", f"{HOME_WEBAPPS}/examples"]
+    )
+    # Not applications: no Host deploys them.
+    assert [a["name"] for a in record["evidence"]["applications"]] == ["manager"]
+
+
 def test_no_application_leaves_nothing_to_review():
     record = _extraneous(config_bundle())
 

@@ -62,6 +62,13 @@ def app_bases(root, base, home):
     }
 
 
+def listed_app_bases(app_bases, home):
+    """Directories the appBase `find` lists: the Hosts' `app_bases` and,
+    for CIS 1.1, CATALINA_HOME's webapps, each once."""
+    home_webapps = [posixpath.join(home, DEFAULT_APP_BASE)] if home else []
+    return sorted({*app_bases, *home_webapps})
+
+
 def server_info_overrides(base, home):
     """ServerInfo.properties files that override catalina.jar's, in class
     loader order (catalina.properties common.loader: base/lib, then
