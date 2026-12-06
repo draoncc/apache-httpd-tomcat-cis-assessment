@@ -1155,7 +1155,7 @@ def _vetted(bundle, refused):
     directory = {"path": "/srv", "owner": "root", "group": "root", "mode": "0755"}
     instance["binary_trust"] = {
         "binary": binary,
-        "directory": directory,
+        "directories": [directory],
         "refused": refused,
     }
     return bundle

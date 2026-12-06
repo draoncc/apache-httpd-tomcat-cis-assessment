@@ -229,7 +229,7 @@ Server version: Apache/2.4.63 (Red Hat Enterprise Linux)
 
 
 def _evidence(candidate, args=(), version=VERSION, run_cfg=""):
-    trust = {"binary": None, "directory": None, "refused": None}
+    trust = {"binary": None, "directories": [], "refused": None}
     launch = {"binary": "/usr/sbin/httpd", "args": list(args), "trust": trust}
     ok = _command("")
     return httpd_instance_evidence(
@@ -315,13 +315,37 @@ LAUNCH = {
 }
 BINARY = _owned("/usr/sbin/httpd")
 SBIN = _owned("/usr/sbin", mode="0555")
+# The directories above /usr/sbin.
+ABOVE = [_owned("/usr"), _owned("/", mode="0555")]
 
 
-def test_root_owned_binary_in_root_owned_directory_is_trusted():
-    launch = discovery.trust(LAUNCH, BINARY, SBIN)
+def test_root_owned_binary_in_root_owned_directories_is_trusted():
+    launch = discovery.trust(LAUNCH, BINARY, [SBIN, *ABOVE])
 
     assert launch["argv"] == ["/usr/sbin/httpd", "-DFOREGROUND"]
-    assert launch["trust"] == {"binary": BINARY, "directory": SBIN, "refused": None}
+    assert launch["trust"] == {
+        "binary": BINARY,
+        "directories": [SBIN, *ABOVE],
+        "refused": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("ancestor", "refused"),
+    [
+        (_owned("/usr", owner="alice"), "/usr is owned by alice, not root"),
+        (
+            _owned("/usr", mode="0777"),
+            "/usr is group- or other-writable (mode 0777)",
+        ),
+        # Sticky (/tmp): others may own entries in it.
+        (_owned("/usr", mode="1755"), "/usr has the sticky bit set (mode 1755)"),
+    ],
+)
+def test_ancestor_directory_a_non_root_user_could_change_is_refused(ancestor, refused):
+    launch = discovery.trust(LAUNCH, BINARY, [SBIN, ancestor, ABOVE[1]])
+
+    assert launch["trust"]["refused"] == refused
 
 
 @pytest.mark.parametrize(
@@ -357,7 +381,7 @@ def test_root_owned_binary_in_root_owned_directory_is_trusted():
 def test_binary_or_directory_writable_by_non_root_is_refused(
     binary, directory, refused
 ):
-    launch = discovery.trust(LAUNCH, binary, directory)
+    launch = discovery.trust(LAUNCH, binary, [directory, *ABOVE])
 
     assert launch["trust"]["refused"] == refused
 
@@ -365,7 +389,10 @@ def test_binary_or_directory_writable_by_non_root_is_refused(
 def test_group_owner_other_than_root_alone_is_trusted():
     binary = _owned("/opt/web/bin/httpd", group="web", mode="0750")
 
-    launch = discovery.trust(LAUNCH, binary, _owned("/opt/web/bin", group="web"))
+    directories = [_owned("/opt/web/bin", group="web"), _owned("/opt/web")]
+    directories += [_owned("/opt"), _owned("/")]
+
+    launch = discovery.trust(LAUNCH, binary, directories)
 
     assert launch["trust"]["refused"] is None
 
@@ -373,7 +400,7 @@ def test_group_owner_other_than_root_alone_is_trusted():
 def test_binary_that_could_not_be_stat_ed_is_refused():
     missing = {"path": "/usr/sbin/httpd", "error": "not found"}
 
-    launch = discovery.trust(LAUNCH, missing, None)
+    launch = discovery.trust(LAUNCH, missing, [SBIN, *ABOVE])
 
     assert launch["trust"]["refused"] == "/usr/sbin/httpd: not found"
 
@@ -381,7 +408,7 @@ def test_binary_that_could_not_be_stat_ed_is_refused():
 def test_launch_without_binary_is_refused():
     launch = {"binary": None, "args": [], "argv": [None]}
 
-    trusted = discovery.trust(launch, None, None)
+    trusted = discovery.trust(launch, None, [])
 
     assert trusted["trust"]["refused"] == "no server binary found"
 
@@ -390,7 +417,7 @@ def test_launch_runs_the_resolved_binary_it_vetted():
     real = _owned("/opt/httpd-2.4/bin/httpd")
     launch = LAUNCH | {"binary": "/usr/local/bin/httpd"}
 
-    trusted = discovery.trust(launch, real, _owned("/opt/httpd-2.4/bin"))
+    trusted = discovery.trust(launch, real, [_owned("/opt/httpd-2.4/bin")])
 
     assert trusted["binary"] == "/opt/httpd-2.4/bin/httpd"
     assert trusted["argv"] == ["/opt/httpd-2.4/bin/httpd", "-DFOREGROUND"]

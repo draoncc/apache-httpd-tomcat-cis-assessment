@@ -61,14 +61,16 @@ def httpd_launch(candidate, cmdline, exe, siblings):
 
 def httpd_binary_paths(launch, resolved):
     """The server binary, every symlink resolved (its own and its parent
-    directories'), and its directory: what `httpd_trusted_launch` vets.
-    `resolved` is `realpath -e` of the binary; when that failed, the binary
-    as launched, whose stat then says why."""
+    directories'), then each directory above it up to /: what
+    `httpd_trusted_launch` vets. `resolved` is `realpath -e` of the binary;
+    when that failed, the binary as launched, whose stat then says why."""
     if launch["binary"] is None:
         return []
     real = resolved.get("stdout", "").strip() if resolved.get("rc") == 0 else ""
-    real = real or launch["binary"]
-    return [real, posixpath.dirname(real)]
+    paths = [real or launch["binary"]]
+    while paths[-1] != posixpath.dirname(paths[-1]):
+        paths.append(posixpath.dirname(paths[-1]))
+    return paths
 
 
 def _owner(result):
@@ -92,8 +94,8 @@ def httpd_trusted_launch(launch, stats):
     """Launch vetted by the stats of `httpd_binary_paths` (skipped when there
     is no binary); see `httpd_discovery.trust`."""
     found = [_owner(r) for r in stats.get("results", [])]
-    binary, directory = found if found else (None, None)
-    return discovery.trust(launch, binary, directory)
+    binary, *directories = found or [None]
+    return discovery.trust(launch, binary, directories)
 
 
 def httpd_instance_evidence(
