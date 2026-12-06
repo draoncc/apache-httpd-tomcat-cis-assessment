@@ -483,9 +483,11 @@ def _security_listener(instance):
 
 def _logged(sources, instance, app):
     """Whether conf/context.xml or a context.xml of `app` (`sources`, as
-    `context_sources` gives) sets logEffectiveWebXml."""
+    `context_sources` gives) sets logEffectiveWebXml. A descriptor of no
+    application found logs none."""
+    shared = common.base_path(instance, "conf", "context.xml")
     for path, owner in sources:
-        if owner not in (None, app):
+        if owner != app and path != shared:
             continue
         tree = common.xml(instance, path, optional=True)
         if tree is not None and common.is_true(tree.get("logEffectiveWebXml")):

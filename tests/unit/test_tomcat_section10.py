@@ -420,6 +420,17 @@ def test_descriptor_logs_only_the_application_of_its_own_host():
     assert [a["location"] for a in record["evidence"]["apps"]] == [app_location("shop")]
 
 
+def test_descriptor_of_no_deployed_application_logs_none():
+    # ghost.xml defines no application found; it says nothing of shop.
+    apps = {"shop": {"web": _web('metadata-complete="true"')}}
+    conf = {"Catalina/localhost/ghost.xml": '<Context logEffectiveWebXml="true"/>'}
+
+    record = _record(config_bundle(conf=conf, apps=apps), "10.18")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["apps"][0]["log_effective_web_xml"] is False
+
+
 def test_application_at_an_external_doc_base_is_judged_there():
     files = {app_file("/srv/ext", "web"): {"content": _web()}}
     bundle = config_bundle(
