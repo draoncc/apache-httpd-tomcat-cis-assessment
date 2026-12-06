@@ -37,17 +37,16 @@
 
 # Nothing runs the server binary before it is vetted: a binary or directory
 # a non-root user could change would run as root. Symlinks are resolved
-# first; the resolved path is what runs.
+# first, the binary's own and its directories' (merged /usr: /sbin ->
+# usr/sbin); the resolved path is what runs.
 - name: Resolve server binary of {{ httpd_cis_audit_label }}
-  ansible.builtin.stat:
-    path: "{{ httpd_cis_audit_launch.binary }}"
-    follow: false
-    get_checksum: false
-    get_mime: false
-    get_attributes: false
+  ansible.builtin.command:
+    argv: [realpath, -e, --, "{{ httpd_cis_audit_launch.binary }}"]
   when: httpd_cis_audit_launch.binary is not none
   register: httpd_cis_audit_binary
+  changed_when: false
   failed_when: false
+  check_mode: false
 
 - name: Stat server binary and its directory of {{ httpd_cis_audit_label }}
   ansible.builtin.stat:

@@ -60,12 +60,14 @@ def httpd_launch(candidate, cmdline, exe, siblings):
 
 
 def httpd_binary_paths(launch, resolved):
-    """The server binary, symlinks resolved, and its directory: what
-    `httpd_trusted_launch` vets. `resolved` stats the binary unfollowed."""
+    """The server binary, every symlink resolved (its own and its parent
+    directories'), and its directory: what `httpd_trusted_launch` vets.
+    `resolved` is `realpath -e` of the binary; when that failed, the binary
+    as launched, whose stat then says why."""
     if launch["binary"] is None:
         return []
-    stat = resolved.get("stat", {})
-    real = stat["lnk_source"] if stat.get("islnk") else launch["binary"]
+    real = resolved.get("stdout", "").strip() if resolved.get("rc") == 0 else ""
+    real = real or launch["binary"]
     return [real, posixpath.dirname(real)]
 
 
@@ -75,6 +77,9 @@ def _owner(result):
     stat = result["stat"]
     if not stat.get("exists"):
         return {"path": result["item"], "error": "not found"}
+    # A link's own mode (0777) says nothing of what it points to.
+    if stat.get("islnk"):
+        return {"path": result["item"], "error": "unresolved symlink"}
     return {
         "path": result["item"],
         "owner": stat["pw_name"],
