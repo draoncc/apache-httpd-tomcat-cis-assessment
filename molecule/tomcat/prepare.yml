@@ -202,18 +202,25 @@
 
     # Applications outside CATALINA_BASE/webapps: app1 adds a Host whose
     # absolute appBase holds one application, its own config compliant with
-    # CIS 2.5, 2.6, 7.1, 7.3, 7.5 and 10.18.
+    # CIS 2.5, 2.6, 7.1, 7.3, 7.5 and 10.18. The appBase is a link to its
+    # directory, so the audit must list through it.
     - name: Create the shop.example appBase of app1
       ansible.builtin.file:
-        path: /srv/app1-shop/shop/{{ item }}
+        path: /srv/app1-shop.d/shop/{{ item }}
         state: directory
         mode: "0755"
       loop: [META-INF, WEB-INF/classes]
 
+    - name: Link the shop.example appBase of app1
+      ansible.builtin.file:
+        src: /srv/app1-shop.d
+        dest: /srv/app1-shop
+        state: link
+
     - name: Configure the shop application of app1
       ansible.builtin.copy:
         content: "{{ item.content }}"
-        dest: /srv/app1-shop/shop/{{ item.path }}
+        dest: /srv/app1-shop.d/shop/{{ item.path }}
         mode: "0644"
       loop:
         - path: WEB-INF/web.xml
