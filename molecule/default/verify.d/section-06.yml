@@ -4,6 +4,7 @@
     records: "{{ molecule_converge_report.records }}"
     status: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
     evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
+    verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
     error_log: "{{ evidence['6.4'].files | selectattr('path', 'eq', '/etc/httpd/logs/error_log') | first }}"
   ansible.builtin.assert:
     that:
@@ -12,7 +13,11 @@
       - evidence['6.1'].contexts[0].LogLevel.level == 'warn'
       - status['6.6'] == 'FAIL'
       - status['6.2'] == 'MANUAL'
+      # The default ErrorLog is a file, not syslog.
+      - verdicts['6.2'] == 'FAIL'
       - status['6.3'] == 'MANUAL'
+      # The packaged mod_ssl vhost logs without every CIS token.
+      - verdicts['6.3'] == 'FAIL'
       # RHEL's combined format has every CIS token.
       - evidence['6.3'].contexts[0].logs[0].missing == []
       - status['6.5'] == 'MANUAL'
@@ -20,6 +25,8 @@
       # /etc/httpd/logs links to /var/log/httpd, which the httpd package's
       # logrotate rule covers.
       - status['6.4'] == 'MANUAL'
+      # The global `rotate 4` with `weekly` keeps 28 days, under 91.
+      - verdicts['6.4'] == 'FAIL'
       - error_log.realpath == '/var/log/httpd/error_log'
       - error_log.rotation.pattern == '/var/log/httpd/*log'
     fail_msg: "{{ status | to_json }} {{ evidence | to_json }}"
