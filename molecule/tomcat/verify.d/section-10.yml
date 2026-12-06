@@ -28,7 +28,10 @@
   ansible.builtin.assert:
     that:
       - not app2_strict.evidence.running
-      - app2_strict.evidence.sources == ['unit Environment', '/opt/tomcat/app2/bin/setenv.sh', 'unit ExecStart']
+      - >-
+        app2_strict.evidence.sources == ['unit Environment', '/etc/sysconfig/tomcat-app2',
+        '/opt/tomcat/app2/bin/setenv.sh', 'unit ExecStart', '/opt/tomcat/app2/conf/catalina.properties']
+      - app2_strict.evidence.not_inspected == []
       - "app2_strict.evidence.properties == {'org.apache.catalina.STRICT_SERVLET_COMPLIANCE': 'true'}"
       - >-
         app1_facades.evidence.connectors | map(attribute='attributes.discardFacades')

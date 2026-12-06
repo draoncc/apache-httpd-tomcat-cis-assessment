@@ -114,14 +114,15 @@
   failed_when: false
 
 # Every other file besides server.xml, read once: conf files,
-# ServerInfo.properties overrides, each application's own config (see
-# tomcat_config_paths).
+# ServerInfo.properties overrides, setenv.sh and the unit's EnvironmentFiles,
+# each application's own config (see tomcat_config_paths).
 - name: Read config files of {{ tomcat_cis_audit_label }}
   ansible.builtin.slurp:
     src: "{{ item }}"
   loop: >-
     {{ tomcat_cis_audit_paths | local.cis_audit.tomcat_config_paths(
-         tomcat_cis_audit_app_config, tomcat_cis_audit_app_bases, tomcat_cis_audit_doc_bases) }}
+         tomcat_cis_audit_app_config, tomcat_cis_audit_app_bases, tomcat_cis_audit_doc_bases,
+         tomcat_cis_audit_candidate.environment_files) }}
   register: tomcat_cis_audit_config_files
   failed_when: false
   no_log: true

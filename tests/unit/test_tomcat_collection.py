@@ -16,7 +16,12 @@ PATHS = {"base": BASE, "home": HOME}
 
 
 def _candidate(
-    unit="tomcat-app1.service", exec_=(), environment=None, pid=None, options=None
+    unit="tomcat-app1.service",
+    exec_=(),
+    environment=None,
+    pid=None,
+    options=None,
+    environment_files=(),
 ):
     return {
         "unit": unit,
@@ -25,6 +30,7 @@ def _candidate(
         "exec": list(exec_),
         "environment": environment or {},
         "options": options or {},
+        "environment_files": list(environment_files),
     }
 
 
@@ -125,12 +131,15 @@ def test_instance_is_named_by_its_unit():
 
 def test_unit_startup_config_is_kept_for_a_stopped_instance():
     candidate = _candidate(
-        exec_=[f"{HOME}/bin/catalina.sh", "run"], options={"JAVA_OPTS": "-Dx=1"}
+        exec_=[f"{HOME}/bin/catalina.sh", "run"],
+        options={"JAVA_OPTS": "-Dx=1"},
+        environment_files=["/etc/sysconfig/tomcat"],
     )
 
     assert _evidence(candidate)["startup"] == {
         "exec": [f"{HOME}/bin/catalina.sh", "run"],
         "environment": {"JAVA_OPTS": "-Dx=1"},
+        "environment_files": ["/etc/sysconfig/tomcat"],
     }
 
 

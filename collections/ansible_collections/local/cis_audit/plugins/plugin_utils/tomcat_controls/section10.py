@@ -356,10 +356,24 @@ _partition = manual(
 )
 
 
+def _catalina_properties(instance, names):
+    """(path, {name: value} of `names` set) of conf/catalina.properties, which
+    Tomcat sets as system properties over the JVM's own; values None when
+    unreadable."""
+    path = common.base_path(instance, "conf", "catalina.properties")
+    try:
+        found = common.properties_file(instance, path, optional=True) or {}
+    except EvidenceError:
+        return path, None
+    return path, {n: found[n] for n in names if n in found}
+
+
 def _jvm_properties(judge, *names):
     """MANUAL with the -D flags `names` as the instance runs with them: the
-    running JVM's arguments, else what its startup configuration sets (a
-    later source wins). `judge(evidence)` gives the verdict."""
+    running JVM's arguments, else what its startup configuration sets,
+    then conf/catalina.properties (a later source wins). Sources that
+    exist but were not read are `not_inspected`. `judge(evidence)` gives
+    the verdict."""
     wanted = "|".join(re.escape(n) for n in names)
     flag = re.compile(rf"-D(?P<name>{wanted})=(?P<value>[^\s\"']*)")
 
@@ -367,19 +381,34 @@ def _jvm_properties(judge, *names):
         running = instance.evidence.get("running")
         args = common.jvm_args(instance)
         if args is not None:
-            sources = [("JVM arguments", "\n".join(args))]
+            texts = [("JVM arguments", "\n".join(args))]
         else:
-            sources = common.startup_sources(instance)
-        if not sources:
-            return {"running": running, "properties": None, "sources": []}
+            texts = common.startup_sources(instance)
+        if not texts:
+            return {
+                "running": running,
+                "properties": None,
+                "sources": [],
+                "not_inspected": [],
+            }
+        sources = [
+            (
+                source,
+                None
+                if text is None
+                else {m["name"]: m["value"] for m in flag.finditer(text)},
+            )
+            for source, text in texts
+        ]
+        sources.append(_catalina_properties(instance, names))
         found = dict.fromkeys(names)
-        for _, text in sources:
-            for match in flag.finditer(text):
-                found[match["name"]] = match["value"]
+        for _, values in sources:
+            found |= values or {}
         return {
             "running": running,
             "properties": found,
-            "sources": [source for source, _ in sources],
+            "sources": [source for source, values in sources if values is not None],
+            "not_inspected": [source for source, values in sources if values is None],
         }
 
     return manual(
@@ -391,18 +420,26 @@ def _jvm_properties(judge, *names):
 
 def _judge_properties(unsafe):
     """Judge for `_jvm_properties`: `unsafe({name: value or None})` gives
-    what is wrong, as {name: why}; each flag unset is Java's default."""
+    what is wrong, as {name: why}; each flag unset is Java's default,
+    unless a source was not read (then it is not judged)."""
 
     def judge(evidence):
-        if evidence["properties"] is None:
+        properties = evidence["properties"]
+        if properties is None:
             return None, (
                 "JVM not running and no startup configuration (setenv.sh, unit) "
                 "found; not judged"
             )
-        wrong = unsafe(evidence["properties"])
-        if not wrong:
-            return "PASS", "every flag is as CIS requires"
-        return "FAIL", "; ".join(f"{name} {why}" for name, why in wrong.items())
+        unread = evidence["not_inspected"]
+        known = {n: v for n, v in properties.items() if v is not None or not unread}
+        if wrong := unsafe(known):
+            return "FAIL", "; ".join(f"{name} {why}" for name, why in wrong.items())
+        if unknown := [n for n in properties if n not in known]:
+            return None, (
+                f"{', '.join(unknown)} not set where read; not inspected: "
+                f"{', '.join(unread)}"
+            )
+        return "PASS", "every flag is as CIS requires"
 
     return judge
 
