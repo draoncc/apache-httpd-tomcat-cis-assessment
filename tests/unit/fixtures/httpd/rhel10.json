@@ -15,19 +15,27 @@
                 "stdout": "dbus-broker.service                enabled enabled\nfips-crypto-policy-overlay.service enabled enabled\ngetty@.service                     enabled enabled\nsystemd-confext.service            enabled enabled\nsystemd-network-generator.service  enabled enabled\nsystemd-sysext.service             enabled enabled"
             },
             "getsebool": {
-                "argv": "getsebool -a",
+                "argv": [
+                    "getsebool",
+                    "-a"
+                ],
                 "rc": null,
                 "stderr": "[Errno 2] No such file or directory: b'getsebool'",
                 "stdout": ""
             },
             "semodule_list": {
-                "argv": "semodule -l",
+                "argv": [
+                    "semodule",
+                    "-l"
+                ],
                 "rc": null,
                 "stderr": "[Errno 2] No such file or directory: b'semodule'",
                 "stdout": ""
             },
             "sestatus": {
-                "argv": "sestatus",
+                "argv": [
+                    "sestatus"
+                ],
                 "rc": null,
                 "stderr": "[Errno 2] No such file or directory: b'sestatus'",
                 "stdout": ""
@@ -62,7 +70,7 @@
                     "certificate": "/etc/pki/tls/certs/localhost.crt",
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "notAfter=Dec  5 20:11:35 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self-signed certificate in certificate chain",
+                    "stdout": "notAfter=Dec  6 02:20:42 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self-signed certificate in certificate chain",
                     "untrusted": [
                         "/etc/pki/tls/certs/localhost.crt"
                     ]
@@ -266,7 +274,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -276,7 +284,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "apache:!:20792::::::"
+                    "stdout": "apache:!:20793::::::"
                 },
                 "startup": {
                     "argv": [
@@ -573,7 +581,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "apache:!:20792::::::"
+                    "stdout": "apache:!:20793::::::"
                 },
                 "version": {
                     "argv": [
@@ -810,7 +818,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "apache:!:20792::::::"
+                    "stdout": "apache:!:20793::::::"
                 },
                 "startup": {
                     "argv": [
