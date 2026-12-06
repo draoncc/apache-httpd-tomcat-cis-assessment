@@ -916,9 +916,32 @@ def test_request_limit_zero_fails(control_id):
 )
 def test_request_body_limit_size_suffix_is_judged_in_bytes(value, status):
     # httpd 2.4.72+ reads LimitRequestBody with a b/k/m/g suffix (1024-based).
-    report = evaluate(_bundle(f"LimitRequestBody {value}\n"), {}, [], RUN)
+    bundle = _bundle(f"LimitRequestBody {value}\n")
+    bundle["instances"][0]["product_version"] = "2.4.72"
+
+    report = evaluate(bundle, {}, [], RUN)
 
     assert _record(report, "10.4")["status"] == status
+
+
+@pytest.mark.parametrize("version", ["2.4.71", "2.4.62", "2.4.37", None])
+def test_request_body_limit_size_suffix_before_2_4_72_is_an_error(version):
+    # Up to 2.4.71 httpd refuses any trailing text ("LimitRequestBody
+    # requires a non-negative integer."); unknown version: not assumed.
+    bundle = _bundle("LimitRequestBody 100K\nLimitRequestBody 102400\n")
+    bundle["instances"][0]["product_version"] = version
+
+    record = _record(evaluate(bundle, {}, [], RUN), "10.4")
+
+    assert record["status"] == "ERROR"
+    assert "100K" in record["message"]
+
+
+def test_request_body_limit_plain_integer_is_judged_on_any_version():
+    bundle = _bundle("LimitRequestBody 102400\n")
+    bundle["instances"][0]["product_version"] = None
+
+    assert _record(evaluate(bundle, {}, [], RUN), "10.4")["status"] == "PASS"
 
 
 @pytest.mark.parametrize(
