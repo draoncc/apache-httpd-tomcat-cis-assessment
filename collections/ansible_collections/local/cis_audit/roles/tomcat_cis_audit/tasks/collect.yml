@@ -41,12 +41,16 @@
   ansible.builtin.set_fact:
     tomcat_cis_audit_app_bases: "{{ tomcat_cis_audit_server_xml | local.cis_audit.tomcat_app_bases(tomcat_cis_audit_paths) }}"
 
+# Also CATALINA_HOME/webapps, deployed or not: CIS 1.1 audits it.
 - name: List the Host appBases of {{ tomcat_cis_audit_label }}
+  vars:
+    tomcat_cis_audit_listed_app_bases: >-
+      {{ tomcat_cis_audit_paths | local.cis_audit.tomcat_listed_app_bases(tomcat_cis_audit_app_bases) }}
   ansible.builtin.command:
     argv: >-
-      {{ ['find'] + tomcat_cis_audit_app_bases
+      {{ ['find'] + tomcat_cis_audit_listed_app_bases
          + ['-mindepth', '1', '-maxdepth', '1', '-printf', '%u\t%g\t%m\t%y\t%p\n'] }}
-  when: tomcat_cis_audit_app_bases | length > 0
+  when: tomcat_cis_audit_listed_app_bases | length > 0
   register: tomcat_cis_audit_app_base_listing
   changed_when: false
   failed_when: false

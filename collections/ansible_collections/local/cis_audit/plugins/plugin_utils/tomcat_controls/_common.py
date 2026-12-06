@@ -10,6 +10,7 @@ from ..posix import listing, privilege, within
 from ..report import EvidenceError, Outcome
 from ..tomcat_config import (
     APP_FILES,
+    DEFAULT_APP_BASE,
     DESCRIPTOR,
     PARSER,
     app_bases,
@@ -112,13 +113,29 @@ def _kind(entry):
     return None
 
 
+def _app_base_entries(instance):
+    """Entries of the appBase listing (`commands.app_bases`)."""
+    return listing(
+        instance.evidence.get("commands", {}).get("app_bases"), "appBase listing"
+    ).entries
+
+
+def catalina_home_webapps(instance):
+    """Locations of the directories and WARs in CATALINA_HOME/webapps,
+    deployed by a Host or not (`commands.app_bases`)."""
+    webapps = posixpath.join(instance.evidence["catalina_home"], DEFAULT_APP_BASE)
+    return [
+        e.path
+        for e in _app_base_entries(instance)
+        if posixpath.dirname(e.path) == webapps and _kind(e)
+    ]
+
+
 def _in_app_bases(instance, hosts):
     """Applications in each Host's appBase (`commands.app_bases`): its
     directories, and its WARs not unpacked beside them; each with the
     context descriptor conf/<engine>/<host>/<name>.xml when there is one."""
-    entries = listing(
-        instance.evidence.get("commands", {}).get("app_bases"), "appBase listing"
-    ).entries
+    entries = _app_base_entries(instance)
     own = set(descriptors(instance))
     found = []
     for (engine, host), app_base in hosts.items():

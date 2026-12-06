@@ -195,6 +195,12 @@ def tomcat_app_bases(server_xml, paths):
     return wrap_var(sorted(set(_app_bases(server_xml, paths).values())))
 
 
+def tomcat_listed_app_bases(paths, app_bases):
+    """Directories the appBase `find` lists; see plugin_utils/tomcat_config.py
+    `listed_app_bases`."""
+    return wrap_var(tomcat_config.listed_app_bases(app_bases, paths["home"]))
+
+
 def tomcat_descriptor_paths(paths, descriptors):
     """Context descriptors to read; see plugin_utils/tomcat_config.py
     `descriptor_paths`."""
@@ -339,6 +345,7 @@ class FilterModule:
             "tomcat_instance_evidence": tomcat_instance_evidence,
             "tomcat_keystore_metadata": tomcat_keystore_metadata,
             "tomcat_keystore_paths": tomcat_keystore_paths,
+            "tomcat_listed_app_bases": tomcat_listed_app_bases,
             "tomcat_log_dirs": tomcat_log_dirs,
             "tomcat_permission_evidence": tomcat_permission_evidence,
             "tomcat_permission_paths": tomcat_permission_paths,
