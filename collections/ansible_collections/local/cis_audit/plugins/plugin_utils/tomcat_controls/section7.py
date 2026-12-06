@@ -106,35 +106,30 @@ def _class_name(instance):
 
 
 def _valve_directories(instance):
-    # Judged like 7.6: the config owner (policy) and the service group; a
-    # root service account FAILs and no group is compared.
     apps = common.applications(instance)
-    owner = instance.policy["config_owner"]
-    account = common.service_account_of(instance)
-    root = common.root_finding(account)
     base = instance.evidence.get("catalina_base")
     home = instance.evidence.get("catalina_home")
     valves = []
     for path, tree in _app_contexts(apps, instance):
         for valve in _valves(tree):
-            directory = config.access_log_dir(valve, base, home)
+            resolved = config.access_log_dir(valve, base, home)
             valves.append(
                 common.location(path, valve)
-                | {"directory": valve.get("directory", "logs"), "dir": directory}
-                | _valve_dir_stat(instance, directory)
+                | {
+                    "configured": valve.get(
+                        "directory", config.ACCESS_LOG_DEFAULT_DIRECTORY
+                    ),
+                    "dir": resolved,
+                }
+                | _valve_dir_stat(instance, resolved)
             )
-    evidence = {
-        "owner": owner,
-        "group": None if root else account["group"],
-        "root": root,
-        "valves": valves,
-    }
+    evidence = _expected_owner(instance) | {"valves": valves}
     verdict, finding = _judge_valve_directories(evidence)
-    owners = owner if root else f"{owner}:{account['group']}"
     outcome = Outcome(
         "MANUAL",
         evidence,
-        f"Check each access log directory is o-rwx and owned by {owners}; {finding}",
+        "Check each access log directory is o-rwx and owned by "
+        f"{_owners(evidence)}; {finding}",
         verdict,
     )
     return common.unless_inspected(outcome, apps)
@@ -149,24 +144,20 @@ def _valve_dir_stat(instance, directory):
 
 
 def _judge_valve_directories(evidence):
-    owner, group, root = evidence["owner"], evidence["group"], evidence["root"]
     if not evidence["valves"]:
         return None, "no AccessLogValve directory to judge"
-    if root:
-        return "FAIL", root
+    if evidence["root"]:
+        return "FAIL", evidence["root"]
     judged = [v for v in evidence["valves"] if "error" not in v]
-    insecure = list(
-        dict.fromkeys(v["dir"] for v in judged if not _secure_dir(v, owner, group))
-    )
-    if insecure:
+    if insecure := _insecure_dirs(judged, evidence):
         return "FAIL", (
             f"{len(insecure)} access log directory(ies) not o-rwx and owned by "
-            f"{owner}:{group}: {', '.join(insecure)}"
+            f"{_owners(evidence)}: {', '.join(insecure)}"
         )
     errors = list(dict.fromkeys(v["error"] for v in evidence["valves"] if "error" in v))
     if errors:
         return None, "; ".join(errors)
-    return "PASS", f"every access log directory o-rwx, owned by {owner}:{group}"
+    return "PASS", f"every access log directory o-rwx, owned by {_owners(evidence)}"
 
 
 def _fields(pattern):
@@ -213,6 +204,24 @@ def _log_dirs(instance, apps):
     return dirs
 
 
+def _expected_owner(instance):
+    """Who log directories must belong to (CIS 7.4, 7.6), as section 4: the
+    config owner (policy) and the service group. A root service account
+    (`root`, its finding) FAILs, and then no group is compared."""
+    account = common.service_account_of(instance)
+    root = common.root_finding(account)
+    return {
+        "owner": instance.policy["config_owner"],
+        "group": None if root else account["group"],
+        "root": root,
+    }
+
+
+def _owners(expected):
+    owner, group = expected["owner"], expected["group"]
+    return owner if group is None else f"{owner}:{group}"
+
+
 def _secure_dir(stat, owner, group):
     mode = int(stat.get("mode") or "0", 8)
     return (
@@ -224,34 +233,38 @@ def _secure_dir(stat, owner, group):
     )
 
 
+def _insecure_dirs(entries, expected):
+    """`dir` of each of the stat'ed `entries` not secure, each once."""
+    return list(
+        dict.fromkeys(
+            e["dir"]
+            for e in entries
+            if not _secure_dir(e, expected["owner"], expected["group"])
+        )
+    )
+
+
 def _log_dir_location(instance):
-    # As section 4: the config owner (policy) and the service group; a root
-    # service account FAILs and no group is compared.
     apps = common.applications(instance)
     return common.unless_inspected(_log_dir_outcome(instance, apps), apps)
 
 
 def _log_dir_outcome(instance, apps):
-    owner = instance.policy["config_owner"]
-    account = common.service_account_of(instance)
-    root = common.root_finding(account)
-    group = None if root else account["group"]
-    dirs = [
-        {"dir": d} | common.stat(instance, d) | {"secure": False}
-        for d in _log_dirs(instance, apps)
-    ]
+    expected = _expected_owner(instance)
+    dirs = [{"dir": d} | common.stat(instance, d) for d in _log_dirs(instance, apps)]
+    insecure = _insecure_dirs(dirs, expected)
     for entry in dirs:
-        entry["secure"] = bool(_secure_dir(entry, owner, group))
-    evidence = {"owner": owner, "group": group, "dirs": dirs}
-    insecure = not all(d["secure"] for d in dirs)
-    if root:
-        found = [f"Log directory not o-rwx and owned by {owner}"] if insecure else []
+        entry["secure"] = entry["dir"] not in insecure
+    evidence = {"owner": expected["owner"], "group": expected["group"], "dirs": dirs}
+    owners = _owners(expected)
+    if root := expected["root"]:
+        found = [f"Log directory not o-rwx and owned by {owners}"] if insecure else []
         return Outcome("FAIL", evidence, "; ".join([root, *found]))
     if insecure:
         return Outcome(
-            "FAIL", evidence, f"Log directory not o-rwx and owned by {owner}:{group}"
+            "FAIL", evidence, f"Log directory not o-rwx and owned by {owners}"
         )
-    return Outcome("PASS", evidence, f"Log directories o-rwx, owned by {owner}:{group}")
+    return Outcome("PASS", evidence, f"Log directories o-rwx, owned by {owners}")
 
 
 def _controls():

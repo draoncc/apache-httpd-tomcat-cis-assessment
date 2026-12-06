@@ -291,7 +291,7 @@ def test_access_log_directories_are_manual_evidence():
     assert record["status"] == "MANUAL"
     [valve] = record["evidence"]["valves"]
     assert valve["file"] == app_file("shop", "context")
-    assert valve["directory"] == "/srv/l"
+    assert (valve["configured"], valve["dir"]) == ("/srv/l", "/srv/l")
 
 
 def test_secure_access_log_directory_judged_pass():
