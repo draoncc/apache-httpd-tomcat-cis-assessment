@@ -258,10 +258,10 @@ def _startup_sources(instance):
     return sources
 
 
-def _jvm_properties(*names):
+def _jvm_properties(*names, judge=None):
     """MANUAL with the -D flags `names` as the instance runs with them: the
     running JVM's arguments, else what its startup configuration sets (a
-    later source wins)."""
+    later source wins). `judge(evidence)` gives the verdict."""
     wanted = "|".join(re.escape(n) for n in names)
     flag = re.compile(rf"-D(?P<name>{wanted})=(?P<value>[^\s\"']*)")
     message = "Check the startup script sets " + ", ".join(f"-D{n}" for n in names)
@@ -289,14 +289,50 @@ def _jvm_properties(*names):
             "properties": found,
             "sources": [source for source, _ in sources],
         }
-        return Outcome("MANUAL", evidence, message)
+        if judge is None:
+            return Outcome("MANUAL", evidence, message)
+        verdict, finding = judge(evidence)
+        return Outcome("MANUAL", evidence, f"{message}; {finding}", verdict)
 
     return check
 
 
-def _connector_settings(message, **defaults):
+def _judge_properties(unsafe):
+    """Judge for `_jvm_properties`: `unsafe({name: value or None})` gives
+    what is wrong, as {name: why}; each flag unset is Java's default."""
+
+    def judge(evidence):
+        if evidence["properties"] is None:
+            return None, "no JVM arguments or startup configuration; not judged"
+        wrong = unsafe(evidence["properties"])
+        if not wrong:
+            return "PASS", "every flag is as CIS requires"
+        return "FAIL", "; ".join(f"{name} {why}" for name, why in wrong.items())
+
+    return judge
+
+
+def _is_true(value):
+    return value is not None and value.strip().lower() == "true"
+
+
+def _strict_servlet(properties):
+    return {
+        name: f"is {value or 'not set'}, not true"
+        for name, value in properties.items()
+        if not _is_true(value)
+    }
+
+
+def _flags_off(properties):
+    """Boolean flags that default to false: wrong only when true."""
+    return {name: "is true" for name, value in properties.items() if _is_true(value)}
+
+
+def _connector_settings(message, judge=None, **defaults):
     """MANUAL with every Connector's attributes `defaults` ({name: Tomcat's
-    default}), the default shown where one isn't set."""
+    default}), the default shown where one isn't set. `judge(evidence)`
+    gives the verdict."""
 
     def check(instance):
         connectors = [
@@ -314,9 +350,41 @@ def _connector_settings(message, **defaults):
             }
             for c in common.connectors(instance)
         ]
-        return Outcome("MANUAL", {"connectors": connectors}, message)
+        evidence = {"connectors": connectors}
+        if judge is None:
+            return Outcome("MANUAL", evidence, message)
+        verdict, finding = judge(evidence)
+        return Outcome("MANUAL", evidence, f"{message}; {finding}", verdict)
 
     return check
+
+
+def _judge_connector_settings(required):
+    """Judge for `_connector_settings`: `required` is {attribute: value it
+    must have}, compared ignoring case. A Connector outside it fails,
+    named with its port and line."""
+
+    def judge(evidence):
+        connectors = evidence["connectors"]
+        if not connectors:
+            return None, "no Connector found; not judged"
+        values = [
+            c["attributes"][name]["value"] for c in connectors for name in required
+        ]
+        if any("${" in value for value in values):
+            return None, "a Connector setting is a ${property}; not judged"
+        wrong = [
+            f"{name}={c['attributes'][name]['value']} on port {c['port']} "
+            f"(line {c['line']})"
+            for c in connectors
+            for name, want in required.items()
+            if c["attributes"][name]["value"].strip().lower() != want
+        ]
+        if not wrong:
+            return "PASS", "every Connector is as CIS requires"
+        return "FAIL", f"{len(wrong)} Connector setting(s) wrong: {', '.join(wrong)}"
+
+    return judge
 
 
 def _int(connector, attribute, default, instance):
@@ -513,18 +581,31 @@ def _web_xml_settings(instance):
     return common.unless_inspected(outcome, deployed)
 
 
-_TOMCAT_9_FACADES = _jvm_properties("org.apache.catalina.connector.RECYCLE_FACADES")
+_STRICT_SERVLET = _jvm_properties(
+    "org.apache.catalina.STRICT_SERVLET_COMPLIANCE",
+    judge=_judge_properties(_strict_servlet),
+)
+_TOMCAT_9_FACADES = _jvm_properties(
+    "org.apache.catalina.connector.RECYCLE_FACADES",
+    judge=_judge_properties(_flags_off),
+)
 _TOMCAT_9_DELIMITERS = _jvm_properties(
     "org.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH",
     "org.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH",
+    judge=_judge_properties(_flags_off),
 )
 # Tomcat 10.1 dropped those system properties for Connector attributes.
 _TOMCAT_10_1_FACADES = _connector_settings(
-    "Check each Connector's discardFacades is true", discardFacades="true"
+    "Check each Connector's discardFacades is true",
+    _judge_connector_settings({"discardFacades": "true"}),
+    discardFacades="true",
 )
 _TOMCAT_10_1_DELIMITERS = _connector_settings(
     "Check each Connector's allowBackslash is false and encodedSolidusHandling "
     "is reject",
+    _judge_connector_settings(
+        {"allowBackslash": "false", "encodedSolidusHandling": "reject"}
+    ),
     allowBackslash="false",
     encodedSolidusHandling="reject",
 )
@@ -569,7 +650,7 @@ def _controls(facades, delimiters):
             2,
             False,
             10,
-            _jvm_properties("org.apache.catalina.STRICT_SERVLET_COMPLIANCE"),
+            _STRICT_SERVLET,
         ),
         Control(
             "10.7",

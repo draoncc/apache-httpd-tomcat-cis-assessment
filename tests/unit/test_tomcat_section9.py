@@ -103,3 +103,70 @@ def test_collected_tomcat9_runs_without_security_manager(platform):
     assert record["status"] == "MANUAL"
     assert record["evidence"]["jvm_args"] == []
     assert control_record(report, "9.3")["status"] == "FAIL"
+
+
+# 9.1 judges whether a Security Manager is in effect
+
+
+def _security_record(jvm_args=None, files=None, startup=None, running=True):
+    bundle = config_bundle(jvm_args=jvm_args, files=files, version="9.0.98")
+    [instance] = bundle["instances"]
+    instance["running"] = running
+    instance["startup"] = startup
+    record = _record(bundle, "9.1")
+    return record["status"], record["verdict"], record
+
+
+@pytest.mark.parametrize(
+    "flag", ["-Djava.security.manager", "-Djava.security.manager=default"]
+)
+def test_running_with_security_manager_judged_pass(flag):
+    status, verdict, _ = _security_record(["java", flag])
+
+    assert (status, verdict) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["java", "-Djava.security.policy==/x/catalina.policy"],
+        ["java", "-Djava.security.manager=disallow"],
+        ["java"],
+    ],
+)
+def test_running_without_security_manager_judged_fail(args):
+    status, verdict, record = _security_record(args)
+
+    assert (status, verdict) == ("MANUAL", "FAIL")
+    assert "Security Manager" in record["message"]
+
+
+def test_stopped_instance_without_startup_config_not_judged():
+    status, verdict, _ = _security_record(running=False)
+
+    assert (status, verdict) == ("MANUAL", None)
+
+
+def test_stopped_instance_starting_with_security_flag_in_its_unit_judged_pass():
+    startup = {"exec": ["/opt/tomcat/bin/catalina.sh", "start", "-security"]}
+
+    status, verdict, _ = _security_record(startup=startup, running=False)
+
+    assert (status, verdict) == ("MANUAL", "PASS")
+
+
+def test_stopped_instance_enabling_security_manager_in_setenv_sh_judged_pass():
+    setenv = CONF.removesuffix("/conf") + "/bin/setenv.sh"
+    files = {setenv: {"content": 'CATALINA_OPTS="-Djava.security.manager"\n'}}
+
+    status, verdict, _ = _security_record(files=files, running=False)
+
+    assert (status, verdict) == ("MANUAL", "PASS")
+
+
+def test_stopped_instance_whose_startup_config_has_none_judged_fail():
+    startup = {"exec": ["/opt/tomcat/bin/catalina.sh", "run"]}
+
+    status, verdict, _ = _security_record(startup=startup, running=False)
+
+    assert (status, verdict) == ("MANUAL", "FAIL")
