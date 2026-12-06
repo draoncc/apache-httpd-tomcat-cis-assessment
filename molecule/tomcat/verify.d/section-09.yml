@@ -13,4 +13,5 @@
       - "app1 == {'9.1': 'FAIL', '9.2': 'FAIL'}"
       - "tomcat9 == {'9.1': 'MANUAL', '9.2': 'FAIL', '9.3': 'FAIL'}"
       - security_manager.evidence.jvm_args == []
+      - security_manager.verdict == 'FAIL'
       - security_manager.evidence.catalina_policy == '/opt/tomcat9/conf/catalina.policy'

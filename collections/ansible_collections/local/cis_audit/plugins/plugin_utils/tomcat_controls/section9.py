@@ -4,8 +4,11 @@ Tomcat 9 v1.2.0 opens with 9.1 Starting Tomcat with Security Manager;
 Tomcat 10.1 v1.0.0 drops it and renumbers the rest.
 """
 
-from ..report import Control, Outcome
+import re
+
+from ..report import Control, Outcome, manual
 from . import _common as common
+from .section10 import _startup_sources
 
 _SECURITY_MANAGER_ARGS = (
     "-security",
@@ -14,24 +17,59 @@ _SECURITY_MANAGER_ARGS = (
 )
 
 
-def _security_manager(instance):
+def _enables_security_manager(arg):
+    """-security (catalina.sh) or -Djava.security.manager, not
+    -Djava.security.policy alone, and not Java's `disallow`."""
+    name, _, value = arg.partition("=")
+    return name in ("-security", "-Djava.security.manager") and value != "disallow"
+
+
+def _startup_args(instance):
+    """(Security Manager arguments, sources) of the startup configuration a
+    stopped instance would start with; None when it has none."""
+    sources = _startup_sources(instance)
+    if not sources:
+        return None
+    words = (w for _, text in sources for w in re.findall(r"-[^\s\"']+", text))
+    return [w for w in words if w.startswith(_SECURITY_MANAGER_ARGS)], [
+        source for source, _ in sources
+    ]
+
+
+def _security_manager_evidence(instance):
     args = common.jvm_args(instance)
-    policy = common.base_path(instance, "conf", "catalina.policy")
-    evidence = {
-        "running": instance.evidence.get("running"),
+    sources = []
+    if args is not None:
         # Only the Security Manager's own arguments: others may hold secrets.
-        "jvm_args": None
-        if args is None
-        else [a for a in args if a.startswith(_SECURITY_MANAGER_ARGS)],
+        args = [a for a in args if a.startswith(_SECURITY_MANAGER_ARGS)]
+        sources = ["JVM arguments"]
+    elif startup := _startup_args(instance):
+        args, sources = startup
+    policy = common.base_path(instance, "conf", "catalina.policy")
+    return {
+        "running": instance.evidence.get("running"),
+        "jvm_args": args,
+        "sources": sources,
         "catalina_policy": policy
         if "content" in instance.evidence.get("files", {}).get(policy, {})
         else None,
     }
-    return Outcome(
-        "MANUAL",
-        evidence,
-        "Check Tomcat starts with -security (Security Manager) and catalina.policy",
-    )
+
+
+def _judge_security_manager(evidence):
+    args = evidence["jvm_args"]
+    if args is None:
+        return None, "JVM not running and no startup configuration found; not judged"
+    if any(_enables_security_manager(a) for a in args):
+        return "PASS", "a Security Manager is enabled"
+    return "FAIL", "no Security Manager enabled (-security or -Djava.security.manager)"
+
+
+_security_manager = manual(
+    "Check Tomcat starts with -security (Security Manager) and catalina.policy",
+    _security_manager_evidence,
+    _judge_security_manager,
+)
 
 
 def _hosts_off(attribute):

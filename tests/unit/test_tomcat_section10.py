@@ -637,9 +637,9 @@ SETENV = f"{BASE}/bin/setenv.sh"
 HOME_SETENV = "/opt/tomcat/apache-tomcat-10.1.34/bin/setenv.sh"
 
 
-def _stopped(files=None, startup=None):
+def _stopped(files=None, startup=None, version="10.1.60"):
     """Bundle of a stopped instance: no JVM arguments."""
-    bundle = config_bundle(files=files)
+    bundle = config_bundle(files=files, version=version)
     [instance] = bundle["instances"]
     instance["running"] = False
     instance["startup"] = startup
@@ -692,6 +692,155 @@ def test_stopped_instance_without_startup_config_says_so():
     assert record["status"] == "MANUAL"
     assert record["evidence"] == {"running": False, "properties": None, "sources": []}
     assert "not running" in record["message"]
+
+
+# 10.6-10.8 judge the flags in effect
+
+
+def _verdict(record):
+    return record["status"], record["verdict"]
+
+
+def _flags(*flags):
+    return config_bundle(jvm_args=["java", *flags], version="9.0.98")
+
+
+RECYCLE = "org.apache.catalina.connector.RECYCLE_FACADES"
+BACKSLASH = "org.apache.catalina.connector.CoyoteAdapter.ALLOW_BACKSLASH"
+SLASH = "org.apache.tomcat.util.buf.UDecoder.ALLOW_ENCODED_SLASH"
+
+
+@pytest.mark.parametrize("version", ["9.0.98", "10.1.60"])
+def test_strict_servlet_compliance_true_judged_pass(version):
+    bundle = config_bundle(jvm_args=["java", f"-D{STRICT}=true"], version=version)
+
+    assert _verdict(_record(bundle, "10.6")) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize("flags", [[], [f"-D{STRICT}=false"]])
+def test_strict_servlet_compliance_off_or_unset_judged_fail(flags):
+    record = _record(_flags(*flags), "10.6")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "STRICT_SERVLET_COMPLIANCE" in record["message"]
+
+
+def test_strict_servlet_compliance_not_judged_without_startup_config():
+    assert _verdict(_record(_stopped(), "10.6")) == ("MANUAL", None)
+
+
+def test_stopped_strict_servlet_compliance_judged_from_setenv_sh():
+    bundle = _stopped({SETENV: {"content": f"CATALINA_OPTS=-D{STRICT}=true\n"}})
+
+    assert _verdict(_record(bundle, "10.6")) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize("flags", [[], [f"-D{RECYCLE}=false"]])
+def test_tomcat_9_facades_not_recycled_judged_pass(flags):
+    assert _verdict(_record(_flags(*flags), "10.7")) == ("MANUAL", "PASS")
+
+
+def test_tomcat_9_recycled_facades_judged_fail():
+    record = _record(_flags(f"-D{RECYCLE}=true"), "10.7")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "RECYCLE_FACADES" in record["message"]
+
+
+def test_tomcat_9_facades_not_judged_without_startup_config():
+    bundle = _stopped(version="9.0.98")
+
+    assert _verdict(_record(bundle, "10.7")) == ("MANUAL", None)
+
+
+@pytest.mark.parametrize("flags", [[], [f"-D{BACKSLASH}=false", f"-D{SLASH}=false"]])
+def test_tomcat_9_no_delimiter_flags_judged_pass(flags):
+    assert _verdict(_record(_flags(*flags), "10.8")) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("flags", "named"),
+    [
+        ([f"-D{BACKSLASH}=true"], ["ALLOW_BACKSLASH"]),
+        ([f"-D{SLASH}=true"], ["ALLOW_ENCODED_SLASH"]),
+        (
+            [f"-D{BACKSLASH}=true", f"-D{SLASH}=true"],
+            ["ALLOW_BACKSLASH", "ALLOW_ENCODED_SLASH"],
+        ),
+    ],
+)
+def test_tomcat_9_allowed_delimiter_judged_fail_naming_it(flags, named):
+    record = _record(_flags(*flags), "10.8")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert all(name in record["message"] for name in named)
+
+
+def test_tomcat_9_delimiters_not_judged_without_startup_config():
+    bundle = _stopped(version="9.0.98")
+
+    assert _verdict(_record(bundle, "10.8")) == ("MANUAL", None)
+
+
+def _connector_record(control_id, connectors):
+    bundle = config_bundle(_server(connectors), version="10.1.60")
+    return _record(bundle, control_id)
+
+
+def test_tomcat_10_1_default_facades_judged_pass():
+    record = _connector_record("10.7", '<Connector port="8080"/>')
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+def test_tomcat_10_1_recycled_facade_judged_fail_naming_the_connector():
+    connectors = (
+        '<Connector port="8080"/><Connector port="8443" discardFacades="false"/>'
+    )
+
+    record = _connector_record("10.7", connectors)
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "port 8443" in record["message"]
+    assert "port 8080" not in record["message"]
+
+
+def test_tomcat_10_1_facades_not_judged_without_connectors():
+    assert _verdict(_connector_record("10.7", "")) == ("MANUAL", None)
+
+
+def test_tomcat_10_1_facades_not_judged_for_a_property_value():
+    connector = '<Connector port="8080" discardFacades="${facades}"/>'
+
+    assert _verdict(_connector_record("10.7", connector)) == ("MANUAL", None)
+
+
+@pytest.mark.parametrize(
+    "connector",
+    ['<Connector port="8080"/>', '<Connector port="8080" allowBackslash="false"/>'],
+)
+def test_tomcat_10_1_default_delimiters_judged_pass(connector):
+    assert _verdict(_connector_record("10.8", connector)) == ("MANUAL", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("attributes", "named"),
+    [
+        ('allowBackslash="true"', "allowBackslash"),
+        ('encodedSolidusHandling="decode"', "encodedSolidusHandling"),
+        ('encodedSolidusHandling="passthrough"', "encodedSolidusHandling"),
+    ],
+)
+def test_tomcat_10_1_allowed_delimiter_judged_fail_naming_it(attributes, named):
+    record = _connector_record("10.8", f'<Connector port="8080" {attributes}/>')
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert named in record["message"]
+    assert "port 8080" in record["message"]
+
+
+def test_tomcat_10_1_delimiters_not_judged_without_connectors():
+    assert _verdict(_connector_record("10.8", "")) == ("MANUAL", None)
 
 
 def test_manager_evidence_is_manual():
