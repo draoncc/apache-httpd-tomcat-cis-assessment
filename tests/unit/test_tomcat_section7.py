@@ -180,6 +180,17 @@ def test_war_does_not_hide_a_failing_application(control_id):
     assert record["evidence"]["not_inspected"] == [app_location("api.war")]
 
 
+@pytest.mark.parametrize("control_id", ["7.2", "7.6"])
+def test_war_logging_never_read_makes_logging_files_manual(control_id):
+    # A WAR's WEB-INF/classes/logging.properties is never read.
+    bundle = config_bundle(apps={"shop": {"logging": LOGGING}, "api.war": {}})
+
+    record = _record(bundle, control_id)
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["not_inspected"] == [app_location("api.war")]
+
+
 def test_war_beside_its_unpacked_directory_is_that_application():
     bundle = config_bundle(apps={"shop": {"logging": LOGGING}, "shop.war": {}})
 

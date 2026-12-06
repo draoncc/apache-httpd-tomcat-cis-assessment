@@ -223,6 +223,24 @@ def test_context_descriptors_are_judged_too():
     assert record["evidence"]["on"][0]["file"] == descriptor
 
 
+@pytest.mark.parametrize("control_id", ["10.12", "10.13", "10.14"])
+def test_war_context_never_read_makes_context_attribute_manual(control_id):
+    good = '<Context allowLinking="false" crossContext="false"/>'
+    bundle = config_bundle(apps={"shop": {"context": good}, "api.war": {}})
+
+    record = _record(bundle, control_id)
+
+    assert record["status"] == "MANUAL"
+    assert record["evidence"]["not_inspected"] == [app_location("api.war")]
+
+
+def test_war_does_not_hide_a_context_attribute_on():
+    bad = '<Context crossContext="true"/>'
+    bundle = config_bundle(apps={"shop": {"context": bad}, "api.war": {}})
+
+    assert _status(bundle, "10.14") == "FAIL"
+
+
 def test_manager_may_run_privileged_by_policy():
     privileged = '<Context privileged="true"/>'
     bundle = config_bundle(apps={"manager": {"context": privileged}})

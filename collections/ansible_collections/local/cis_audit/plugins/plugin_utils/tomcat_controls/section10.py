@@ -412,8 +412,12 @@ def _context_attribute(attribute, elements=("Context",), allowed=None):
         if exempt:
             evidence["exempt"] = exempt
         if on:
-            return Outcome("FAIL", evidence, f"{attribute} is true in a context")
-        return Outcome("PASS", evidence, f"{attribute} is not true in any context")
+            outcome = Outcome("FAIL", evidence, f"{attribute} is true in a context")
+        else:
+            outcome = Outcome(
+                "PASS", evidence, f"{attribute} is not true in any context"
+            )
+        return common.unless_inspected(outcome, common.applications(instance))
 
     return check
 

@@ -141,9 +141,10 @@ that one application), and each context descriptor
 (`conf/<engine>/<host>/<app>.xml`) whose `docBase` lies outside every
 `appBase`, judged at that `docBase`. Applications in `CATALINA_HOME/webapps`
 count only when a Host deploys them. WAR contents are never read: 2.5, 2.6,
-7.1, 7.3, 7.5 and 10.18, which need an application's own `web.xml`,
-`context.xml` or `logging.properties`, list WARs as `not_inspected` and
-report `MANUAL` instead of `PASS` when nothing else fails.
+7.1-7.3, 7.5, 7.6, 10.12-10.14 and 10.18, which need an application's own
+`web.xml`, `context.xml` or `logging.properties`, list WARs as
+`not_inspected` and report `MANUAL` instead of `PASS` when nothing else
+fails.
 
 ### Logging
 
