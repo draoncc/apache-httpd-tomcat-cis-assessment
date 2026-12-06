@@ -406,6 +406,9 @@ def test_collected_distro_httpd_logging(platform):
     ]
     assert error_log["realpath"] == "/var/log/httpd/error_log"
     assert error_log["rotation"]["pattern"] == "/var/log/httpd/*log"
+    # The default ErrorLog is a file; the packaged mod_ssl vhost logs in a format
+    # without every token; the global `weekly`, `rotate 4` keeps 28 days.
+    assert [records[c]["verdict"] for c in ("6.2", "6.3", "6.4")] == ["FAIL"] * 3
 
 
 def test_patch_review_shows_the_version_and_package():
@@ -446,3 +449,99 @@ def test_unlisted_modules_are_an_error():
     failed = {"rc": 1, "stdout": "", "stderr": "AH00526: Syntax error"}
 
     assert _record("", "6.6", modules=failed)["status"] == "ERROR"
+
+
+def _verdict(record):
+    return record["status"], record["verdict"]
+
+
+def test_error_log_to_syslog_in_every_context_judged_pass():
+    record = _record("ErrorLog syslog:local1\n" + _vhost(), "6.2")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert record["message"].endswith("every context logs errors to syslog")
+
+
+def test_error_log_to_a_file_judged_fail_naming_the_context():
+    config = "ErrorLog syslog:local1\n" + _vhost("ErrorLog logs/a_error_log")
+
+    record = _record(config, "6.2")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(
+        "1 of 2 context(s) don't log errors to syslog: <VirtualHost *:80>"
+    )
+
+
+def test_error_log_to_a_pipe_not_judged():
+    record = _record('ErrorLog "|/usr/bin/logger -t httpd"\n', "6.2")
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "can't judge" in record["message"]
+
+
+def test_access_logs_with_every_cis_token_judged_pass():
+    record = _record(COMBINED + "CustomLog logs/access_log combined\n", "6.3")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert record["message"].endswith("every context has an access log with CIS tokens")
+
+
+def test_access_log_missing_tokens_judged_fail_naming_them():
+    config = COMBINED + COMMON + "CustomLog logs/access_log common\n"
+
+    record = _record(config, "6.3")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(
+        "server: logs/access_log lacks %{Referer}i, %{User-agent}i"
+    )
+
+
+def test_context_without_access_log_judged_fail_naming_it():
+    record = _record(COMBINED, "6.3")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert record["message"].endswith("server: no access log")
+
+
+def test_conditional_access_log_not_judged():
+    config = COMBINED + "SetEnvIf Request_URI x skip\n"
+    config += "CustomLog logs/access_log combined env=!skip\n"
+
+    record = _record(config, "6.3")
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "can't judge" in record["message"]
+
+
+LONG_ROTATE = HTTPD_ROTATE.replace("missingok", "rotate 13")
+LOGGED = COMBINED + "ErrorLog logs/error_log\nCustomLog logs/access_log combined\n"
+LOGGED_PATHS = _realpath(
+    ("/etc/httpd/logs/error_log", "/var/log/httpd/error_log"),
+    ("/etc/httpd/logs/access_log", "/var/log/httpd/access_log"),
+)
+
+
+def test_every_log_rotated_long_enough_judged_pass():
+    record = _rotation(LOGGED, LONG_ROTATE, log_paths=LOGGED_PATHS)
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert record["message"].endswith("every log file keeps 91 days or more")
+
+
+def test_unrotated_and_short_logs_judged_fail_naming_them():
+    record = _rotation()
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(
+        "no logrotate rule: /srv/a/access_log; keep less than 91 days:"
+        " /etc/httpd/logs/error_log, /etc/httpd/logs/access_log"
+    )
+
+
+def test_no_log_files_not_judged():
+    record = _rotation("ErrorLog syslog:local1\n", log_paths=None)
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "can't judge" in record["message"]
