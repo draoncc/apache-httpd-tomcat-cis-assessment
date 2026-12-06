@@ -732,13 +732,17 @@ def test_stopped_strict_servlet_compliance_judged_from_setenv_sh():
     assert verdict_of(_record(bundle, "10.6")) == ("MANUAL", "PASS")
 
 
+def test_tomcat_9_recycled_facades_judged_pass():
+    assert verdict_of(_record(_flags(f"-D{RECYCLE}=true"), "10.7")) == (
+        "MANUAL",
+        "PASS",
+    )
+
+
+# CIS 10.7 audit: ensure -D...RECYCLE_FACADES=true; Tomcat 9 defaults false.
 @pytest.mark.parametrize("flags", [[], [f"-D{RECYCLE}=false"]])
-def test_tomcat_9_facades_not_recycled_judged_pass(flags):
-    assert verdict_of(_record(_flags(*flags), "10.7")) == ("MANUAL", "PASS")
-
-
-def test_tomcat_9_recycled_facades_judged_fail():
-    record = _record(_flags(f"-D{RECYCLE}=true"), "10.7")
+def test_tomcat_9_facades_not_recycled_judged_fail(flags):
+    record = _record(_flags(*flags), "10.7")
 
     assert verdict_of(record) == ("MANUAL", "FAIL")
     assert "RECYCLE_FACADES" in record["message"]

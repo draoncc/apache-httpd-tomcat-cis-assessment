@@ -37,11 +37,12 @@
         app1_delimiters.evidence.connectors | map(attribute='attributes.encodedSolidusHandling')
         | unique | list == [{'value': 'reject', 'default': true}]
       - "'org.apache.catalina.connector.RECYCLE_FACADES' in tomcat9_facades.evidence.properties"
-      # Verdicts: flags in effect (10.6 from app2's setenv.sh; 10.7/10.8 defaults).
+      # Verdicts: flags in effect (10.6 from app2's setenv.sh; 10.7/10.8
+      # defaults). Tomcat 9 does not recycle facades unless told to.
       - app2_strict.verdict == 'PASS'
       - app1_facades.verdict == 'PASS'
       - app1_delimiters.verdict == 'PASS'
-      - tomcat9_facades.verdict == 'PASS'
+      - tomcat9_facades.verdict == 'FAIL'
       - app2_cross.status == 'FAIL'
       - app2_cross.evidence.on | map(attribute='file') | list == ['/opt/tomcat/app2/conf/server.xml']
       - app2_cross.evidence.on[0].line is integer
