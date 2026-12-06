@@ -216,14 +216,18 @@
            {'keystores': tomcat_cis_audit_keystore_stats | local.cis_audit.tomcat_keystore_metadata})] }}
   no_log: true  # raw config must not reach logs
 
-# CIS 7.6: every logging.properties file handler directory.
+# CIS 7.6: every logging.properties file handler directory; CIS 7.4: every
+# application AccessLogValve directory.
 - name: Inspect log directories of {{ tomcat_cis_audit_label }}
   ansible.builtin.stat:
     path: "{{ item }}"
     get_checksum: false
     get_mime: false
     get_attributes: false
-  loop: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_log_dirs(tomcat_cis_audit_config_files) }}"
+  loop: >-
+    {{ ((tomcat_cis_audit_paths | local.cis_audit.tomcat_log_dirs(tomcat_cis_audit_config_files))
+        + (tomcat_cis_audit_paths | local.cis_audit.tomcat_access_log_dirs(tomcat_cis_audit_config_files)))
+       | unique }}
   register: tomcat_cis_audit_log_dirs
   failed_when: false
 
@@ -236,4 +240,24 @@
            tomcat_cis_audit_log_dirs, tomcat_cis_audit_cmdline,
            tomcat_cis_audit_app_config, tomcat_cis_audit_descriptors,
            tomcat_cis_audit_app_roots)] }}
+  no_log: true  # raw config must not reach logs
+
+# CIS 10.1: the filesystem (device id) of CATALINA_HOME and each appBase,
+# through a link to its directory.
+- name: Inspect the filesystems of {{ tomcat_cis_audit_label }}
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: true
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop: "{{ tomcat_cis_audit_paths | local.cis_audit.tomcat_partition_paths(tomcat_cis_audit_app_bases) }}"
+  register: tomcat_cis_audit_partitions
+  failed_when: false
+
+- name: Add filesystems to the evidence bundle {{ tomcat_cis_audit_label }}
+  ansible.builtin.set_fact:
+    tomcat_cis_audit_instances: >-
+      {{ tomcat_cis_audit_instances[:-1] + [tomcat_cis_audit_instances[-1] | local.cis_audit.tomcat_device_evidence(
+           tomcat_cis_audit_partitions)] }}
   no_log: true  # raw config must not reach logs
