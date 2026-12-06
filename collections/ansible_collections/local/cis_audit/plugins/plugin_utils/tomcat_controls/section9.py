@@ -27,36 +27,55 @@ def _enables_security_manager(arg):
     )
 
 
+# RHEL-family tomcat packages' launcher adds -Djava.security.manager when
+# its EnvironmentFile sets this; catalina.sh ignores it.
+_SECURITY_MANAGER_VARIABLE = re.compile(r"^\s*SECURITY_MANAGER=[\"']?true\b", re.M)
+
+
 def _startup_args(instance):
-    """(Security Manager arguments, sources) of the startup configuration a
-    stopped instance would start with; None when it has none."""
-    sources = common.startup_sources(instance)
-    if not sources:
+    """Evidence from the startup configuration a stopped instance would
+    start with; None when it has none."""
+    texts = common.startup_sources(instance)
+    if not texts:
         return None
-    words = (w for _, text in sources for w in re.findall(r"-[^\s\"']+", text))
-    return [w for w in words if w.startswith(_SECURITY_MANAGER_ARGS)], [
-        source for source, _ in sources
-    ]
+    read = [(source, text) for source, text in texts if text is not None]
+    words = (w for _, text in read for w in re.findall(r"-[^\s\"']+", text))
+    return {
+        "jvm_args": [w for w in words if w.startswith(_SECURITY_MANAGER_ARGS)],
+        "sources": [source for source, _ in read],
+        "not_inspected": [source for source, text in texts if text is None],
+        "security_manager_variable": [
+            source for source, text in read if _SECURITY_MANAGER_VARIABLE.search(text)
+        ],
+    }
 
 
 def _security_manager_evidence(instance):
     args = common.jvm_args(instance)
-    sources = []
+    startup = {
+        "jvm_args": None,
+        "sources": [],
+        "not_inspected": [],
+        "security_manager_variable": [],
+    }
     if args is not None:
         # Only the Security Manager's own arguments: others may hold secrets.
-        args = [a for a in args if a.startswith(_SECURITY_MANAGER_ARGS)]
-        sources = ["JVM arguments"]
-    elif startup := _startup_args(instance):
-        args, sources = startup
+        startup |= {
+            "jvm_args": [a for a in args if a.startswith(_SECURITY_MANAGER_ARGS)],
+            "sources": ["JVM arguments"],
+        }
+    elif found := _startup_args(instance):
+        startup = found
     policy = common.base_path(instance, "conf", "catalina.policy")
-    return {
-        "running": instance.evidence.get("running"),
-        "jvm_args": args,
-        "sources": sources,
-        "catalina_policy": policy
-        if "content" in instance.evidence.get("files", {}).get(policy, {})
-        else None,
-    }
+    return (
+        {"running": instance.evidence.get("running")}
+        | startup
+        | {
+            "catalina_policy": policy
+            if "content" in instance.evidence.get("files", {}).get(policy, {})
+            else None,
+        }
+    )
 
 
 def _judge_security_manager(evidence):
@@ -65,6 +84,15 @@ def _judge_security_manager(evidence):
         return None, "JVM not running and no startup configuration found; not judged"
     if any(_enables_security_manager(a) for a in args):
         return "PASS", "a Security Manager is enabled"
+    if variable := evidence["security_manager_variable"]:
+        return None, (
+            f"SECURITY_MANAGER=true in {', '.join(variable)}: only a packaged "
+            "launcher honours it; not judged"
+        )
+    if unread := evidence["not_inspected"]:
+        return None, (
+            f"no Security Manager flag where read; not inspected: {', '.join(unread)}"
+        )
     return "FAIL", "no Security Manager enabled (-security or -Djava.security.manager)"
 
 

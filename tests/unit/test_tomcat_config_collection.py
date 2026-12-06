@@ -75,6 +75,14 @@ def test_config_paths_are_conf_files_server_info_and_each_apps_own_config():
     )
 
 
+def test_config_paths_include_the_units_environment_files():
+    paths = tomcat_config_paths(
+        PATHS, _found(), [], [], ["/etc/sysconfig/tomcat", "/etc/tomcat/app1.conf"]
+    )
+
+    assert {"/etc/sysconfig/tomcat", "/etc/tomcat/app1.conf"} <= set(paths)
+
+
 def test_descriptor_paths_are_conf_engine_host_xml_files():
     conf = _found(
         f"{BASE}/conf/Catalina/localhost/manager.xml",

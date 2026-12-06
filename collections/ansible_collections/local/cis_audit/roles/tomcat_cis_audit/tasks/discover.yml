@@ -21,7 +21,7 @@
 - name: Show service units
   ansible.builtin.command:
     argv: >-
-      {{ ['systemctl', 'show', '--property=Id,ActiveState,MainPID,ExecStart,Environment']
+      {{ ['systemctl', 'show', '--property=Id,ActiveState,MainPID,ExecStart,Environment,EnvironmentFiles']
          + (tomcat_cis_audit_unit_files.stdout_lines + tomcat_cis_audit_loaded_units.stdout_lines)
            | map('split') | map('first') | reject('search', '@\.service$') | unique | list }}
   register: tomcat_cis_audit_units_shown

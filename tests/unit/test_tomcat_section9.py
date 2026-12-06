@@ -172,3 +172,44 @@ def test_stopped_instance_whose_startup_config_has_none_judged_fail():
     status, verdict, _ = _security_record(startup=startup, running=False)
 
     assert (status, verdict) == ("MANUAL", "FAIL")
+
+
+ENV_FILE = "/etc/sysconfig/tomcat9"
+
+
+def _unit_startup(env_file):
+    """Stopped instance's unit starting catalina.sh with `env_file`
+    (an entry of the bundle's `files`)."""
+    startup = {
+        "exec": ["/opt/tomcat/bin/catalina.sh", "run"],
+        "environment": {},
+        "environment_files": [ENV_FILE],
+    }
+    files = {ENV_FILE: env_file}
+    return _security_record(files=files, startup=startup, running=False)
+
+
+def test_stopped_instance_enabling_security_manager_in_an_environment_file_passes():
+    env_file = {"content": 'JAVA_OPTS="-Djava.security.manager"\n'}
+
+    status, verdict, record = _unit_startup(env_file)
+
+    assert (status, verdict) == ("MANUAL", "PASS")
+    assert ENV_FILE in record["evidence"]["sources"]
+
+
+def test_no_security_manager_beside_an_unreadable_environment_file_not_judged():
+    status, verdict, record = _unit_startup({"error": "Permission denied"})
+
+    assert (status, verdict) == ("MANUAL", None)
+    assert record["evidence"]["not_inspected"] == [ENV_FILE]
+    assert ENV_FILE in record["message"]
+
+
+def test_security_manager_variable_of_packaged_launchers_not_judged():
+    # RHEL-family tomcat packages' launcher reads SECURITY_MANAGER;
+    # catalina.sh does not.
+    status, verdict, record = _unit_startup({"content": "SECURITY_MANAGER=true\n"})
+
+    assert (status, verdict) == ("MANUAL", None)
+    assert "SECURITY_MANAGER" in record["message"]

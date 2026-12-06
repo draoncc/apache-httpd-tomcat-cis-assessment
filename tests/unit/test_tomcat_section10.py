@@ -636,6 +636,9 @@ def test_tomcat_10_1_strict_servlet_compliance_is_still_a_system_property():
 STRICT = "org.apache.catalina.STRICT_SERVLET_COMPLIANCE"
 SETENV = f"{BASE}/bin/setenv.sh"
 HOME_SETENV = "/opt/tomcat/apache-tomcat-10.1.34/bin/setenv.sh"
+CATALINA_PROPERTIES = f"{CONF}/catalina.properties"
+ENV_FILE = "/etc/sysconfig/tomcat-app1"
+CATALINA_RUN = ["/opt/tomcat/bin/catalina.sh", "run"]
 
 
 def _stopped(files=None, startup=None, version="10.1.60"):
@@ -658,7 +661,7 @@ def test_stopped_instance_flags_come_from_its_setenv_sh():
 
     assert record["status"] == "MANUAL"
     assert record["evidence"]["properties"] == {STRICT: "true"}
-    assert record["evidence"]["sources"] == [SETENV]
+    assert record["evidence"]["sources"] == [SETENV, CATALINA_PROPERTIES]
 
 
 def test_stopped_instance_reads_catalina_home_setenv_without_a_base_one():
@@ -672,7 +675,7 @@ def test_stopped_instance_reads_catalina_home_setenv_without_a_base_one():
     record = _record(bundle, "10.6")
 
     assert record["evidence"]["properties"] == {STRICT: "true"}
-    assert record["evidence"]["sources"] == [HOME_SETENV]
+    assert record["evidence"]["sources"] == [HOME_SETENV, CATALINA_PROPERTIES]
 
 
 def test_stopped_instance_flags_come_from_its_unit():
@@ -684,14 +687,102 @@ def test_stopped_instance_flags_come_from_its_unit():
     record = _record(_stopped(startup=startup), "10.6")
 
     assert record["evidence"]["properties"] == {STRICT: "false"}
-    assert record["evidence"]["sources"] == ["unit Environment", "unit ExecStart"]
+    assert record["evidence"]["sources"] == [
+        "unit Environment",
+        "unit ExecStart",
+        CATALINA_PROPERTIES,
+    ]
+
+
+def test_stopped_instance_flags_come_from_its_units_environment_files():
+    startup = {"exec": CATALINA_RUN, "environment": {}, "environment_files": [ENV_FILE]}
+    env = f'# JAVA_OPTS="-D{STRICT}=false"\nJAVA_OPTS="-Xmx1g -D{STRICT}=true"\n'
+    bundle = _stopped({ENV_FILE: {"content": env}}, startup)
+
+    record = _record(bundle, "10.6")
+
+    assert verdict_of(record) == ("MANUAL", "PASS")
+    assert record["evidence"]["properties"] == {STRICT: "true"}
+    assert record["evidence"]["sources"] == [
+        ENV_FILE,
+        "unit ExecStart",
+        CATALINA_PROPERTIES,
+    ]
+
+
+def test_missing_environment_file_sets_no_flag():
+    startup = {"exec": CATALINA_RUN, "environment": {}, "environment_files": [ENV_FILE]}
+    bundle = _stopped({ENV_FILE: {"error": f"file not found: {ENV_FILE}"}}, startup)
+
+    record = _record(bundle, "10.6")
+
+    assert verdict_of(record) == ("MANUAL", "FAIL")
+    assert record["evidence"]["not_inspected"] == []
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {ENV_FILE: {"error": "Permission denied"}},
+        {},  # not collected
+    ],
+)
+def test_flag_unset_beside_an_uninspected_environment_file_not_judged(files):
+    startup = {"exec": CATALINA_RUN, "environment": {}, "environment_files": [ENV_FILE]}
+
+    record = _record(_stopped(files, startup), "10.6")
+
+    assert verdict_of(record) == ("MANUAL", None)
+    assert record["evidence"]["not_inspected"] == [ENV_FILE]
+    assert ENV_FILE in record["message"]
+
+
+def test_flag_set_beside_an_uninspected_environment_file_judged():
+    startup = {"exec": CATALINA_RUN, "environment": {}, "environment_files": [ENV_FILE]}
+    files = {
+        ENV_FILE: {"error": "Permission denied"},
+        SETENV: {"content": f"CATALINA_OPTS=-D{STRICT}=false\n"},
+    }
+
+    assert verdict_of(_record(_stopped(files, startup), "10.6")) == ("MANUAL", "FAIL")
+
+
+# Tomcat sets every catalina.properties entry as a system property, over
+# the JVM's own.
+def test_catalina_properties_sets_a_flag_of_a_running_instance():
+    bundle = config_bundle(
+        jvm_args=["java", f"-D{STRICT}=false"],
+        conf={"catalina.properties": f"{STRICT}=true\n"},
+    )
+
+    record = _record(bundle, "10.6")
+
+    assert verdict_of(record) == ("MANUAL", "PASS")
+    assert record["evidence"]["sources"] == ["JVM arguments", CATALINA_PROPERTIES]
+
+
+def test_flag_unset_beside_an_unreadable_catalina_properties_not_judged():
+    bundle = config_bundle(jvm_args=["java"], version="9.0.98")
+    bundle["instances"][0]["files"][CATALINA_PROPERTIES] = {
+        "error": "Permission denied"
+    }
+
+    for control_id in ("10.6", "10.7", "10.8"):
+        record = _record(bundle, control_id)
+        assert verdict_of(record) == ("MANUAL", None), control_id
+        assert record["evidence"]["not_inspected"] == [CATALINA_PROPERTIES]
 
 
 def test_stopped_instance_without_startup_config_says_so():
     record = _record(_stopped(), "10.6")
 
     assert record["status"] == "MANUAL"
-    assert record["evidence"] == {"running": False, "properties": None, "sources": []}
+    assert record["evidence"] == {
+        "running": False,
+        "properties": None,
+        "sources": [],
+        "not_inspected": [],
+    }
     assert "not running" in record["message"]
 
 

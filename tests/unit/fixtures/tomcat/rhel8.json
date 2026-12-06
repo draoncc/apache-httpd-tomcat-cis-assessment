@@ -82,6 +82,12 @@
                 }
             },
             "files": {
+                "/etc/sysconfig/tomcat-app2": {
+                    "content": "# Overridden by bin/setenv.sh.\nCATALINA_OPTS=-Dorg.apache.catalina.STRICT_SERVLET_COMPLIANCE=false\n"
+                },
+                "/etc/sysconfig/tomcat-app2-absent": {
+                    "error": "file not found: /etc/sysconfig/tomcat-app2-absent"
+                },
                 "/opt/tomcat/apache-tomcat-10.1.34/bin/setenv.sh": {
                     "error": "file not found: /opt/tomcat/apache-tomcat-10.1.34/bin/setenv.sh"
                 },
@@ -143,6 +149,10 @@
                 "environment": {
                     "JAVA_OPTS": "-XX:-UsePerfData"
                 },
+                "environment_files": [
+                    "/etc/sysconfig/tomcat-app2",
+                    "/etc/sysconfig/tomcat-app2-absent"
+                ],
                 "exec": [
                     "/opt/tomcat/apache-tomcat-10.1.34/bin/catalina.sh",
                     "run"
@@ -315,6 +325,7 @@
                 "environment": {
                     "JAVA_OPTS": "-XX:-UsePerfData"
                 },
+                "environment_files": [],
                 "exec": [
                     "/opt/tomcat/apache-tomcat-10.1.34/bin/catalina.sh",
                     "run"

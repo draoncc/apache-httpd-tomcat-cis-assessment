@@ -18,11 +18,17 @@ _RUNNING = ("active", "reloading")
 
 
 def _units(show):
-    """Property dicts per unit from `systemctl show` output."""
+    """Property dicts per unit from `systemctl show` output; its
+    `EnvironmentFiles`, one line per file, as a list of paths."""
     for block in show.split("\n\n"):
-        props = dict(ln.split("=", 1) for ln in block.splitlines() if "=" in ln)
+        props, files = {}, []
+        for key, value in (ln.split("=", 1) for ln in block.splitlines() if "=" in ln):
+            if key == "EnvironmentFiles":
+                files.append(value.rsplit(" (ignore_errors=", 1)[0])
+            else:
+                props[key] = value
         if "Id" in props:
-            yield props
+            yield props | {"EnvironmentFiles": files}
 
 
 def _exec_start(value):
@@ -57,7 +63,7 @@ def candidates(show, ps):
     """Candidate instances: Tomcat units, then Tomcat JVMs outside them.
 
     `show` is `systemctl show --property=Id,ActiveState,MainPID,ExecStart,
-    Environment <units>`; `ps` is `ps -e -ww -o pid=,args=`.
+    Environment,EnvironmentFiles <units>`; `ps` is `ps -e -ww -o pid=,args=`.
     """
     found = []
     for props in _units(show):
@@ -73,6 +79,7 @@ def candidates(show, ps):
                 "exec": argv,
                 "environment": environment,
                 "options": _environment(props.get("Environment"), _OPTIONS),
+                "environment_files": props["EnvironmentFiles"],
             }
         )
     # A JVM is its unit's by MainPID, or by CATALINA_BASE when MainPID is a
@@ -98,6 +105,7 @@ def candidates(show, ps):
                     "exec": argv,
                     "environment": {},
                     "options": {},
+                    "environment_files": [],
                 }
             )
     return found
