@@ -442,11 +442,150 @@ def test_include_under_false_ifmodule_does_not_count():
     assert _trace_status(config, includes) == "PASS"
 
 
+DEFINES = RUN_CFG + "Define: FOREGROUND\nDefine: SSL=on\nDefine: DUMP_RUN_CFG\n"
+
+
+def _cond(container, condition, *parts):
+    return f"<{container} {condition}>\n" + "".join(parts) + f"</{container}>\n"
+
+
+def _conditional_status(config, includes=None):
+    """5.8 status with defines FOREGROUND and SSL, httpd 2.4.62 (`_bundle`)."""
+    run_cfg = {"rc": 0, "stdout": DEFINES, "stderr": ""}
+    return _record(config, "5.8", includes, modules=MODULES, run_cfg=run_cfg)["status"]
+
+
+@pytest.mark.parametrize("condition", ["FOREGROUND", "SSL", "!NEVER", "!DUMP_RUN_CFG"])
+def test_directive_in_holding_ifdefine_counts(condition):
+    config = _cond("IfDefine", condition, "TraceEnable off\n")
+
+    assert _conditional_status(config) == "PASS"
+
+
+@pytest.mark.parametrize("condition", ["NEVER", "!FOREGROUND", "DUMP_RUN_CFG"])
+def test_directive_in_false_ifdefine_does_not_count(condition):
+    false = _cond("IfDefine", condition, "TraceEnable off\n")
+    overridden = "TraceEnable off\n" + _cond("IfDefine", condition, "TraceEnable on\n")
+
+    assert _conditional_status(false) == "FAIL"
+    assert _conditional_status(overridden) == "PASS"
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "2.4.62",
+        "= 2.4.62",
+        "== 2.4.62",
+        "!= 2.4",
+        "> 2.4",
+        ">= 2.4.62",
+        "< 2.5",
+        "<= 2.4.62",
+        "~ ^2\\.4",
+        "/^2\\.4\\./",
+        "= /62$/",
+        '"/^2\\.4/"',
+        "!~ ^2\\.2",
+    ],
+)
+def test_directive_in_holding_ifversion_counts(condition):
+    config = _cond("IfVersion", condition, "TraceEnable off\n")
+
+    assert _conditional_status(config) == "PASS"
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "2.4",
+        "= 2.2",
+        "== 2.4.61",
+        "!= 2.4.62",
+        "> 2.4.62",
+        ">= 2.5",
+        "< 2.4",
+        "<= 2.2.34",
+        "~ ^2\\.2",
+        "/^2\\.2/",
+        "!~ ^2\\.4",
+    ],
+)
+def test_directive_in_false_ifversion_does_not_count(condition):
+    false = _cond("IfVersion", condition, "TraceEnable off\n")
+    overridden = "TraceEnable off\n" + _cond("IfVersion", condition, "TraceEnable on\n")
+
+    assert _conditional_status(false) == "FAIL"
+    assert _conditional_status(overridden) == "PASS"
+
+
+LEGACY = _cond("IfVersion", "< 2.4", "Order deny,allow\nDeny from all\n")
+
+
+def test_legacy_httpd22_access_block_does_not_count():
+    current = _cond("IfVersion", ">= 2.4", "Require all denied\n")
+
+    assert _status(f"<Directory />\n{LEGACY}{current}</Directory>\n", "4.1") == "PASS"
+    assert _status(f"<Directory />\n{LEGACY}</Directory>\n", "4.1") == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("outer", "inner", "status"),
+    [
+        (("IfModule", "ssl_module"), ("IfDefine", "SSL"), "PASS"),
+        (("IfDefine", "SSL"), ("IfVersion", ">= 2.4"), "PASS"),
+        (("IfVersion", ">= 2.4"), ("IfModule", "ssl_module"), "PASS"),
+        (("IfModule", "ssl_module"), ("IfDefine", "NEVER"), "FAIL"),
+        (("IfDefine", "NEVER"), ("IfModule", "ssl_module"), "FAIL"),
+        (("IfVersion", "< 2.4"), ("IfDefine", "SSL"), "FAIL"),
+        (("IfDefine", "SSL"), ("IfVersion", "< 2.4"), "FAIL"),
+        (("IfModule", "rewrite_module"), ("IfVersion", ">= 2.4"), "FAIL"),
+    ],
+)
+def test_conditional_containers_nest(outer, inner, status):
+    config = _cond(*outer, _cond(*inner, "TraceEnable off\n"))
+
+    assert _conditional_status(config) == status
+
+
+def test_include_under_false_ifdefine_does_not_count():
+    config = "TraceEnable off\n" + _cond("IfDefine", "NEVER", "Include conf.d/t.conf\n")
+    includes = {3: ("/etc/httpd/conf.d/t.conf", "TraceEnable on\n")}
+
+    assert _conditional_status(config, includes) == "PASS"
+
+
+def test_ifversion_without_product_version_is_an_error():
+    bundle = _bundle(_cond("IfVersion", ">= 2.4", "TraceEnable off\n"))
+    bundle["instances"][0]["product_version"] = None
+
+    report = evaluate(bundle, {}, [], RUN)
+    [record] = [r for r in report["records"] if r["control_id"] == "5.8"]
+
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
+    assert "version" in record["message"]
+
+
+def test_ifdefine_without_run_settings_is_an_error():
+    failed = {"rc": 1, "stdout": "", "stderr": "AH00526: Syntax error"}
+    config = _cond("IfDefine", "SSL", "TraceEnable off\n")
+
+    record = _record(config, "5.8", run_cfg=failed)
+
+    assert (record["status"], record["verdict"]) == ("ERROR", None)
+    assert "AH00526" in record["message"]
+
+
 @pytest.mark.parametrize(
     "open_",
     [
-        "<IfDefine NOPE>",
-        "<IfVersion < 1.0>",
+        "<IfDefine A B>",
+        "<IfDefine !>",
+        "<IfVersion>",
+        "<IfVersion >> 2.4>",
+        "<IfVersion 2.x>",
+        "<IfVersion < 2.4 2.5>",
+        "<IfVersion ~ [>",
         "<IfFile /nonexistent>",
         "<IfDirective NoSuchDirective>",
         "<IfSection NoSuchSection>",

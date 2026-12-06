@@ -73,10 +73,16 @@ non-compliant virtual host fails the control.
 
 Only what httpd applies counts. `<IfModule x>` holds when module `x` is
 loaded (`httpd -M`), named by identifier (`ssl_module`) or source file
-(`mod_ssl.c`); `<IfModule !x>` when it isn't. Directives, sections and
+(`mod_ssl.c`); `<IfModule !x>` when it isn't. `<IfDefine X>` holds when
+httpd runs with `X` defined (the `Define:` lines of `httpd -t -D
+DUMP_RUN_CFG`, run with the unit's and command line's `-D` flags);
+`<IfDefine !X>` when it doesn't. `<IfVersion>` is compared with the
+instance's version (`httpd -V`) using mod_version's operators (`=`, `==`,
+`!=`, `<`, `<=`, `>`, `>=`) and regex forms (`~ regex`, `/regex/`), so
+legacy `<IfVersion < 2.4>` blocks don't count. Directives, sections and
 includes under a false container, or nested in one, count nowhere. Other
-conditional containers (`<IfDefine>`, `<IfVersion>`, `<IfFile>`,
-`<IfDirective>`, `<IfSection>`) are read as if their condition holds.
+conditional containers (`<IfFile>`, `<IfDirective>`, `<IfSection>`) and
+conditions the tool can't parse are read as if they hold.
 
 ### Installation (section 1)
 
