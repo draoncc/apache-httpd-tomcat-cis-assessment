@@ -1,7 +1,7 @@
 ---
 - name: Assert logging evidence collected from the distro httpd
   vars:
-    records: "{{ molecule_converge_report.records }}"
+    records: "{{ molecule_converge_report.records | selectattr('instance', 'eq', 'httpd.service') | list }}"
     status: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='status'))) }}"
     evidence: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='evidence'))) }}"
     verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
