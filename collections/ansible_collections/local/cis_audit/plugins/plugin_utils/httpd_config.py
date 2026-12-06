@@ -152,9 +152,9 @@ class _RunContext:
                 return True
             return bool(pattern.search(self._product_version)) != negated
         compare = _VERSION_OPS.get(op)
-        if compare is None or not (parsed := _version(wanted)):
+        if compare is None or not (parsed := version(wanted)):
             return True
-        actual = _version(self._product_version)
+        actual = version(self._product_version)
         if not actual:
             return True
         return compare(actual, parsed) != negated
@@ -189,7 +189,7 @@ _VERSION_OPS = {
 _VERSION_NUMBER = re.compile(r"(\d+)(?:\.(\d+)(?:\.(\d+))?)?")
 
 
-def _version(text):
+def version(text):
     """(major, minor, patch) like mod_version reads it, missing parts 0;
     None unless the whole text is `major[.minor[.patch]]`."""
     match = _VERSION_NUMBER.fullmatch(text)

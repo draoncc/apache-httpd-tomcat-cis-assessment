@@ -1,7 +1,6 @@
 """CIS section 10: Request Limits."""
 
-import re
-
+from ..httpd_config import version
 from ..report import Control
 from ._common import bounded, integer, size
 
@@ -14,16 +13,13 @@ POLICY_DEFAULTS = {
 }
 
 
-_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
-
-
 def _request_body_default(instance):
     """LimitRequestBody's default: 0 (unlimited) up to 2.4.53, 1 GiB from
     2.4.54 (httpd CHANGES); None when the instance's version is unknown."""
-    match = _VERSION.match(instance.evidence.get("product_version") or "")
-    if not match:
+    found = version(instance.evidence.get("product_version") or "")
+    if not found:
         return None
-    return 1073741824 if tuple(map(int, match.groups())) >= (2, 4, 54) else 0
+    return 1073741824 if found >= (2, 4, 54) else 0
 
 
 def _request_limit(name, default, low, policy_key, parse=integer):
