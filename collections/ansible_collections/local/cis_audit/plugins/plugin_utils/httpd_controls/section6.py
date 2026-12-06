@@ -129,18 +129,44 @@ def _error_log(instance):
     return Outcome("PASS", evidence, "Error log and LogLevel are configured")
 
 
+def _judge_syslog(evidence):
+    """(verdict, finding) for CIS 6.2 from its evidence."""
+    contexts = evidence["contexts"]
+    files = [c["context"] for c in contexts if not c["syslog"] and not c["piped"]]
+    if files:
+        return (
+            "FAIL",
+            f"{len(files)} of {len(contexts)} context(s) don't log errors to"
+            f" syslog: {', '.join(files)}",
+        )
+    piped = [c["context"] for c in contexts if c["piped"]]
+    if piped:
+        return None, f"can't judge where a piped ErrorLog goes: {', '.join(piped)}"
+    return "PASS", "every context logs errors to syslog"
+
+
 def _syslog_error_log(instance):
     contexts = []
     for label, scope in _contexts(instance):
         target, error_log = _error_log_of(instance, scope)
         syslog = target.lower().startswith("syslog")
-        contexts.append({"context": label, "ErrorLog": error_log, "syslog": syslog})
+        contexts.append(
+            {
+                "context": label,
+                "ErrorLog": error_log,
+                "syslog": syslog,
+                "piped": target.startswith("|"),
+            }
+        )
     using = sum(c["syslog"] for c in contexts)
+    evidence = {"contexts": contexts}
+    verdict, finding = _judge_syslog(evidence)
     return Outcome(
         "MANUAL",
-        {"contexts": contexts},
+        evidence,
         f"Verify error logging goes to a syslog facility; {using} of"
-        f" {len(contexts)} context(s) log to syslog",
+        f" {len(contexts)} context(s) log to syslog; {finding}",
+        verdict,
     )
 
 
@@ -202,6 +228,10 @@ def _access_log(instance, scope, directive):
         "target": directive.args[0] if directive.args else "",
         "format": fmt,
         "missing": _missing_tokens(fmt),
+        # `env=` / `expr=` log only some requests.
+        "conditional": any(
+            a.lower().startswith(("env=", "expr=")) for a in directive.args[2:]
+        ),
     }
 
 
@@ -217,6 +247,30 @@ def _context_access_logs(instance, scope):
     return logs + instance.all_directives("GlobalLog")
 
 
+def _judge_access_logs(evidence):
+    """(verdict, finding) for CIS 6.3 from its evidence."""
+    failed = []
+    for c in evidence["contexts"]:
+        if not c["logs"]:
+            failed.append(f"{c['context']}: no access log")
+        failed += [
+            f"{c['context']}: {log['target']} lacks {', '.join(log['missing'])}"
+            for log in c["logs"]
+            if log["missing"]
+        ]
+    if failed:
+        return "FAIL", "; ".join(failed)
+    conditional = [
+        f"{c['context']}: {log['target']}"
+        for c in evidence["contexts"]
+        for log in c["logs"]
+        if log["conditional"]
+    ]
+    if conditional:
+        return None, f"can't judge a conditional access log: {', '.join(conditional)}"
+    return "PASS", "every context has an access log with CIS tokens"
+
+
 def _access_logs(instance):
     contexts = []
     for label, scope in _contexts(instance):
@@ -230,12 +284,15 @@ def _access_logs(instance):
     incomplete = sum(
         1 for c in contexts if not c["logs"] or any(log["missing"] for log in c["logs"])
     )
+    evidence = {"contexts": contexts}
+    verdict, finding = _judge_access_logs(evidence)
     return Outcome(
         "MANUAL",
-        {"contexts": contexts},
+        evidence,
         "Verify each context's access log target and format; "
         f"{incomplete} of {len(contexts)} context(s) lack an access log or"
-        " CIS format tokens",
+        f" CIS format tokens; {finding}",
+        verdict,
     )
 
 
@@ -365,6 +422,33 @@ def _real_paths(instance, paths):
     return dict(zip(asked, result["stdout"].splitlines(), strict=False))
 
 
+def _judge_rotation(evidence):
+    """(verdict, finding) for CIS 6.4 from its evidence."""
+    minimum = evidence["retention_days_min"]
+    files = evidence["files"]
+    if not files:
+        return None, "can't judge: no log is a file"
+    unmatched = [f["path"] for f in files if f["rotation"] is None]
+    short = [
+        f["path"]
+        for f in files
+        if f["rotation"]
+        and f["rotation"]["retention_days"] is not None
+        and f["rotation"]["retention_days"] < minimum
+    ]
+    failed = []
+    if unmatched:
+        failed.append(f"no logrotate rule: {', '.join(unmatched)}")
+    if short:
+        failed.append(f"keep less than {minimum} days: {', '.join(short)}")
+    if failed:
+        return "FAIL", "; ".join(failed)
+    unknown = [f["path"] for f in files if f["rotation"]["retention_days"] is None]
+    if unknown:
+        return None, f"can't judge a rule without a period: {', '.join(unknown)}"
+    return "PASS", f"every log file keeps {minimum} days or more"
+
+
 def _log_rotation(instance):
     targets = _log_targets(instance)
     rules = _logrotate_rules(instance.evidence.get("files", {}))
@@ -395,12 +479,16 @@ def _log_rotation(instance):
         for log in logs
         if log["rotation"] and (log["rotation"]["retention_days"] or 0) < minimum
     )
+    evidence = {"files": logs, "not_files": not_files, "retention_days_min": minimum}
+    verdict, finding = _judge_rotation(evidence)
     return Outcome(
         "MANUAL",
-        {"files": logs, "not_files": not_files, "retention_days_min": minimum},
+        evidence,
         f"Verify every log, each virtual host's too, rotates keeping {minimum}"
         f" days or more; {unmatched} of {len(logs)} log file(s) match no"
-        f" logrotate rule, {short} keep less than {minimum} days{note}",
+        f" logrotate rule, {short} keep less than {minimum} days{note};"
+        f" {finding}",
+        verdict,
     )
 
 
