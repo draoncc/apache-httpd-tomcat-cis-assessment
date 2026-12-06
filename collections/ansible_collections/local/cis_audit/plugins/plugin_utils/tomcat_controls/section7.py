@@ -44,12 +44,12 @@ def _app_logging(instance):
     return common.unless_inspected(outcome, apps)
 
 
-def _logging_files(instance):
-    """conf/logging.properties and every application's own."""
+def _logging_files(instance, apps):
+    """conf/logging.properties and every one of the `apps`' own that is read."""
     paths = [common.base_path(instance, "conf", "logging.properties")]
     paths += [
         p
-        for p in (a.file("logging") for a in _inspected(common.applications(instance)))
+        for p in (a.file("logging") for a in _inspected(apps))
         if common.exists(instance, p)
     ]
     return paths
@@ -60,8 +60,9 @@ def _is_off(props, key):
 
 
 def _file_handler(instance):
+    apps = common.applications(instance)
     files, failing = {}, []
-    for path in _logging_files(instance):
+    for path in _logging_files(instance, apps):
         props = common.properties_file(instance, path)
         handlers = config.handlers(props)
         file_handlers = [h for h in handlers if h.endswith("FileHandler")]
@@ -71,8 +72,10 @@ def _file_handler(instance):
             failing.append(path)
     evidence = {"files": files, "failing": failing}
     if failing:
-        return Outcome("FAIL", evidence, "Logging without a file handler, or off")
-    return Outcome("PASS", evidence, "Every logging.properties logs to a file")
+        outcome = Outcome("FAIL", evidence, "Logging without a file handler, or off")
+    else:
+        outcome = Outcome("PASS", evidence, "Every logging.properties logs to a file")
+    return common.unless_inspected(outcome, apps)
 
 
 def _app_contexts(apps, instance):
@@ -159,11 +162,11 @@ def _pattern(instance):
     return common.unless_inspected(outcome, apps)
 
 
-def _log_dirs(instance):
+def _log_dirs(instance, apps):
     base = instance.evidence.get("catalina_base")
     home = instance.evidence.get("catalina_home")
     dirs = []
-    for path in _logging_files(instance):
+    for path in _logging_files(instance, apps):
         props = common.properties_file(instance, path)
         for directory in config.file_handler_dirs(props, base, home).values():
             if directory not in dirs:
@@ -185,13 +188,18 @@ def _secure_dir(stat, owner, group):
 def _log_dir_location(instance):
     # As section 4: the config owner (policy) and the service group; a root
     # service account FAILs and no group is compared.
+    apps = common.applications(instance)
+    return common.unless_inspected(_log_dir_outcome(instance, apps), apps)
+
+
+def _log_dir_outcome(instance, apps):
     owner = instance.policy["config_owner"]
     account = common.service_account_of(instance)
     root = common.root_finding(account)
     group = None if root else account["group"]
     dirs = [
         {"dir": d} | common.stat(instance, d) | {"secure": False}
-        for d in _log_dirs(instance)
+        for d in _log_dirs(instance, apps)
     ]
     for entry in dirs:
         entry["secure"] = bool(_secure_dir(entry, owner, group))
