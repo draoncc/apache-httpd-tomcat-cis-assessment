@@ -444,6 +444,25 @@ def test_descriptor_logs_only_the_application_of_its_own_host():
     assert [a["location"] for a in record["evidence"]["apps"]] == [app_location("shop")]
 
 
+def test_server_xml_context_logs_its_own_application():
+    host = '<Context path="/shop" docBase="shop" logEffectiveWebXml="true"/>'
+    apps = {"shop": {"web": _web('metadata-complete="true"')}}
+
+    assert _status(config_bundle(_server(host=host), apps=apps), "10.18") == "PASS"
+
+
+def test_server_xml_context_logs_no_other_application():
+    host = '<Context path="/blog" docBase="/srv/blog" logEffectiveWebXml="true"/>'
+    apps = {"shop": {"web": _web('metadata-complete="true"')}}
+    bundle = config_bundle(_server(host=host), apps=apps, doc_bases=["/srv/blog"])
+
+    record = _record(bundle, "10.18")
+
+    logged = {a["app"]: a["log_effective_web_xml"] for a in record["evidence"]["apps"]}
+    assert record["status"] == "FAIL"
+    assert logged == {"shop": False, "blog": True}
+
+
 def test_descriptor_of_no_deployed_application_logs_none():
     # ghost.xml defines no application found; it says nothing of shop.
     apps = {"shop": {"web": _web('metadata-complete="true"')}}

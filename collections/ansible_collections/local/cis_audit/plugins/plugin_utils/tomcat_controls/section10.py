@@ -375,32 +375,23 @@ def _force_ssl(instance):
     )
 
 
-def _context_sources(instance):
-    """(file, application name or None, <Context> root) for every context
-    Tomcat reads: server.xml's <Context> elements, then each context file
-    (`context_sources`) with its application's name."""
-    server = instance.evidence["path"]
-    for context in instance.server_xml.getroot().iter("Context"):
-        yield server, common.context_name(context.get("path")), context
-    for path, app in common.context_sources(instance):
-        yield path, app and app.name, common.xml(instance, path)
-
-
 def _context_attribute(attribute, elements=("Context",), allowed=None):
     def check(instance):
         exempt = instance.policy[allowed] if allowed else []
         on = []
         files = []
-        for path, app, root in _context_sources(instance):
-            if path not in files:
-                files.append(path)
-            if app in exempt:
+        for source in common.context_sources(instance):
+            if source.path not in files:
+                files.append(source.path)
+            if source.name in exempt:
                 continue
+            root = source.root(instance)
             for name in elements:
                 for e in common.elements(root, name):
                     if common.is_true(e.get(attribute)):
                         on.append(
-                            common.location(path, e) | {attribute: e.get(attribute)}
+                            common.location(source.path, e)
+                            | {attribute: e.get(attribute)}
                         )
         evidence = {"files": files, "on": on}
         if exempt:
@@ -480,15 +471,15 @@ def _security_listener(instance):
 
 
 def _logged(sources, instance, app):
-    """Whether conf/context.xml or a context.xml of `app` (`sources`, as
-    `context_sources` gives) sets logEffectiveWebXml. A descriptor of no
-    application found logs none."""
-    shared = common.base_path(instance, "conf", "context.xml")
-    for path, owner in sources:
-        if owner != app and path != shared:
+    """Whether a <Context> configuring `app` (`sources`, as `context_sources`
+    gives: conf/context.xml, its server.xml <Context>, descriptor or own
+    context.xml) sets logEffectiveWebXml. A descriptor of no application
+    found logs none."""
+    for source in sources:
+        if not source.configures(app):
             continue
-        tree = common.xml(instance, path, optional=True)
-        if tree is not None and common.is_true(tree.get("logEffectiveWebXml")):
+        root = source.root(instance, optional=True)
+        if root is not None and common.is_true(root.get("logEffectiveWebXml")):
             return True
     return False
 
