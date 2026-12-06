@@ -483,6 +483,31 @@ def test_application_deeper_in_an_app_base_is_judged_at_its_doc_base():
     assert record["evidence"]["apps"][0]["location"] == deep
 
 
+def test_application_of_a_server_xml_context_is_judged_at_its_doc_base():
+    host = '<Context path="/shop" docBase="/srv/shop-app"/>'
+    bundle = config_bundle(
+        _server(host=host),
+        files={app_file("/srv/shop-app", "web"): {"content": _web()}},
+        doc_bases=["/srv/shop-app"],
+    )
+
+    record = _record(bundle, "10.18")
+
+    assert record["status"] == "FAIL"
+    assert record["evidence"]["apps"] == [
+        record["evidence"]["apps"][0] | {"app": "shop", "location": "/srv/shop-app"}
+    ]
+
+
+def test_server_xml_context_in_the_app_base_is_that_application():
+    host = '<Context path="/shop" docBase="shop"/>'
+    apps = {"shop": {"web": _web('metadata-complete="true"')}}
+
+    record = _record(config_bundle(_server(host=host), apps=apps), "10.18")
+
+    assert [a["location"] for a in record["evidence"]["apps"]] == [app_location("shop")]
+
+
 def test_war_is_not_inspected_for_10_18():
     record = _record(config_bundle(apps={"shop": COMPLETE, "api.war": {}}), "10.18")
 

@@ -375,19 +375,13 @@ def _force_ssl(instance):
     )
 
 
-def _app_of_path(context_path):
-    """Application a server.xml <Context path> names (Tomcat's base name:
-    "" is ROOT, "/a/b" is a#b)."""
-    return (context_path or "").strip("/").replace("/", "#") or "ROOT"
-
-
 def _context_sources(instance):
     """(file, application name or None, <Context> root) for every context
     Tomcat reads: server.xml's <Context> elements, then each context file
     (`context_sources`) with its application's name."""
     server = instance.evidence["path"]
     for context in instance.server_xml.getroot().iter("Context"):
-        yield server, _app_of_path(context.get("path")), context
+        yield server, common.context_name(context.get("path")), context
     for path, app in common.context_sources(instance):
         yield path, app and app.name, common.xml(instance, path)
 

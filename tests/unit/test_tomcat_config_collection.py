@@ -149,6 +149,31 @@ def test_doc_bases_outside_every_app_base_are_listed():
     ]
 
 
+CONTEXTS = """<Server>
+  <Service name="Catalina">
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps">
+        <Context path="/legacy" docBase="/srv/legacy"/>
+        <Context path="/old" docBase="../old"/>
+        <Context path="/in" docBase="in"/>
+        <Context path="/none"/>
+      </Host>
+    </Engine>
+  </Service>
+</Server>
+"""
+
+
+def test_doc_bases_of_server_xml_contexts_are_listed():
+    server = {"content": base64.b64encode(CONTEXTS.encode()).decode()}
+
+    # docBase relative to the Host's appBase; one in it is listed there.
+    assert tomcat_doc_bases(PATHS, server, {"results": []}) == [
+        f"{BASE}/old",
+        "/srv/legacy",
+    ]
+
+
 def test_no_config_paths_without_catalina_base():
     skipped = {"skipped": True}
 

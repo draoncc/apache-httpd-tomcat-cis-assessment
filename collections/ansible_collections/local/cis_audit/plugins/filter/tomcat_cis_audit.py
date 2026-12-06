@@ -204,11 +204,19 @@ def tomcat_descriptor_paths(paths, descriptors):
 
 
 def tomcat_doc_bases(paths, server_xml, descriptors):
-    """docBases of the slurped context descriptors (`descriptors`) outside
-    every Host's appBase, each once; see plugin_utils/tomcat_config.py
-    `external_doc_base`. Unreadable descriptors are left out."""
+    """docBases of server.xml's <Context> elements and of the slurped context
+    descriptors (`descriptors`) the appBase listings miss, each once; see
+    plugin_utils/tomcat_config.py `external_doc_base`. Unreadable
+    descriptors are left out."""
     hosts = _app_bases(server_xml, paths)
     found = set()
+    if hosts:
+        found |= {
+            doc_base
+            for _, _, doc_base in tomcat_config.server_doc_bases(
+                _xml_root(server_xml), paths["base"], paths["home"], hosts
+            )
+        }
     for result in descriptors.get("results", []):
         root = _xml_root(result)
         if root is None:
