@@ -407,7 +407,9 @@ def _judge_properties(unsafe):
     return judge
 
 
-def _strict_servlet(properties):
+def _flags_on(properties):
+    """Boolean flags CIS wants true: wrong unless true (each defaults to
+    false)."""
     return {
         name: f"is {value or 'not set'}, not true"
         for name, value in properties.items()
@@ -672,11 +674,13 @@ def _web_xml_settings(instance):
 
 
 _STRICT_SERVLET = _jvm_properties(
-    _judge_properties(_strict_servlet),
+    _judge_properties(_flags_on),
     "org.apache.catalina.STRICT_SERVLET_COMPLIANCE",
 )
+# CIS 10.7 (Tomcat 9): -D...RECYCLE_FACADES=true makes Tomcat recycle
+# (discard) request and response facades; the default is false.
 _TOMCAT_9_FACADES = _jvm_properties(
-    _judge_properties(_flags_off),
+    _judge_properties(_flags_on),
     "org.apache.catalina.connector.RECYCLE_FACADES",
 )
 _TOMCAT_9_DELIMITERS = _jvm_properties(
