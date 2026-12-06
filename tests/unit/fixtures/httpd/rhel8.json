@@ -59,6 +59,21 @@
                 "/opt/web2/conf/httpd.conf"
             ],
             "binary": "/opt/web2/bin/httpd",
+            "binary_trust": {
+                "binary": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web2/bin/httpd"
+                },
+                "directory": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web2/bin"
+                },
+                "refused": null
+            },
             "commands": {
                 "dirs": {
                     "argv": [
@@ -277,6 +292,97 @@
         },
         {
             "account": {
+                "group": null,
+                "user": null
+            },
+            "args": [
+                "-DFOREGROUND",
+                "-f",
+                "/opt/web4/conf/httpd.conf"
+            ],
+            "binary": "/opt/web4/bin/httpd",
+            "binary_trust": {
+                "binary": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "nobody",
+                    "path": "/opt/web4/bin/httpd"
+                },
+                "directory": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web4/bin"
+                },
+                "refused": "/opt/web4/bin/httpd is owned by nobody, not root"
+            },
+            "commands": {
+                "package": {
+                    "argv": [
+                        "rpm",
+                        "-qf",
+                        "/opt/web4/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web4/bin/httpd is not owned by any package"
+                },
+                "package_signature": {
+                    "argv": [
+                        "rpm",
+                        "-q",
+                        "--qf",
+                        "%{RSAHEADER:pgpsig}\\n",
+                        "-f",
+                        "/opt/web4/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web4/bin/httpd is not owned by any package"
+                },
+                "package_verify": {
+                    "argv": [
+                        "rpm",
+                        "-V",
+                        "-f",
+                        "/opt/web4/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web4/bin/httpd is not owned by any package"
+                }
+            },
+            "files": {
+                "/etc/login.defs": {
+                    "content": "#\n# Please note that the parameters in this configuration file control the\n# behavior of the tools from the shadow-utils component. None of these\n# tools uses the PAM mechanism, and the utilities that use PAM (such as the\n# passwd command) should therefore be configured elsewhere. Refer to\n# /etc/pam.d/system-auth for more information.\n#\n\n# *REQUIRED*\n#   Directory where mailboxes reside, _or_ name of file, relative to the\n#   home directory.  If you _do_ define both, MAIL_DIR takes precedence.\n#   QMAIL_DIR is for Qmail\n#\n#QMAIL_DIR\tMaildir\nMAIL_DIR\t/var/spool/mail\n#MAIL_FILE\t.mail\n\n# Default initial \"umask\" value used by login(1) on non-PAM enabled systems.\n# Default \"umask\" value for pam_umask(8) on PAM enabled systems.\n# UMASK is also used by useradd(8) and newusers(8) to set the mode for new\n# home directories if HOME_MODE is not set.\n# 022 is the default value, but 027, or even 077, could be considered\n# for increased privacy. There is no One True Answer here: each sysadmin\n# must make up their mind.\nUMASK\t\t022\n\n# HOME_MODE is used by useradd(8) and newusers(8) to set the mode for new\n# home directories.\n# If HOME_MODE is not set, the value of UMASK is used to create the mode.\nHOME_MODE\t0700\n\n# Password aging controls:\n#\n#\tPASS_MAX_DAYS\tMaximum number of days a password may be used.\n#\tPASS_MIN_DAYS\tMinimum number of days allowed between password changes.\n#\tPASS_MIN_LEN\tMinimum acceptable password length.\n#\tPASS_WARN_AGE\tNumber of days warning given before a password expires.\n#\nPASS_MAX_DAYS\t99999\nPASS_MIN_DAYS\t0\nPASS_MIN_LEN\t5\nPASS_WARN_AGE\t7\n\n#\n# Min/max values for automatic uid selection in useradd\n#\nUID_MIN                  1000\nUID_MAX                 60000\n# System accounts\nSYS_UID_MIN               201\nSYS_UID_MAX               999\n\n#\n# Min/max values for automatic gid selection in groupadd\n#\nGID_MIN                  1000\nGID_MAX                 60000\n# System accounts\nSYS_GID_MIN               201\nSYS_GID_MAX               999\n\n#\n# If defined, this command is run when removing a user.\n# It should remove any at/cron/print jobs etc. owned by\n# the user to be removed (passed as the first argument).\n#\n#USERDEL_CMD\t/usr/sbin/userdel_local\n\n#\n# If useradd should create home directories for users by default\n# On RH systems, we do. This option is overridden with the -m flag on\n# useradd command line.\n#\nCREATE_HOME\tyes\n\n# This enables userdel to remove user groups if no members exist.\n#\nUSERGROUPS_ENAB yes\n\n#\n# If set to SHA256, SHA256-based algorithm will be used for encrypting password\n# If set to SHA512, SHA512-based algorithm will be used for encrypting password\n# If set to BCRYPT, BCRYPT-based algorithm will be used for encrypting password\n#\nENCRYPT_METHOD SHA512\n\n#\n# Only works if ENCRYPT_METHOD is set to SHA256 or SHA512.\n#\n# Define the number of SHA rounds.\n# With a lot of rounds, it is more difficult to brute-force the password.\n# However, more CPU resources will be needed to authenticate users if\n# this value is increased.\n#\n# The values must be within the 1000-999999999 range.\n#\nSHA_CRYPT_MAX_ROUNDS 5000\n\n"
+                },
+                "/etc/logrotate.conf": {
+                    "content": "# see \"man logrotate\" for details\n# rotate log files weekly\nweekly\n\n# keep 4 weeks worth of backlogs\nrotate 4\n\n# create new (empty) log files after rotating old ones\ncreate\n\n# use date as a suffix of the rotated file\ndateext\n\n# uncomment this if you want your log files compressed\n#compress\n\n# RPM packages drop log rotation information into this directory\ninclude /etc/logrotate.d\n\n# system-specific logs may be also be configured here.\n"
+                },
+                "/etc/logrotate.d/btmp": {
+                    "content": "# no packages own btmp -- we'll rotate it here\n/var/log/btmp {\n    missingok\n    monthly\n    create 0660 root utmp\n    rotate 1\n}\n"
+                },
+                "/etc/logrotate.d/dnf": {
+                    "content": "/var/log/hawkey.log {\n    missingok\n    notifempty\n    rotate 4\n    weekly\n    create\n}\n"
+                },
+                "/etc/logrotate.d/httpd": {
+                    "content": "/var/log/httpd/*log {\n    missingok\n    notifempty\n    sharedscripts\n    delaycompress\n    postrotate\n        /bin/systemctl reload httpd.service > /dev/null 2>/dev/null || true\n    endscript\n}\n"
+                },
+                "/etc/logrotate.d/subscription-manager": {
+                    "content": "/var/log/rhsm/*.log {\n    missingok\n    notifempty\n    sharedscripts\n    copytruncate\n}\n"
+                },
+                "/etc/logrotate.d/wtmp": {
+                    "content": "# no packages own wtmp -- we'll rotate it here\n/var/log/wtmp {\n    missingok\n    monthly\n    create 0664 root utmp\n    minsize 1M\n    rotate 1\n}\n"
+                }
+            },
+            "name": "web4.service",
+            "path": "/opt/web4/conf/httpd.conf",
+            "product_version": null,
+            "running": false,
+            "unit": "web4.service"
+        },
+        {
+            "account": {
                 "group": "apache",
                 "user": "apache"
             },
@@ -284,6 +390,21 @@
                 "-DFOREGROUND"
             ],
             "binary": "/usr/sbin/httpd",
+            "binary_trust": {
+                "binary": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/usr/sbin/httpd"
+                },
+                "directory": {
+                    "group": "root",
+                    "mode": "0555",
+                    "owner": "root",
+                    "path": "/usr/sbin"
+                },
+                "refused": null
+            },
             "certificate_verify": [
                 {
                     "argv": [
@@ -297,7 +418,7 @@
                     "certificate": "/etc/pki/tls/certs/localhost.crt",
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "notAfter=Dec  6 02:20:42 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
+                    "stdout": "notAfter=Dec  6 03:18:26 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
                     "untrusted": [
                         "/etc/pki/tls/certs/localhost.crt"
                     ]
@@ -489,7 +610,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "    212 kernel                          httpd\n    213 kernel                          httpd\n    214 kernel                          httpd\n    215 kernel                          httpd\n    218 kernel                          httpd"
+                    "stdout": "    212 kernel                          httpd\n    213 kernel                          httpd\n    214 kernel                          httpd\n    215 kernel                          httpd\n    216 kernel                          httpd"
                 },
                 "run_cfg": {
                     "argv": [
@@ -501,7 +622,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -659,6 +780,21 @@
                 "/opt/web3/conf/httpd.conf"
             ],
             "binary": "/opt/web3/bin/httpd",
+            "binary_trust": {
+                "binary": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web3/bin/httpd"
+                },
+                "directory": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web3/bin"
+                },
+                "refused": null
+            },
             "commands": {
                 "dirs": {
                     "argv": [
@@ -789,13 +925,13 @@
                         "-o",
                         "pid=,label=,comm=",
                         "-p",
-                        "726",
+                        "856",
                         "--ppid",
-                        "726"
+                        "856"
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "    726 kernel                          httpd\n    727 kernel                          httpd\n    728 kernel                          httpd\n    729 kernel                          httpd"
+                    "stdout": "    856 kernel                          httpd\n    857 kernel                          httpd\n    858 kernel                          httpd\n    859 kernel                          httpd"
                 },
                 "run_cfg": {
                     "argv": [
@@ -826,7 +962,7 @@
                         "-o",
                         "user:64=,group:64=",
                         "-p",
-                        "726"
+                        "856"
                     ],
                     "rc": 0,
                     "stderr": "",
@@ -849,7 +985,7 @@
                         "-o",
                         "uid=",
                         "--ppid",
-                        "726"
+                        "856"
                     ],
                     "rc": 0,
                     "stderr": "",

@@ -57,6 +57,21 @@
                 "-DFOREGROUND"
             ],
             "binary": "/usr/sbin/httpd",
+            "binary_trust": {
+                "binary": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/usr/sbin/httpd"
+                },
+                "directory": {
+                    "group": "root",
+                    "mode": "0555",
+                    "owner": "root",
+                    "path": "/usr/sbin"
+                },
+                "refused": null
+            },
             "certificate_verify": [
                 {
                     "argv": [
@@ -70,7 +85,7 @@
                     "certificate": "/etc/pki/tls/certs/localhost.crt",
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "notAfter=Dec  6 02:20:42 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self-signed certificate in certificate chain",
+                    "stdout": "notAfter=Dec  6 03:18:26 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self-signed certificate in certificate chain",
                     "untrusted": [
                         "/etc/pki/tls/certs/localhost.crt"
                     ]
@@ -274,7 +289,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -433,6 +448,21 @@
                 "/opt/web2/conf/httpd.conf"
             ],
             "binary": "/opt/web2/bin/httpd",
+            "binary_trust": {
+                "binary": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web2/bin/httpd"
+                },
+                "directory": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web2/bin"
+                },
+                "refused": null
+            },
             "commands": {
                 "dirs": {
                     "argv": [
@@ -651,6 +681,97 @@
         },
         {
             "account": {
+                "group": null,
+                "user": null
+            },
+            "args": [
+                "-DFOREGROUND",
+                "-f",
+                "/opt/web4/conf/httpd.conf"
+            ],
+            "binary": "/opt/web4/bin/httpd",
+            "binary_trust": {
+                "binary": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "nobody",
+                    "path": "/opt/web4/bin/httpd"
+                },
+                "directory": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web4/bin"
+                },
+                "refused": "/opt/web4/bin/httpd is owned by nobody, not root"
+            },
+            "commands": {
+                "package": {
+                    "argv": [
+                        "rpm",
+                        "-qf",
+                        "/opt/web4/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web4/bin/httpd is not owned by any package"
+                },
+                "package_signature": {
+                    "argv": [
+                        "rpm",
+                        "-q",
+                        "--qf",
+                        "%{RSAHEADER:pgpsig}\\n",
+                        "-f",
+                        "/opt/web4/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web4/bin/httpd is not owned by any package"
+                },
+                "package_verify": {
+                    "argv": [
+                        "rpm",
+                        "-V",
+                        "-f",
+                        "/opt/web4/bin/httpd"
+                    ],
+                    "rc": 1,
+                    "stderr": "non-zero return code",
+                    "stdout": "file /opt/web4/bin/httpd is not owned by any package"
+                }
+            },
+            "files": {
+                "/etc/login.defs": {
+                    "content": "#\n# Please note that the parameters in this configuration file control the\n# behavior of the tools from the shadow-utils component. None of these\n# tools uses the PAM mechanism, and the utilities that use PAM (such as the\n# passwd command) should therefore be configured elsewhere. Refer to\n# /etc/pam.d/system-auth for more information.\n#\n\n#\n# Delay in seconds before being allowed another attempt after a login failure\n# Note: When PAM is used, some modules may enforce a minimum delay (e.g.\n#       pam_unix(8) enforces a 2s delay)\n#\n#FAIL_DELAY\t\t3\n\n# Currently FAILLOG_ENAB is not supported\n\n#\n# Enable display of unknown usernames when login(1) failures are recorded.\n#\n#LOG_UNKFAIL_ENAB\tno\n\n# Currently LOG_OK_LOGINS is not supported\n\n# Currently LASTLOG_ENAB is not supported\n\n#\n# Limit the highest user ID number for which the lastlog entries should\n# be updated.\n#\n# No LASTLOG_UID_MAX means that there is no user ID limit for writing\n# lastlog entries.\n#\n#LASTLOG_UID_MAX\n\n# Currently MAIL_CHECK_ENAB is not supported\n\n# Currently OBSCURE_CHECKS_ENAB is not supported\n\n# Currently PORTTIME_CHECKS_ENAB is not supported\n\n# Currently QUOTAS_ENAB is not supported\n\n# Currently SYSLOG_SU_ENAB is not supported\n\n#\n# Enable \"syslog\" logging of newgrp(1) and sg(1) activity.\n#\n#SYSLOG_SG_ENAB\t\tyes\n\n# Currently CONSOLE is not supported\n\n# Currently SULOG_FILE is not supported\n\n# Currently MOTD_FILE is not supported\n\n# Currently ISSUE_FILE is not supported\n\n# Currently TTYTYPE_FILE is not supported\n\n# Currently FTMP_FILE is not supported\n\n# Currently NOLOGINS_FILE is not supported\n\n# Currently SU_NAME is not supported\n\n# *REQUIRED*\n#   Directory where mailboxes reside, _or_ name of file, relative to the\n#   home directory.  If you _do_ define both, MAIL_DIR takes precedence.\n#\nMAIL_DIR\t/var/spool/mail\n#MAIL_FILE\t.mail\n\n#\n# If defined, file which inhibits all the usual chatter during the login\n# sequence.  If a full pathname, then hushed mode will be enabled if the\n# user's name or shell are found in the file.  If not a full pathname, then\n# hushed mode will be enabled if the file exists in the user's home directory.\n#\n#HUSHLOGIN_FILE\t.hushlogin\n#HUSHLOGIN_FILE\t/etc/hushlogins\n\n# Currently ENV_TZ is not supported\n\n# Currently ENV_HZ is not supported\n\n#\n# The default PATH settings, for superuser and normal users.\n#\n# (they are minimal, add the rest in the shell startup files)\n#ENV_SUPATH\tPATH=/sbin:/bin:/usr/sbin:/usr/bin\n#ENV_PATH\tPATH=/bin:/usr/bin\n\n#\n# Terminal permissions\n#\n#\tTTYGROUP\tLogin tty will be assigned this group ownership.\n#\tTTYPERM\t\tLogin tty will be set to this permission.\n#\n# If you have a write(1) program which is \"setgid\" to a special group\n# which owns the terminals, define TTYGROUP as the number of such group\n# and TTYPERM as 0620.  Otherwise leave TTYGROUP commented out and\n# set TTYPERM to either 622 or 600.\n#\n#TTYGROUP\ttty\n#TTYPERM\t\t0600\n\n# Currently ERASECHAR, KILLCHAR and ULIMIT are not supported\n\n# Default initial \"umask\" value used by login(1) on non-PAM enabled systems.\n# Default \"umask\" value for pam_umask(8) on PAM enabled systems.\n# UMASK is also used by useradd(8) and newusers(8) to set the mode for new\n# home directories if HOME_MODE is not set.\n# 022 is the default value, but 027, or even 077, could be considered\n# for increased privacy. There is no One True Answer here: each sysadmin\n# must make up their mind.\nUMASK\t\t022\n\n# HOME_MODE is used by useradd(8) and newusers(8) to set the mode for new\n# home directories.\n# If HOME_MODE is not set, the value of UMASK is used to create the mode.\nHOME_MODE\t0700\n\n# Password aging controls:\n#\n#\tPASS_MAX_DAYS\tMaximum number of days a password may be used.\n#\tPASS_MIN_DAYS\tMinimum number of days allowed between password changes.\n#\tPASS_MIN_LEN\tMinimum acceptable password length.\n#\tPASS_WARN_AGE\tNumber of days warning given before a password expires.\n#\nPASS_MAX_DAYS\t99999\nPASS_MIN_DAYS\t0\nPASS_MIN_LEN\t8\nPASS_WARN_AGE\t7\n\n# Currently SU_WHEEL_ONLY is not supported\n\n# Currently CRACKLIB_DICTPATH is not supported\n\n#\n# Min/max values for automatic uid selection in useradd(8)\n#\nUID_MIN                  1000\nUID_MAX                 60000\n# System accounts\nSYS_UID_MIN               201\nSYS_UID_MAX               999\n# Extra per user uids\nSUB_UID_MIN\t\t   524288\nSUB_UID_MAX\t\t600100000\nSUB_UID_COUNT\t\t    65536\n\n#\n# Min/max values for automatic gid selection in groupadd(8)\n#\nGID_MIN                  1000\nGID_MAX                 60000\n# System accounts\nSYS_GID_MIN               201\nSYS_GID_MAX               999\n# Extra per user group ids\nSUB_GID_MIN\t\t   524288\nSUB_GID_MAX\t\t600100000\nSUB_GID_COUNT\t\t    65536\n\n#\n# Max number of login(1) retries if password is bad\n#\n#LOGIN_RETRIES\t\t3\n\n#\n# Max time in seconds for login(1)\n#\n#LOGIN_TIMEOUT\t\t60\n\n#\n# Maximum number of attempts to change password if rejected (too easy)\n#\nPASS_CHANGE_TRIES\t5\n\n#\n# Warn about weak passwords (but still allow them) if you are root.\n#\nPASS_ALWAYS_WARN\tyes\n\n#\n# Number of significant characters in the password for crypt().\n# Default is 8, don't change unless your crypt() is better.\n# Ignored if MD5_CRYPT_ENAB set to \"yes\".\n#\n#PASS_MAX_LEN\t\t8\n\n# Currently CHFN_AUTH is not supported\n\n#\n# Which fields may be changed by regular users using chfn(1) - use\n# any combination of letters \"frwh\" (full name, room number, work\n# phone, home phone).  If not defined, no changes are allowed.\n# For backward compatibility, \"yes\" = \"rwh\" and \"no\" = \"frwh\".\n# \n#CHFN_RESTRICT\t\trwh\n\n# Currently LOGIN_STRING is not supported\n\n# Currently MD5_CRYPT_ENAB is not supported\n\n#\n# If set to MD5, MD5-based algorithm will be used for encrypting password\n# If set to SHA256, SHA256-based algorithm will be used for encrypting password\n# If set to SHA512, SHA512-based algorithm will be used for encrypting password\n# If set to BCRYPT, BCRYPT-based algorithm will be used for encrypting password\n# If set to YESCRYPT, YESCRYPT-based algorithm will be used for encrypting password\n# If set to DES, DES-based algorithm will be used for encrypting password (default)\n#\nENCRYPT_METHOD YESCRYPT\n\n#\n# Only works if ENCRYPT_METHOD is set to SHA256 or SHA512.\n#\n# Define the number of SHA rounds.\n# With a lot of rounds, it is more difficult to brute-force the password.\n# However, more CPU resources will be needed to authenticate users if\n# this value is increased.\n#\n# If not specified, the libc will choose the default number of rounds (5000).\n# The values must be within the 1000-999999999 range.\n#\n#SHA_CRYPT_MAX_ROUNDS 5000\n\n# Currently SHA_CRYPT_MIN_ROUNDS is not supported\n\n#\n# Only works if ENCRYPT_METHOD is set to BCRYPT.\n#\n# Define the number of BCRYPT rounds.\n# With a lot of rounds, it is more difficult to brute-force the password.\n# However, more CPU resources will be needed to authenticate users if\n# this value is increased.\n#\n# If not specified, 13 rounds will be attempted.\n# If only one of the MIN or MAX values is set, then this value will be used.\n# If MIN > MAX, the highest value will be used.\n#\n#BCRYPT_MIN_ROUNDS 13\n#BCRYPT_MAX_ROUNDS 31\n\n#\n# Only works if ENCRYPT_METHOD is set to YESCRYPT.\n#\n# Define the YESCRYPT cost factor.\n# With a higher cost factor, it is more difficult to brute-force the password.\n# However, more CPU time and more memory will be needed to authenticate users\n# if this value is increased.\n#\n# If not specified, a cost factor of 5 will be used.\n# The value must be within the 1-11 range.\n#\n#YESCRYPT_COST_FACTOR 5\n\n# Currently CONSOLE_GROUPS is not supported\n\n#\n# Should login be allowed if we can't cd to the home directory?\n# Default is yes.\n#\n#DEFAULT_HOME\tyes\n\n# Currently ENVIRON_FILE is not supported\n\n#\n# If defined, this command is run when removing a user.\n# It should remove any at/cron/print jobs etc. owned by\n# the user to be removed (passed as the first argument).\n#\n#USERDEL_CMD\t/usr/sbin/userdel_local\n\n#\n# Enables userdel(8) to remove user groups if no members exist.\n#\nUSERGROUPS_ENAB yes\n\n#\n# If set to a non-zero number, the shadow utilities will make sure that\n# groups never have more than this number of users on one line.\n# This permits to support split groups (groups split into multiple lines,\n# with the same group ID, to avoid limitation of the line length in the\n# group file).\n#\n# 0 is the default value and disables this feature.\n#\n#MAX_MEMBERS_PER_GROUP\t0\n\n#\n# If useradd(8) should create home directories for users by default (non\n# system users only).\n# This option is overridden with the -M or -m flags on the useradd(8)\n# command-line.\n#\nCREATE_HOME\tyes\n\n#\n# Force use shadow, even if shadow passwd & shadow group files are\n# missing.\n#\n#FORCE_SHADOW    yes\n\n#\n# Select the HMAC cryptography algorithm.\n# Used in pam_timestamp module to calculate the keyed-hash message\n# authentication code.\n#\n# Note: It is recommended to check hmac(3) to see the possible algorithms\n# that are available in your system.\n#\nHMAC_CRYPTO_ALGO SHA512\n"
+                },
+                "/etc/logrotate.conf": {
+                    "content": "# see \"man logrotate\" for details\n\n# global options do not affect preceding include directives\n\n# rotate log files weekly\nweekly\n\n# keep 4 weeks worth of backlogs\nrotate 4\n\n# create new (empty) log files after rotating old ones\ncreate\n\n# use date as a suffix of the rotated file\ndateext\n\n# uncomment this if you want your log files compressed\n#compress\n\n# packages drop log rotation information into this directory\ninclude /etc/logrotate.d\n\n# system-specific logs may also be configured here.\n"
+                },
+                "/etc/logrotate.d/btmp": {
+                    "content": "# no packages own btmp -- we'll rotate it here\n/var/log/btmp {\n    missingok\n    monthly\n    create 0660 root utmp\n    rotate 1\n}\n"
+                },
+                "/etc/logrotate.d/dnf": {
+                    "content": "/var/log/hawkey.log {\n    missingok\n    notifempty\n    rotate 4\n    weekly\n    create\n}\n"
+                },
+                "/etc/logrotate.d/httpd": {
+                    "content": "# Note that logs are not compressed unless \"compress\" is configured,\n# which can be done either here or globally in /etc/logrotate.conf.\n/var/log/httpd/*log {\n    missingok\n    notifempty\n    sharedscripts\n    delaycompress\n    postrotate\n        /bin/systemctl reload httpd.service > /dev/null 2>/dev/null || true\n    endscript\n}\n"
+                },
+                "/etc/logrotate.d/subscription-manager": {
+                    "content": "/var/log/rhsm/*.log {\n    missingok\n    notifempty\n    sharedscripts\n    copytruncate\n}\n"
+                },
+                "/etc/logrotate.d/wtmp": {
+                    "content": "# no packages own wtmp -- we'll rotate it here\n/var/log/wtmp {\n    missingok\n    monthly\n    create 0664 root utmp\n    minsize 1M\n    rotate 1\n}\n"
+                }
+            },
+            "name": "web4.service",
+            "path": "/opt/web4/conf/httpd.conf",
+            "product_version": null,
+            "running": false,
+            "unit": "web4.service"
+        },
+        {
+            "account": {
                 "group": "apache",
                 "user": "apache"
             },
@@ -659,6 +780,21 @@
                 "/opt/web3/conf/httpd.conf"
             ],
             "binary": "/opt/web3/bin/httpd",
+            "binary_trust": {
+                "binary": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web3/bin/httpd"
+                },
+                "directory": {
+                    "group": "root",
+                    "mode": "0755",
+                    "owner": "root",
+                    "path": "/opt/web3/bin"
+                },
+                "refused": null
+            },
             "commands": {
                 "dirs": {
                     "argv": [
@@ -789,13 +925,13 @@
                         "-o",
                         "pid=,label=,comm=",
                         "-p",
-                        "712",
+                        "842",
                         "--ppid",
-                        "712"
+                        "842"
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "    712 kernel                          httpd\n    713 kernel                          httpd\n    714 kernel                          httpd\n    715 kernel                          httpd"
+                    "stdout": "    842 kernel                          httpd\n    843 kernel                          httpd\n    844 kernel                          httpd\n    845 kernel                          httpd"
                 },
                 "run_cfg": {
                     "argv": [
@@ -826,7 +962,7 @@
                         "-o",
                         "user:64=,group:64=",
                         "-p",
-                        "712"
+                        "842"
                     ],
                     "rc": 0,
                     "stderr": "",
@@ -849,7 +985,7 @@
                         "-o",
                         "uid=",
                         "--ppid",
-                        "712"
+                        "842"
                     ],
                     "rc": 0,
                     "stderr": "",
