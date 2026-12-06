@@ -1050,11 +1050,59 @@ def test_unparseable_server_xml_leaves_realms_unjudged():
     assert (record["status"], record["verdict"]) == ("ERROR", None)
 
 
-def test_partition_evidence_is_manual():
-    record = _record(config_bundle(_server()), "10.1")
+HOME = "/opt/tomcat/apache-tomcat-10.1.34"
+SHOP_HOST = '<Host name="shop.example" appBase="/srv/shop"/>'
 
-    assert record["status"] == "MANUAL"
-    assert record["evidence"]["app_bases"] == ["webapps"]
+
+def _partitioned(devices, host=SHOP_HOST):
+    server = _server().replace("</Engine>", f"  {host}\n    </Engine>")
+    bundle = config_bundle(server)
+    bundle["instances"][0]["devices"] = devices
+    return _record(bundle, "10.1")
+
+
+def test_every_app_base_on_its_own_filesystem_judged_pass():
+    record = _partitioned(
+        {HOME: {"dev": 1}, APP_BASE: {"dev": 2}, "/srv/shop": {"dev": 3}}
+    )
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "PASS")
+    assert record["evidence"]["app_bases"] == [APP_BASE, "/srv/shop"]
+    assert record["message"].endswith(
+        "; every appBase on a filesystem apart from CATALINA_HOME"
+    )
+
+
+def test_app_base_on_catalina_homes_filesystem_judged_fail_naming_it():
+    record = _partitioned(
+        {HOME: {"dev": 1}, APP_BASE: {"dev": 2}, "/srv/shop": {"dev": 1}}
+    )
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(
+        "; 1 appBase(s) on CATALINA_HOME's filesystem: /srv/shop"
+    )
+
+
+@pytest.mark.parametrize(
+    ("devices", "finding"),
+    [
+        (None, f"{HOME}: device not inspected"),
+        (
+            {HOME: {"error": "Permission denied"}, APP_BASE: {"dev": 2}},
+            f"{HOME}: device not inspected: insufficient privilege: Permission denied",
+        ),
+        (
+            {HOME: {"dev": 1}, APP_BASE: {"dev": 2}, "/srv/shop": {"exists": False}},
+            "/srv/shop: device not inspected: does not exist",
+        ),
+    ],
+)
+def test_unknown_device_not_judged(devices, finding):
+    record = _partitioned(devices or {})
+
+    assert (record["status"], record["verdict"]) == ("MANUAL", None)
+    assert record["message"].endswith(f"; {finding}")
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
@@ -1069,6 +1117,10 @@ def test_collected_stock_config(platform):
     assert status["10.11"] == "FAIL"
     assert status["10.17"] == "FAIL"  # commented out
     assert status["10.18"] == "PASS"  # app1's shop (shop.example Host)
+    # One container filesystem: both appBases share CATALINA_HOME's.
+    record = control_record(report, "10.1")
+    assert (record["status"], record["verdict"]) == ("MANUAL", "FAIL")
+    assert record["evidence"]["app_bases"] == [f"{BASE}/webapps", "/srv/app1-shop"]
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)

@@ -42,6 +42,12 @@ DESCRIPTOR = re.compile(r"^[^/]+/[^/]+/[^/]+\.xml$")
 # `directory`), optionally prefixed: `1catalina.org.apache.juli.FileHandler`.
 _JULI_FILE_HANDLER = re.compile(r"(?:^|\.)org\.apache\.juli\.(?:Async)?FileHandler$")
 JULI_DEFAULT_DIRECTORY = "${catalina.base}/logs"
+ACCESS_LOG_VALVES = (
+    "org.apache.catalina.valves.AccessLogValve",
+    "org.apache.catalina.valves.ExtendedAccessLogValve",
+)
+# An AccessLogValve's directory when it sets none; relative to CATALINA_BASE.
+ACCESS_LOG_DEFAULT_DIRECTORY = "logs"
 
 
 def _resolve(path, against, base, home):
@@ -212,6 +218,37 @@ def log_dirs(base, home, contents):
         if posixpath.basename(path) != "logging.properties":
             continue
         for directory in file_handler_dirs(properties(text), base, home).values():
+            if directory not in dirs:
+                dirs.append(directory)
+    return dirs
+
+
+def access_log_valves(root):
+    """AccessLogValve elements under context.xml `root`."""
+    return [v for v in root.iter("Valve") if v.get("className") in ACCESS_LOG_VALVES]
+
+
+def access_log_dir(valve, base, home):
+    """Directory AccessLogValve `valve` writes to, `${catalina.*}` expanded,
+    relative to CATALINA_BASE unless absolute."""
+    directory = valve.get("directory", ACCESS_LOG_DEFAULT_DIRECTORY)
+    return _resolve(directory, base, base, home)
+
+
+def access_log_dirs(base, home, contents):
+    """Directories of every AccessLogValve in the applications' own
+    context.xml among the given contents ({path: text}), each once, in
+    order. Malformed files are left out."""
+    dirs = []
+    for path, text in contents.items():
+        if not path.endswith("/" + APP_FILES["context"]):
+            continue
+        try:
+            root = etree.fromstring(text.encode("utf-8"), PARSER)
+        except etree.XMLSyntaxError:
+            continue
+        for valve in access_log_valves(root):
+            directory = access_log_dir(valve, base, home)
             if directory not in dirs:
                 dirs.append(directory)
     return dirs

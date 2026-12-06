@@ -226,6 +226,16 @@
         dest: /srv/app1-shop
         state: link
 
+    # CIS 7.4: shop's AccessLogValve writes outside CATALINA_BASE, to a
+    # directory set up as 7.6 asks; app1 runs as root, so 7.4 still FAILs.
+    - name: Create the shop access log directory of app1
+      ansible.builtin.file:
+        path: /var/log/app1-shop
+        state: directory
+        owner: tomcat_admin
+        group: tomcat
+        mode: "0750"
+
     - name: Configure the shop application of app1
       ansible.builtin.copy:
         content: "{{ item.content }}"
@@ -252,7 +262,7 @@
         - path: META-INF/context.xml
           content: |
             <Context logEffectiveWebXml="true">
-              <Valve className="org.apache.catalina.valves.AccessLogValve" directory="logs"
+              <Valve className="org.apache.catalina.valves.AccessLogValve" directory="/var/log/app1-shop"
                      prefix="shop_access_log" pattern="%t %U %a %A %m %p %q %s"/>
             </Context>
         - path: WEB-INF/classes/logging.properties

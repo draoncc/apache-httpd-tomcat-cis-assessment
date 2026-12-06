@@ -4,7 +4,9 @@ import ipaddress
 import posixpath
 import re
 
+from ..posix import privilege
 from ..report import Control, EvidenceError, Outcome, manual
+from ..tomcat_config import app_bases
 from . import _common as common
 
 POLICY_DEFAULTS = {
@@ -303,17 +305,59 @@ _manager_digest = manual(
 )
 
 
-def _partition(instance):
-    hosts = instance.server_xml.getroot().iter("Host")
-    return Outcome(
-        "MANUAL",
-        {
-            "catalina_base": instance.evidence.get("catalina_base"),
-            "catalina_home": instance.evidence.get("catalina_home"),
-            "app_bases": [h.get("appBase", "webapps") for h in hosts],
-        },
-        "Check web content is on a separate partition from Tomcat system files",
-    )
+def _partitions(instance):
+    evidence = instance.evidence
+    base, home = evidence.get("catalina_base"), evidence.get("catalina_home")
+    hosts = app_bases(instance.server_xml.getroot(), base, home)
+    found = sorted(set(hosts.values()))
+    devices = evidence.get("devices", {})
+    return {
+        "catalina_base": base,
+        "catalina_home": home,
+        "app_bases": found,
+        "devices": {p: devices.get(p) for p in [home, *found]},
+    }
+
+
+def _device_id(path, entry):
+    """(device id, None), or (None, why it is unknown)."""
+    if entry is None:
+        return None, f"{path}: device not inspected"
+    if "error" in entry:
+        return None, f"{path}: device not inspected: {privilege(entry['error'])}"
+    if entry.get("dev") is None:
+        return None, f"{path}: device not inspected: does not exist"
+    return entry["dev"], None
+
+
+def _judge_partitions(evidence):
+    devices = evidence["devices"]
+    home = evidence["catalina_home"]
+    home_dev, unknown = _device_id(home, devices[home])
+    if unknown:
+        return None, unknown
+    shared, unknowns = [], []
+    for path in evidence["app_bases"]:
+        dev, unknown = _device_id(path, devices[path])
+        if unknown:
+            unknowns.append(unknown)
+        elif dev == home_dev:
+            shared.append(path)
+    if shared:
+        return "FAIL", (
+            f"{len(shared)} appBase(s) on CATALINA_HOME's filesystem: "
+            f"{', '.join(shared)}"
+        )
+    if unknowns:
+        return None, "; ".join(unknowns)
+    return "PASS", "every appBase on a filesystem apart from CATALINA_HOME"
+
+
+_partition = manual(
+    "Check web content is on a separate partition from Tomcat system files",
+    _partitions,
+    _judge_partitions,
+)
 
 
 def _setenv(instance):
