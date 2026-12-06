@@ -17,6 +17,8 @@
   ansible.builtin.assert:
     that:
       - app1_1_1.status == 'MANUAL'
+      - app1_1_1.verdict == 'FAIL'
+      - tomcat9_1_1.verdict == 'FAIL'
       - app1_1_1.evidence.extraneous | map('basename') | list == stock
       - >-
         app1_1_1.evidence.extraneous
