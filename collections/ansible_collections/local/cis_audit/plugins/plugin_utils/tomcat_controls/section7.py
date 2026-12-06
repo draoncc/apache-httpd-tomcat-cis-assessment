@@ -3,7 +3,7 @@
 import re
 
 from .. import tomcat_config as config
-from ..report import Control, Outcome
+from ..report import Control, EvidenceError, Outcome
 from . import _common as common
 
 POLICY_DEFAULTS = {
@@ -12,10 +12,6 @@ POLICY_DEFAULTS = {
     "access_log_pattern_fields": ["%t", "%U", "%a", "%A", "%m", "%p", "%q", "%s"],
 }
 
-ACCESS_LOG_VALVES = (
-    "org.apache.catalina.valves.AccessLogValve",
-    "org.apache.catalina.valves.ExtendedAccessLogValve",
-)
 # AccessLogValve's pattern aliases.
 _ALIASES = {
     "common": '%h %l %u %t "%r" %s %b',
@@ -93,7 +89,7 @@ def _valves(tree):
     return [
         v
         for v in common.elements(tree, "Valve")
-        if v.get("className") in ACCESS_LOG_VALVES
+        if v.get("className") in config.ACCESS_LOG_VALVES
     ]
 
 
@@ -116,18 +112,67 @@ def _class_name(instance):
 
 
 def _valve_directories(instance):
+    # Judged like 7.6: the config owner (policy) and the service group; a
+    # root service account FAILs and no group is compared.
     apps = common.applications(instance)
-    valves = [
-        common.location(path, v) | {"directory": v.get("directory", "logs")}
-        for path, tree in _app_contexts(apps, instance)
-        for v in _valves(tree)
-    ]
+    owner = instance.policy["config_owner"]
+    account = common.service_account_of(instance)
+    root = common.root_finding(account)
+    base = instance.evidence.get("catalina_base")
+    home = instance.evidence.get("catalina_home")
+    valves = []
+    for path, tree in _app_contexts(apps, instance):
+        for valve in _valves(tree):
+            directory = config.access_log_dir(valve, base, home)
+            valves.append(
+                common.location(path, valve)
+                | {"directory": valve.get("directory", "logs"), "dir": directory}
+                | _valve_dir_stat(instance, directory)
+            )
+    evidence = {
+        "owner": owner,
+        "group": None if root else account["group"],
+        "root": root,
+        "valves": valves,
+    }
+    verdict, finding = _judge_valve_directories(evidence)
+    owners = owner if root else f"{owner}:{account['group']}"
     outcome = Outcome(
         "MANUAL",
-        {"valves": valves},
-        "Check each access log directory is o-rwx and owned by tomcat_admin:tomcat",
+        evidence,
+        f"Check each access log directory is o-rwx and owned by {owners}; {finding}",
+        verdict,
     )
     return common.unless_inspected(outcome, apps)
+
+
+def _valve_dir_stat(instance, directory):
+    """Metadata of access log `directory`; `error` when not inspected."""
+    try:
+        return common.stat(instance, directory)
+    except EvidenceError as exc:
+        return {"error": str(exc)}
+
+
+def _judge_valve_directories(evidence):
+    owner, group, root = evidence["owner"], evidence["group"], evidence["root"]
+    if not evidence["valves"]:
+        return None, "no AccessLogValve directory to judge"
+    if root:
+        return "FAIL", root
+    judged = [v for v in evidence["valves"] if "error" not in v]
+    insecure = list(
+        dict.fromkeys(v["dir"] for v in judged if not _secure_dir(v, owner, group))
+    )
+    if insecure:
+        return "FAIL", (
+            f"{len(insecure)} access log directory(ies) not o-rwx and owned by "
+            f"{owner}:{group}: {', '.join(insecure)}"
+        )
+    errors = list(dict.fromkeys(v["error"] for v in evidence["valves"] if "error" in v))
+    if errors:
+        return None, "; ".join(errors)
+    return "PASS", f"every access log directory o-rwx, owned by {owner}:{group}"
 
 
 def _fields(pattern):

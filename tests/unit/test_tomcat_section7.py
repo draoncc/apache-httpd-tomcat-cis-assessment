@@ -7,7 +7,14 @@ from ansible_collections.local.cis_audit.plugins.plugin_utils.tomcat_audit impor
 from collected import PLATFORMS
 from policy import only_tomcat
 from tomcat_bundle import BASE, RUN, control_record, server_xml, tomcat_collected
-from tomcat_config_bundle import CONF, LOGS, app_file, app_location, config_bundle
+from tomcat_config_bundle import (
+    CONF,
+    LOGS,
+    SECURE_LOGS,
+    app_file,
+    app_location,
+    config_bundle,
+)
 
 LOGGING = (
     "handlers=org.apache.juli.FileHandler\n"
@@ -286,6 +293,81 @@ def test_access_log_directories_are_manual_evidence():
     assert valve["directory"] == "/srv/l"
 
 
+def _verdict(record):
+    return record["status"], record["verdict"]
+
+
+def test_secure_access_log_directory_judged_pass():
+    # directory="logs" resolves against CATALINA_BASE: LOGS, tomcat_admin:tomcat 0750.
+    bundle = config_bundle(apps={"shop": {"context": _valve()}})
+
+    record = _record(bundle, "7.4")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert record["evidence"]["valves"][0]["dir"] == LOGS
+    assert record["message"].endswith(
+        "; every access log directory o-rwx, owned by tomcat_admin:tomcat"
+    )
+
+
+@pytest.mark.parametrize(
+    "stat",
+    [
+        {"exists": True, "isdir": True, "owner": "tomcat_admin", "group": "tomcat"}
+        | {"mode": "0755"},
+        {"exists": True, "isdir": True, "owner": "root", "group": "tomcat"}
+        | {"mode": "0750"},
+        {"exists": False},
+    ],
+)
+def test_open_misowned_or_missing_access_log_directory_judged_fail(stat):
+    bundle = config_bundle(
+        apps={"shop": {"context": _valve(directory="/srv/l")}},
+        stats={"/srv/l": stat} | SECURE_LOGS,
+    )
+
+    record = _record(bundle, "7.4")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(
+        "; 1 access log directory(ies) not o-rwx and owned by tomcat_admin:tomcat: "
+        "/srv/l"
+    )
+
+
+def test_root_service_account_judges_access_log_directories_fail():
+    bundle = config_bundle(apps={"shop": {"context": _valve()}})
+    bundle["instances"][0]["account"] = {"user": "root", "group": "root"}
+
+    record = _record(bundle, "7.4")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert record["message"].endswith(
+        "; runs as root:root; CIS expects a dedicated non-root service group"
+    )
+    assert record["evidence"]["group"] is None
+
+
+def test_uninspected_access_log_directory_not_judged():
+    bundle = config_bundle(
+        apps={"shop": {"context": _valve(directory="/srv/l")}}, stats=SECURE_LOGS
+    )
+
+    record = _record(bundle, "7.4")
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert record["message"].endswith("; /srv/l: not inspected")
+
+
+def test_no_access_log_valve_not_judged():
+    bundle = config_bundle(apps={"shop": {"context": "<Context/>"}})
+
+    record = _record(bundle, "7.4")
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert record["message"].endswith("; no AccessLogValve directory to judge")
+
+
 # 7.5 Ensure pattern in context.xml is correct
 
 
@@ -440,6 +522,16 @@ def test_collected_stock_logging(platform):
     record = control_record(report, "7.6")
     assert record["status"] == "FAIL"
     assert record["message"].startswith("runs as root:root;")
+    # shop's AccessLogValve directory is set up as CIS asks, but app1 runs
+    # as root.
+    record = control_record(report, "7.4")
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    [valve] = record["evidence"]["valves"]
+    assert (valve["dir"], valve["owner"], valve["mode"]) == (
+        "/var/log/app1-shop",
+        "tomcat_admin",
+        "0750",
+    )
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)

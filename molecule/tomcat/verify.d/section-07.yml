@@ -12,6 +12,10 @@
     tomcat9: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | items2dict('control_id', 'status') }}"
     app1_7_1: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '7.1') | first }}"
     app1_7_3: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '7.3') | first }}"
+    # shop's AccessLogValve directory is tomcat_admin:tomcat 0750, but app1
+    # runs as root; no stock Tomcat 9 application has an AccessLogValve.
+    app1_7_4: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '7.4') | first }}"
+    tomcat9_7_4: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '7.4') | first }}"
     app2_7_6: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'eq', '7.6') | first }}"
     tomcat9_7_6: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '7.6') | first }}"
   ansible.builtin.assert:
@@ -27,7 +31,13 @@
       - app2_7_6.evidence.group == 'tomcat'
       - tomcat9['7.1'] == 'FAIL'
       - tomcat9['7.3'] == 'FAIL'
+      - app1_7_4.status == 'MANUAL'
+      - app1_7_4.verdict == 'FAIL'
+      - app1_7_4.evidence.valves | map(attribute='dir') | list == ['/var/log/app1-shop']
+      - app1_7_4.evidence.valves[0].owner == 'tomcat_admin'
+      - app1_7_4.message is search('runs as root:root')
       - tomcat9['7.4'] == 'MANUAL'
+      - tomcat9_7_4.verdict is none
       - tomcat9['7.5'] == 'FAIL'
       - tomcat9_7_6.evidence.dirs | map(attribute='dir') | list == ['/opt/tomcat9/logs']
       - tomcat9_7_6.evidence.dirs[0].owner == 'root'

@@ -5,13 +5,16 @@ import base64
 
 import pytest
 from ansible_collections.local.cis_audit.plugins.filter.tomcat_cis_audit import (
+    tomcat_access_log_dirs,
     tomcat_app_bases,
     tomcat_config_evidence,
     tomcat_config_paths,
     tomcat_descriptor_paths,
+    tomcat_device_evidence,
     tomcat_doc_bases,
     tomcat_listed_app_bases,
     tomcat_log_dirs,
+    tomcat_partition_paths,
 )
 
 BASE = "/opt/tomcat/app1"
@@ -215,6 +218,78 @@ def test_log_dirs_are_file_handler_directories_resolved():
 
     # 2localhost sets no directory: JULI's default ${catalina.base}/logs.
     assert tomcat_log_dirs(PATHS, config) == [f"{BASE}/logs", f"{HOME}/shop-logs"]
+
+
+def test_access_log_dirs_are_application_access_log_valve_directories_resolved():
+    valves = (
+        '<Context>\n  <Valve className="org.apache.catalina.valves.AccessLogValve"/>'
+        '\n  <Valve className="org.apache.catalina.valves.ExtendedAccessLogValve"'
+        ' directory="${catalina.home}/shop-access"/>'
+        '\n  <Valve className="org.apache.catalina.valves.RemoteAddrValve"'
+        ' directory="/not-a-log"/>\n</Context>\n'
+    )
+    absolute = (
+        '<Context><Valve className="org.apache.catalina.valves.AccessLogValve"'
+        ' directory="/var/log/ext"/></Context>'
+    )
+    config = {
+        "results": [
+            _slurped(f"{BASE}/webapps/shop/META-INF/context.xml", valves),
+            _slurped("/srv/ext/META-INF/context.xml", absolute),
+            _slurped(f"{BASE}/webapps/bad/META-INF/context.xml", "<Context"),
+            # conf/context.xml is no application's own.
+            _slurped(f"{BASE}/conf/context.xml", absolute.replace("ext", "conf")),
+            {"item": f"{BASE}/webapps/denied/META-INF/context.xml", "msg": "denied"},
+        ]
+    }
+
+    # No directory: "logs", relative to CATALINA_BASE.
+    assert tomcat_access_log_dirs(PATHS, config) == [
+        f"{BASE}/logs",
+        f"{HOME}/shop-access",
+        "/var/log/ext",
+    ]
+
+
+def test_no_access_log_dirs_without_catalina_base():
+    config = {"results": [_slurped("/srv/ext/META-INF/context.xml", "<Context/>")]}
+
+    assert tomcat_access_log_dirs({"base": None, "home": None}, config) == []
+
+
+def test_partition_paths_are_catalina_home_and_each_app_base():
+    app_bases = [f"{BASE}/webapps", "/srv/shop", HOME]
+
+    assert tomcat_partition_paths(PATHS, app_bases) == [
+        HOME,
+        f"{BASE}/webapps",
+        "/srv/shop",
+    ]
+
+
+def test_no_partition_paths_without_catalina_home():
+    assert tomcat_partition_paths({"base": None, "home": None}, ["/srv"]) == ["/srv"]
+
+
+def test_device_evidence_adds_each_paths_device_id():
+    stats = {
+        "results": [
+            {"item": HOME, "stat": {"exists": True, "dev": 64769}},
+            {"item": "/srv/shop", "stat": {"exists": True, "dev": 2049}},
+            {"item": "/gone", "stat": {"exists": False}},
+            {"item": "/denied", "msg": "Permission denied"},
+        ]
+    }
+
+    evidence = tomcat_device_evidence(_instance(), stats)
+
+    assert evidence["files"] == _instance()["files"]
+    assert evidence["devices"] == {
+        HOME: {"dev": 64769},
+        "/srv/shop": {"dev": 2049},
+        "/gone": {"exists": False},
+        "/denied": {"error": "Permission denied"},
+    }
 
 
 def test_config_evidence_adds_log_dirs_and_jvm_arguments():

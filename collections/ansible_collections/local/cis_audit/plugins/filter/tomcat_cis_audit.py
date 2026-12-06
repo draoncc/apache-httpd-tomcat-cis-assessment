@@ -262,6 +262,43 @@ def tomcat_log_dirs(paths, config):
     )
 
 
+def tomcat_access_log_dirs(paths, config):
+    """Directories of every AccessLogValve in the slurped applications' own
+    context.xml (CIS 7.4)."""
+    if paths["base"] is None:
+        return []
+    return wrap_var(
+        tomcat_config.access_log_dirs(
+            paths["base"], paths["home"], _slurped_texts(config)
+        )
+    )
+
+
+def tomcat_partition_paths(paths, app_bases):
+    """CATALINA_HOME and every appBase, each once: their filesystems (CIS
+    10.1)."""
+    home = [paths["home"]] if paths["home"] else []
+    return wrap_var(list(dict.fromkeys(home + sorted(app_bases))))
+
+
+def _device(result):
+    """Device id of one `ansible.builtin.stat` loop result."""
+    if result.get("failed") or "stat" not in result:
+        return {"error": result.get("msg", "not inspected")}
+    found = result["stat"]
+    if not found.get("exists"):
+        return {"exists": False}
+    return {"dev": found.get("dev")}
+
+
+def tomcat_device_evidence(instance, stats):
+    """`instance` plus the device id of each stat'ed path (`devices`)."""
+    return wrap_var(
+        instance
+        | {"devices": {r["item"]: _device(r) for r in stats.get("results", [])}}
+    )
+
+
 def _unlisted(found, directories):
     """{directory: reason} a `find` result could not list: each of
     `directories` when the task failed, else its `skipped_paths`."""
@@ -335,18 +372,21 @@ def tomcat_permission_evidence(instance, account, listing):
 class FilterModule:
     def filters(self):
         return {
+            "tomcat_access_log_dirs": tomcat_access_log_dirs,
             "tomcat_app_bases": tomcat_app_bases,
             "tomcat_candidates": tomcat_candidates,
             "tomcat_catalina_paths": tomcat_catalina_paths,
             "tomcat_config_evidence": tomcat_config_evidence,
             "tomcat_config_paths": tomcat_config_paths,
             "tomcat_descriptor_paths": tomcat_descriptor_paths,
+            "tomcat_device_evidence": tomcat_device_evidence,
             "tomcat_doc_bases": tomcat_doc_bases,
             "tomcat_instance_evidence": tomcat_instance_evidence,
             "tomcat_keystore_metadata": tomcat_keystore_metadata,
             "tomcat_keystore_paths": tomcat_keystore_paths,
             "tomcat_listed_app_bases": tomcat_listed_app_bases,
             "tomcat_log_dirs": tomcat_log_dirs,
+            "tomcat_partition_paths": tomcat_partition_paths,
             "tomcat_permission_evidence": tomcat_permission_evidence,
             "tomcat_permission_paths": tomcat_permission_paths,
             "tomcat_policy_var_names": tomcat_policy_var_names,
