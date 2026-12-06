@@ -131,10 +131,11 @@ def server_doc_bases(root, base, home, hosts):
     return found
 
 
-def config_paths(base, home, app_config, app_bases, doc_bases):
+def config_paths(base, home, app_config, app_bases, doc_bases, environment_files=()):
     """Files to read for one instance besides server.xml and the context
     descriptors: the conf files, the ServerInfo.properties overrides (CIS
-    2.1-2.3; usually not found), both bin/setenv.sh (CIS 10.6-10.8), and of
+    2.1-2.3; usually not found), both bin/setenv.sh and the unit's
+    `environment_files` (CIS 9.1, 10.6-10.8), and of
     the `find` results over the appBases and external docBases
     (`app_config`), each application's own logging.properties, context.xml
     and web.xml: <appBase>/<app>/<file> and <docBase>/<file>."""
@@ -143,6 +144,7 @@ def config_paths(base, home, app_config, app_bases, doc_bases):
     paths |= set(server_info_overrides(base, home))
     # CIS 10.6-10.8 of a stopped instance: catalina.sh sources one of them.
     paths |= {posixpath.join(d, "bin", "setenv.sh") for d in (base, home)}
+    paths |= set(environment_files)
     roots = [(r, _APP_FILE) for r in app_bases] + [(r, _OWN_FILE) for r in doc_bases]
     for entry in app_config.get("files", []):
         if any(

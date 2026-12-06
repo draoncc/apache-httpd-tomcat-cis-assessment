@@ -369,29 +369,55 @@ def jvm_args(instance):
     return instance.evidence.get("jvm_args")
 
 
+def _uncommented(text):
+    """`text` without its comment lines (shell, systemd EnvironmentFile)."""
+    lines = text.splitlines()
+    return "\n".join(ln for ln in lines if not ln.lstrip().startswith(("#", ";")))
+
+
 def _setenv(instance):
     """(path, text) of the setenv.sh catalina.sh sources: CATALINA_BASE's,
-    else CATALINA_HOME's; None when neither exists."""
+    else CATALINA_HOME's; text None when unreadable; None when neither
+    exists."""
     evidence = instance.evidence
     for root in dict.fromkeys((evidence["catalina_base"], evidence["catalina_home"])):
         path = posixpath.join(root, "bin", "setenv.sh")
-        text = collected(instance, path, optional=True)
+        try:
+            text = collected(instance, path, optional=True)
+        except EvidenceError:
+            return path, None
         if text is not None:
-            return path, text
+            return path, _uncommented(text)
     return None
+
+
+def _environment_file(instance, path):
+    """(path, text) of a unit's EnvironmentFile; text None when not read
+    (unreadable, or not collected); None when it does not exist."""
+    entry = instance.evidence.get("files", {}).get(path)
+    if entry is None:
+        return path, None
+    if "content" in entry:
+        return path, _uncommented(entry["content"])
+    if entry.get("error", "").startswith("file not found"):
+        return None
+    return path, None
 
 
 def startup_sources(instance):
     """(source, text) of the startup configuration a stopped instance would
-    start with: its unit's Environment, setenv.sh, its unit's ExecStart."""
+    start with, a later one winning: its unit's Environment, then its
+    EnvironmentFiles, setenv.sh, its unit's ExecStart. Text None: the
+    source exists but was not read."""
     startup = instance.evidence.get("startup") or {}
     sources = []
     if environment := startup.get("environment"):
         sources.append(("unit Environment", " ".join(environment.values())))
+    for path in startup.get("environment_files") or []:
+        if found := _environment_file(instance, path):
+            sources.append(found)
     if setenv := _setenv(instance):
-        path, text = setenv
-        lines = (ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
-        sources.append((path, "\n".join(lines)))
+        sources.append(setenv)
     if argv := startup.get("exec"):
         sources.append(("unit ExecStart", " ".join(argv)))
     return sources

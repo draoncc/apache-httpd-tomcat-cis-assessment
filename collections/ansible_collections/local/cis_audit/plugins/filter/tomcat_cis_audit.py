@@ -125,8 +125,12 @@ def tomcat_instance_evidence(
             "catalina_base": base,
             "catalina_home": paths["home"],
             "running": candidate["running"],
-            # What a stopped unit would start with (CIS 10.6-10.8).
-            "startup": {"exec": candidate["exec"], "environment": candidate["options"]}
+            # What a stopped unit would start with (CIS 9.1, 10.6-10.8).
+            "startup": {
+                "exec": candidate["exec"],
+                "environment": candidate["options"],
+                "environment_files": candidate["environment_files"],
+            }
             if candidate["unit"]
             else None,
             "product_version": _product_version(entries),
@@ -235,13 +239,18 @@ def tomcat_doc_bases(paths, server_xml, descriptors):
     return wrap_var(sorted(found))
 
 
-def tomcat_config_paths(paths, app_config, app_bases, doc_bases):
+def tomcat_config_paths(paths, app_config, app_bases, doc_bases, environment_files=()):
     """Config files to read besides server.xml and the context descriptors;
     see plugin_utils/tomcat_config.py `config_paths`."""
     if paths["base"] is None:
         return []
     return tomcat_config.config_paths(
-        paths["base"], paths["home"], app_config, app_bases, doc_bases
+        paths["base"],
+        paths["home"],
+        app_config,
+        app_bases,
+        doc_bases,
+        environment_files,
     )
 
 

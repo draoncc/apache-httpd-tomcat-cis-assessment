@@ -92,6 +92,7 @@ def test_unit_candidate_records_state_main_pid_exec_start_and_environment():
         "exec": [f"{HOME}/bin/catalina.sh", "run"],
         "environment": {"CATALINA_HOME": HOME, "CATALINA_BASE": "/opt/tomcat/app1"},
         "options": {},
+        "environment_files": [],
     }
     assert app2["running"] is False
     assert app2["pid"] is None
@@ -114,6 +115,7 @@ def test_jvm_outside_any_unit_is_a_running_candidate_of_its_own():
             ],
             "environment": {},
             "options": {},
+            "environment_files": [],
         }
     ]
 
@@ -128,6 +130,21 @@ def test_unit_candidate_records_jvm_options_from_its_environment():
 
     assert found["environment"] == {"CATALINA_BASE": "/opt/tomcat/app2"}
     assert found["options"] == {"JAVA_OPTS": "-Xmx1g -Dx=1", "CATALINA_OPTS": "-Dy=2"}
+
+
+def test_unit_candidate_records_its_environment_files():
+    # systemctl show prints one EnvironmentFiles= line per file.
+    show = _show(APP2) + (
+        "\nEnvironmentFiles=/etc/sysconfig/tomcat (ignore_errors=no)"
+        "\nEnvironmentFiles=/etc/tomcat app2.conf (ignore_errors=yes)"
+    )
+
+    [found] = tomcat_candidates(show, "")
+
+    assert found["environment_files"] == [
+        "/etc/sysconfig/tomcat",
+        "/etc/tomcat app2.conf",
+    ]
 
 
 def test_jvm_options_alone_do_not_make_a_unit_tomcat():

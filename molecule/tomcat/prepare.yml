@@ -167,6 +167,24 @@
         dest: /etc/systemd/system/tomcat-app2.service.d/account.conf
         mode: "0644"
 
+    # CIS 10.6: an EnvironmentFile flag, which app2's setenv.sh overrides.
+    - name: Set a JVM flag in tomcat-app2's EnvironmentFile
+      ansible.builtin.copy:
+        content: |
+          # Overridden by bin/setenv.sh.
+          CATALINA_OPTS=-Dorg.apache.catalina.STRICT_SERVLET_COMPLIANCE=false
+        dest: /etc/sysconfig/tomcat-app2
+        mode: "0600"
+
+    - name: Read tomcat-app2's EnvironmentFile
+      ansible.builtin.copy:
+        content: |
+          [Service]
+          EnvironmentFile=/etc/sysconfig/tomcat-app2
+          EnvironmentFile=-/etc/sysconfig/tomcat-app2-absent
+        dest: /etc/systemd/system/tomcat-app2.service.d/environment.conf
+        mode: "0644"
+
     # CIS 1.1, 10.3-10.5: app2 (never started) deploys the stock manager.
     # app1 deploys none (its 10.3 and 10.4 are NA); Tomcat 9 has its own.
     - name: Deploy the stock manager application in app2
