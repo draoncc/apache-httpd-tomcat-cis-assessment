@@ -64,12 +64,26 @@
                     "owner": "root",
                     "path": "/usr/sbin/httpd"
                 },
-                "directory": {
-                    "group": "root",
-                    "mode": "0555",
-                    "owner": "root",
-                    "path": "/usr/sbin"
-                },
+                "directories": [
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/usr/sbin"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/usr"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/"
+                    }
+                ],
                 "refused": null
             },
             "certificate_verify": [
@@ -85,7 +99,7 @@
                     "certificate": "/etc/pki/tls/certs/localhost.crt",
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "notAfter=Dec  6 03:18:26 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self-signed certificate in certificate chain",
+                    "stdout": "notAfter=Dec  6 04:37:38 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self-signed certificate in certificate chain",
                     "untrusted": [
                         "/etc/pki/tls/certs/localhost.crt"
                     ]
@@ -277,7 +291,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "    231 kernel                          httpd\n    232 kernel                          httpd\n    233 kernel                          httpd\n    234 kernel                          httpd\n    235 kernel                          httpd"
+                    "stdout": "    231 kernel                          httpd\n    232 kernel                          httpd\n    233 kernel                          httpd\n    234 kernel                          httpd\n    236 kernel                          httpd"
                 },
                 "run_cfg": {
                     "argv": [
@@ -455,12 +469,32 @@
                     "owner": "root",
                     "path": "/opt/web2/bin/httpd"
                 },
-                "directory": {
-                    "group": "root",
-                    "mode": "0755",
-                    "owner": "root",
-                    "path": "/opt/web2/bin"
-                },
+                "directories": [
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web2/bin"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web2"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/"
+                    }
+                ],
                 "refused": null
             },
             "commands": {
@@ -697,12 +731,32 @@
                     "owner": "nobody",
                     "path": "/opt/web4/bin/httpd"
                 },
-                "directory": {
-                    "group": "root",
-                    "mode": "0755",
-                    "owner": "root",
-                    "path": "/opt/web4/bin"
-                },
+                "directories": [
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web4/bin"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web4"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/"
+                    }
+                ],
                 "refused": "/opt/web4/bin/httpd is owned by nobody, not root"
             },
             "commands": {
@@ -787,12 +841,32 @@
                     "owner": "root",
                     "path": "/opt/web3/bin/httpd"
                 },
-                "directory": {
-                    "group": "root",
-                    "mode": "0755",
-                    "owner": "root",
-                    "path": "/opt/web3/bin"
-                },
+                "directories": [
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web3/bin"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web3"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/"
+                    }
+                ],
                 "refused": null
             },
             "commands": {
