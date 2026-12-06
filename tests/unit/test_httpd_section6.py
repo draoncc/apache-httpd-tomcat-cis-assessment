@@ -301,7 +301,10 @@ def test_log_rotation_matches_each_log_file_to_its_logrotate_rule():
         ),
         ("/srv/a/access_log", "/srv/a/access_log", None),
     ]
-    assert "1 of 3 log file(s) match no logrotate rule" in record["message"]
+    assert (
+        "1 of 3 log file(s) match no logrotate rule: /srv/a/access_log"
+        in record["message"]
+    )
 
 
 def test_log_rotation_matches_every_pattern_of_a_multi_line_stanza():
@@ -348,7 +351,7 @@ def test_log_rotation_flags_short_retention_against_policy():
     record = _rotation()
 
     assert record["evidence"]["retention_days_min"] == 91
-    assert "2 keep less than 91 days" in record["message"]
+    assert "2 keep less than 91 days: " in record["message"]
 
 
 def test_log_rotation_lists_logs_that_are_not_files():
@@ -535,7 +538,8 @@ def test_unrotated_and_short_logs_judged_fail_naming_them():
 
     assert _verdict(record) == ("MANUAL", "FAIL")
     assert record["message"].endswith(
-        "no logrotate rule: /srv/a/access_log; keep less than 91 days:"
+        "1 of 3 log file(s) match no logrotate rule: /srv/a/access_log;"
+        " 2 keep less than 91 days:"
         " /etc/httpd/logs/error_log, /etc/httpd/logs/access_log"
     )
 

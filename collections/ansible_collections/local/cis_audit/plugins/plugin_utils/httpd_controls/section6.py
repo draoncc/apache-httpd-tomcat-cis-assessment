@@ -281,17 +281,12 @@ def _access_logs(instance):
                 "logs": [_access_log(instance, scope, d) for d in logs],
             }
         )
-    incomplete = sum(
-        1 for c in contexts if not c["logs"] or any(log["missing"] for log in c["logs"])
-    )
     evidence = {"contexts": contexts}
     verdict, finding = _judge_access_logs(evidence)
     return Outcome(
         "MANUAL",
         evidence,
-        "Verify each context's access log target and format; "
-        f"{incomplete} of {len(contexts)} context(s) lack an access log or"
-        f" CIS format tokens; {finding}",
+        f"Verify each context's access log target and format; {finding}",
         verdict,
     )
 
@@ -438,9 +433,12 @@ def _judge_rotation(evidence):
     ]
     failed = []
     if unmatched:
-        failed.append(f"no logrotate rule: {', '.join(unmatched)}")
+        failed.append(
+            f"{len(unmatched)} of {len(files)} log file(s) match no logrotate"
+            f" rule: {', '.join(unmatched)}"
+        )
     if short:
-        failed.append(f"keep less than {minimum} days: {', '.join(short)}")
+        failed.append(f"{len(short)} keep less than {minimum} days: {', '.join(short)}")
     if failed:
         return "FAIL", "; ".join(failed)
     unknown = [f["path"] for f in files if f["rotation"]["retention_days"] is None]
@@ -473,21 +471,13 @@ def _log_rotation(instance):
                 "rotation": _rotation(rules, [p for p in (realpath, path) if p]),
             }
         )
-    unmatched = sum(1 for log in logs if log["rotation"] is None)
-    short = sum(
-        1
-        for log in logs
-        if log["rotation"] and (log["rotation"]["retention_days"] or 0) < minimum
-    )
     evidence = {"files": logs, "not_files": not_files, "retention_days_min": minimum}
     verdict, finding = _judge_rotation(evidence)
     return Outcome(
         "MANUAL",
         evidence,
         f"Verify every log, each virtual host's too, rotates keeping {minimum}"
-        f" days or more; {unmatched} of {len(logs)} log file(s) match no"
-        f" logrotate rule, {short} keep less than {minimum} days{note};"
-        f" {finding}",
+        f" days or more{note}; {finding}",
         verdict,
     )
 
