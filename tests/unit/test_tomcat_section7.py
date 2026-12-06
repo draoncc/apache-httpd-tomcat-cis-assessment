@@ -356,13 +356,25 @@ def test_uninspected_access_log_directory_not_judged():
     assert record["message"].endswith("; /srv/l: not inspected")
 
 
-def test_no_access_log_valve_not_judged():
+def test_no_access_log_valve_judged_pass():
     bundle = config_bundle(apps={"shop": {"context": "<Context/>"}})
 
     record = _record(bundle, "7.4")
 
+    assert verdict_of(record) == ("MANUAL", "PASS")
+    assert record["message"].endswith("; no AccessLogValve; nothing to secure")
+
+
+@pytest.mark.parametrize("shop", [{"context": "<Context/>"}, {"context": _valve()}])
+def test_access_log_directories_beside_a_war_not_judged(shop):
+    bundle = config_bundle(apps={"shop": shop, "api.war": {}})
+
+    record = _record(bundle, "7.4")
+
     assert verdict_of(record) == ("MANUAL", None)
-    assert record["message"].endswith("; no AccessLogValve directory to judge")
+    assert record["message"].endswith(
+        f"; WAR(s) never inspected: {app_location('api.war')}"
+    )
 
 
 # 7.5 Ensure pattern in context.xml is correct
