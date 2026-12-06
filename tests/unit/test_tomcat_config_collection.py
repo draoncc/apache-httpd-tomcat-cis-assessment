@@ -132,6 +132,8 @@ def test_doc_bases_outside_every_app_base_are_listed():
             _descriptor("shop.example", "rel", 'docBase="rel"'),
             # In another Host's appBase: an application there already.
             _descriptor("localhost", "cross", 'docBase="/srv/shop/cross"'),
+            # Deeper in an appBase: no application of its listing.
+            _descriptor("localhost", "deep", 'docBase="/srv/shop/v2/deep"'),
             _descriptor("localhost", "plain"),
             _descriptor("gone.example", "stale", 'docBase="/srv/stale"'),
             _slurped(f"{BASE}/conf/Catalina/localhost/bad.xml", "<Context"),
@@ -143,6 +145,7 @@ def test_doc_bases_outside_every_app_base_are_listed():
         f"{BASE}/outside",
         "/srv/ext",
         "/srv/legacy.war",
+        "/srv/shop/v2/deep",
     ]
 
 

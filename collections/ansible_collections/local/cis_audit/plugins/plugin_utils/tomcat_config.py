@@ -84,9 +84,9 @@ def descriptor_paths(base, descriptors):
 
 def external_doc_base(descriptor, doc_base, base, home, hosts):
     """docBase `doc_base` of context descriptor `descriptor`, resolved
-    against its Host's appBase (`hosts`, as `app_bases` gives), when it lies
-    outside every appBase; None otherwise, or when no Host of server.xml
-    reads the descriptor."""
+    against its Host's appBase (`hosts`, as `app_bases` gives), when the
+    appBase listings miss it: anywhere but directly in an appBase. None
+    otherwise, or when no Host of server.xml reads the descriptor."""
     engine, host, _ = posixpath.relpath(descriptor, posixpath.join(base, "conf")).split(
         "/"
     )
@@ -94,7 +94,7 @@ def external_doc_base(descriptor, doc_base, base, home, hosts):
     if not doc_base or app_base is None:
         return None
     path = _resolve(doc_base, app_base, base, home)
-    return None if within(path, hosts.values()) else path
+    return None if posixpath.dirname(path) in hosts.values() else path
 
 
 def config_paths(base, home, app_config, app_bases, doc_bases):
