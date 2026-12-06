@@ -93,8 +93,29 @@ def external_doc_base(descriptor, doc_base, base, home, hosts):
     app_base = hosts.get((engine, host))
     if not doc_base or app_base is None:
         return None
-    path = _resolve(doc_base, app_base, base, home)
+    return _unlisted(_resolve(doc_base, app_base, base, home), hosts)
+
+
+def _unlisted(path, hosts):
+    """docBase `path` unless directly in an appBase of `hosts`, whose
+    listing covers it; None then."""
     return None if posixpath.dirname(path) in hosts.values() else path
+
+
+def server_doc_bases(root, base, home, hosts):
+    """(Host name, context path, docBase) of each <Context> of server.xml
+    `root` whose docBase, resolved against its Host's appBase (`hosts`, as
+    `app_bases` gives), the appBase listings miss (`external_doc_base`)."""
+    found = []
+    for engine in root.iter("Engine"):
+        for host in engine.iter("Host"):
+            app_base = hosts[(engine.get("name"), host.get("name"))]
+            for context in host.iter("Context"):
+                doc_base = context.get("docBase")
+                path = doc_base and _resolve(doc_base, app_base, base, home)
+                if path and _unlisted(path, hosts):
+                    found.append((host.get("name"), context.get("path"), path))
+    return found
 
 
 def config_paths(base, home, app_config, app_bases, doc_bases):

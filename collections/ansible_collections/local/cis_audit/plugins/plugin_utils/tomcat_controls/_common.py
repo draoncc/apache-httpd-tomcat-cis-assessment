@@ -15,6 +15,7 @@ from ..tomcat_config import (
     app_bases,
     external_doc_base,
     properties,
+    server_doc_bases,
 )
 
 
@@ -134,40 +135,49 @@ def _in_app_bases(instance, hosts):
     return found
 
 
+def context_name(context_path):
+    """Application a server.xml <Context path> names (Tomcat's base name:
+    "" is ROOT, "/a/b" is a#b)."""
+    return (context_path or "").strip("/").replace("/", "#") or "ROOT"
+
+
 def _at_doc_bases(instance, hosts):
-    """Applications whose context descriptor's docBase is not directly in
-    an appBase (`external_doc_base`, `commands.doc_bases`); a missing
-    docBase deploys nothing."""
+    """Applications whose docBase, of a context descriptor or of a
+    server.xml <Context>, is not directly in an appBase
+    (`external_doc_base`, `commands.doc_bases`); a missing docBase deploys
+    nothing."""
     evidence = instance.evidence
-    external = {}
+    base, home = evidence["catalina_base"], evidence["catalina_home"]
+    external = []  # (host, name, docBase, descriptor)
     for path in descriptors(instance):
         doc_base = external_doc_base(
-            path,
-            xml(instance, path).get("docBase"),
-            evidence["catalina_base"],
-            evidence["catalina_home"],
-            hosts,
+            path, xml(instance, path).get("docBase"), base, home, hosts
         )
         if doc_base is not None:
-            external[path] = doc_base
+            host = posixpath.basename(posixpath.dirname(path))
+            name = posixpath.basename(path).removesuffix(".xml")
+            external.append((host, name, doc_base, path))
+    root = instance.server_xml.getroot()
+    external += [
+        (host, context_name(path), doc_base, None)
+        for host, path, doc_base in server_doc_bases(root, base, home, hosts)
+    ]
     if not external:
         return []
     listed = listing(evidence.get("commands", {}).get("doc_bases"), "docBase listing")
     kinds = {e.path: _kind(e) for e in listed.entries}
-    found = []
-    for path, doc_base in external.items():
-        if kinds.get(doc_base):
-            host = posixpath.basename(posixpath.dirname(path))
-            name = posixpath.basename(path).removesuffix(".xml")
-            found.append(Application(host, name, doc_base, kinds[doc_base], path))
-    return found
+    return [
+        Application(host, name, doc_base, kinds[doc_base], descriptor)
+        for host, name, doc_base, descriptor in external
+        if kinds.get(doc_base)
+    ]
 
 
 def applications(instance):
     """Every application the instance deploys, as `Application` records:
-    the directories and WARs in each Host's appBase, and each context
-    descriptor's docBase not directly in one. ERROR when a listing is
-    missing or unreadable."""
+    the directories and WARs in each Host's appBase, and each docBase of a
+    context descriptor or server.xml <Context> not directly in one. ERROR
+    when a listing is missing or unreadable."""
     hosts = _hosts(instance)
     if not hosts:
         return []
