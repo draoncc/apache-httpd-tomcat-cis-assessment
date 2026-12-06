@@ -18,9 +18,13 @@ _SECURITY_MANAGER_ARGS = (
 
 def _enables_security_manager(arg):
     """-security (catalina.sh) or -Djava.security.manager, not
-    -Djava.security.policy alone, and not Java's `disallow`."""
+    -Djava.security.policy alone, and not Java's `allow` or `disallow`
+    (neither installs one)."""
     name, _, value = arg.partition("=")
-    return name in ("-security", "-Djava.security.manager") and value != "disallow"
+    return name in ("-security", "-Djava.security.manager") and value not in (
+        "allow",
+        "disallow",
+    )
 
 
 def _startup_args(instance):
