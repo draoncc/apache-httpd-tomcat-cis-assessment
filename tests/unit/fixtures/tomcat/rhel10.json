@@ -18,6 +18,8 @@
                 "app_bases": {
                     "argv": [
                         "find",
+                        "-H",
+                        "/opt/tomcat/apache-tomcat-10.1.34/webapps",
                         "/opt/tomcat/app1/webapps",
                         "/srv/app1-shop",
                         "-mindepth",
@@ -29,7 +31,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "root\troot\t755\td\t/srv/app1-shop/shop"
+                    "stdout": "root\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/ROOT\nroot\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/examples\nroot\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/docs\nroot\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/manager\nroot\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/host-manager\nroot\troot\t755\td\t/srv/app1-shop/shop"
                 },
                 "permissions": {
                     "argv": [
@@ -177,6 +179,8 @@
                 "app_bases": {
                     "argv": [
                         "find",
+                        "-H",
+                        "/opt/tomcat/apache-tomcat-10.1.34/webapps",
                         "/opt/tomcat/app2/webapps",
                         "-mindepth",
                         "1",
@@ -187,7 +191,7 @@
                     ],
                     "rc": 0,
                     "stderr": "",
-                    "stdout": ""
+                    "stdout": "root\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/ROOT\nroot\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/examples\nroot\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/docs\nroot\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/manager\nroot\troot\t750\td\t/opt/tomcat/apache-tomcat-10.1.34/webapps/host-manager"
                 },
                 "permissions": {
                     "argv": [
@@ -314,6 +318,7 @@
                 "app_bases": {
                     "argv": [
                         "find",
+                        "-H",
                         "/opt/tomcat9/webapps",
                         "-mindepth",
                         "1",

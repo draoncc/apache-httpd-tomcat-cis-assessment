@@ -66,12 +66,32 @@
                     "owner": "root",
                     "path": "/opt/web2/bin/httpd"
                 },
-                "directory": {
-                    "group": "root",
-                    "mode": "0755",
-                    "owner": "root",
-                    "path": "/opt/web2/bin"
-                },
+                "directories": [
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web2/bin"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web2"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/"
+                    }
+                ],
                 "refused": null
             },
             "commands": {
@@ -308,12 +328,32 @@
                     "owner": "nobody",
                     "path": "/opt/web4/bin/httpd"
                 },
-                "directory": {
-                    "group": "root",
-                    "mode": "0755",
-                    "owner": "root",
-                    "path": "/opt/web4/bin"
-                },
+                "directories": [
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web4/bin"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web4"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/"
+                    }
+                ],
                 "refused": "/opt/web4/bin/httpd is owned by nobody, not root"
             },
             "commands": {
@@ -397,12 +437,26 @@
                     "owner": "root",
                     "path": "/usr/sbin/httpd"
                 },
-                "directory": {
-                    "group": "root",
-                    "mode": "0555",
-                    "owner": "root",
-                    "path": "/usr/sbin"
-                },
+                "directories": [
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/usr/sbin"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/usr"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/"
+                    }
+                ],
                 "refused": null
             },
             "certificate_verify": [
@@ -418,7 +472,7 @@
                     "certificate": "/etc/pki/tls/certs/localhost.crt",
                     "rc": 0,
                     "stderr": "",
-                    "stdout": "notAfter=Dec  6 03:18:26 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
+                    "stdout": "notAfter=Dec  6 04:37:38 2027 GMT\nCertificate will not expire\nerror 19 at 1 depth lookup: self signed certificate in certificate chain",
                     "untrusted": [
                         "/etc/pki/tls/certs/localhost.crt"
                     ]
@@ -622,7 +676,7 @@
                     ],
                     "rc": 0,
                     "stderr": "AH00558: httpd: Could not reliably determine the server's fully qualified domain name, using 172.27.132.59. Set the 'ServerName' directive globally to suppress this message",
-                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
+                    "stdout": "ServerRoot: \"/etc/httpd\"\nMain DocumentRoot: \"/var/www/html\"\nMain ErrorLog: \"/etc/httpd/logs/error_log\"\nMutex cache-socache: using_defaults\nMutex watchdog-callback: using_defaults\nMutex proxy-balancer-shm: using_defaults\nMutex rewrite-map: using_defaults\nMutex ssl-stapling-refresh: using_defaults\nMutex authdigest-client: using_defaults\nMutex lua-ivm-shm: using_defaults\nMutex ssl-stapling: using_defaults\nMutex proxy: using_defaults\nMutex authn-socache: using_defaults\nMutex ssl-cache: using_defaults\nMutex default: dir=\"/etc/httpd/run/\" mechanism=default \nPidFile: \"/etc/httpd/run/httpd.pid\"\nDefine: FOREGROUND\nDefine: DUMP_RUN_CFG\nUser: name=\"apache\" id=48\nGroup: name=\"apache\" id=48"
                 },
                 "shadow": {
                     "argv": [
@@ -787,12 +841,32 @@
                     "owner": "root",
                     "path": "/opt/web3/bin/httpd"
                 },
-                "directory": {
-                    "group": "root",
-                    "mode": "0755",
-                    "owner": "root",
-                    "path": "/opt/web3/bin"
-                },
+                "directories": [
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web3/bin"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt/web3"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0755",
+                        "owner": "root",
+                        "path": "/opt"
+                    },
+                    {
+                        "group": "root",
+                        "mode": "0555",
+                        "owner": "root",
+                        "path": "/"
+                    }
+                ],
                 "refused": null
             },
             "commands": {
