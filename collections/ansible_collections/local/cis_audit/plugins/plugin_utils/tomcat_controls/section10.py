@@ -126,17 +126,65 @@ def _manager_files(instance, kind):
     return [p for p in paths if common.exists(instance, p)]
 
 
-def _manager_restricted(instance):
-    valves = [
-        valve
-        for path in _manager_files(instance, "context")
-        for valve in _remote_addr_valves(common.xml(instance, path), path)
-    ]
-    return Outcome(
-        "MANUAL",
-        {"files": _manager_files(instance, "context"), "valves": valves},
-        "Check the manager's RemoteAddrValve allows only hosts that need it",
-    )
+def _manager_apps(instance):
+    return [a for a in common.applications(instance) if a.name == MANAGER]
+
+
+def _manager_deployed(instance):
+    return bool(_manager_apps(instance) or _manager_files(instance, "descriptor"))
+
+
+def _manager_evidence(instance, collect):
+    """`collect(instance)` for a control about a deployed manager, with the
+    manager WARs whose config is never read; None when it isn't deployed."""
+    if not _manager_deployed(instance):
+        return None
+    return collect(instance) | {
+        "not_inspected": common.not_inspected(_manager_apps(instance))
+    }
+
+
+def _manager_check(collect, judge, message):
+    """Check judging a deployed manager: NA when it isn't deployed."""
+
+    def check(instance):
+        evidence = _manager_evidence(instance, collect)
+        if evidence is None:
+            return Outcome("NA", {}, "The manager application is not deployed")
+        verdict, finding = judge(evidence)
+        return Outcome("MANUAL", evidence, f"{message}; {finding}", verdict)
+
+    return check
+
+
+def _manager_valves(instance):
+    return {
+        "files": _manager_files(instance, "context"),
+        "valves": [
+            valve
+            for path in _manager_files(instance, "context")
+            for valve in _remote_addr_valves(common.xml(instance, path), path)
+        ],
+    }
+
+
+def _judge_manager_restricted(evidence):
+    allowing = [v for v in evidence["valves"] if v["allow"]]
+    if open_valves := [v for v in allowing if _admits_public(v)]:
+        where = ", ".join(f"{v['file']}:{v['line']}" for v in open_valves)
+        return "FAIL", f"allow list admits public addresses: {where}"
+    if allowing:
+        return "PASS", "RemoteAddrValve allow list restricts the manager"
+    if evidence["not_inspected"]:
+        return None, "manager WAR not inspected; no RemoteAddrValve found elsewhere"
+    return "FAIL", "no RemoteAddrValve allow list in the manager's context"
+
+
+_manager_restricted = _manager_check(
+    _manager_valves,
+    _judge_manager_restricted,
+    "Check the manager's RemoteAddrValve allows only hosts that need it",
+)
 
 
 def _manager_web_values(instance, name):
@@ -147,26 +195,64 @@ def _manager_web_values(instance, name):
     return values
 
 
-def _manager_ssl(instance):
-    return Outcome(
-        "MANUAL",
-        {
-            "files": _manager_files(instance, "web"),
-            "transport_guarantee": _manager_web_values(instance, "transport-guarantee"),
-        },
-        "Check the manager's transport-guarantee is CONFIDENTIAL",
-    )
+def _transport_guarantees(instance):
+    """transport-guarantee of each manager security-constraint (None when
+    it has none)."""
+    guarantees = []
+    for path in _manager_files(instance, "web"):
+        tree = common.xml(instance, path)
+        for constraint in common.elements(tree, "security-constraint"):
+            found = common.elements(constraint, "transport-guarantee")
+            guarantees.append((found[0].text or "").strip() if found else None)
+    return guarantees
 
 
-def _manager_renamed(instance):
-    present = [
-        a.location for a in common.applications(instance) if a.name == MANAGER
-    ] + _manager_files(instance, "descriptor")
-    return Outcome(
-        "MANUAL",
-        {"present": present},
-        "Check the manager application is renamed",
-    )
+def _manager_transport(instance):
+    return {
+        "files": _manager_files(instance, "web"),
+        "transport_guarantee": _transport_guarantees(instance),
+    }
+
+
+def _judge_manager_ssl(evidence):
+    if not evidence["files"]:
+        return None, "manager web.xml not inspected"
+    guarantees = evidence["transport_guarantee"]
+    if not guarantees:
+        return "FAIL", "no security constraint in the manager's web.xml"
+    weak = [g for g in guarantees if g != "CONFIDENTIAL"]
+    if not weak:
+        return "PASS", "every security constraint requires CONFIDENTIAL"
+    shown = ", ".join(g or "no transport-guarantee" for g in weak)
+    return "FAIL", f"{len(weak)} security constraint(s) not CONFIDENTIAL: {shown}"
+
+
+_manager_ssl = _manager_check(
+    _manager_transport,
+    _judge_manager_ssl,
+    "Check the manager's transport-guarantee is CONFIDENTIAL",
+)
+
+
+def _manager_present(instance):
+    return {
+        "present": [a.location for a in _manager_apps(instance)]
+        + _manager_files(instance, "descriptor")
+    }
+
+
+def _judge_manager_renamed(evidence):
+    present = evidence["present"]
+    if not present:
+        return "PASS", "no manager application or manager.xml present"
+    return "FAIL", f"manager not renamed: {', '.join(present)}"
+
+
+_manager_renamed = manual(
+    "Check the manager application is renamed",
+    _manager_present,
+    _judge_manager_renamed,
+)
 
 
 def _realms(instance):

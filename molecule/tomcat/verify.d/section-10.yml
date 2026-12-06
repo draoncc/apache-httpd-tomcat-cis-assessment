@@ -19,6 +19,9 @@
     app1_facades: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '10.7') | first }}"
     app1_delimiters: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'eq', '10.8') | first }}"
     tomcat9_facades: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'eq', '10.7') | first }}"
+    app1_manager: "{{ records | selectattr('instance', 'eq', 'tomcat-app1.service') | selectattr('control_id', 'in', ['10.3', '10.4', '10.5']) | list }}"
+    app2_manager: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'in', ['10.3', '10.4', '10.5']) | list }}"
+    tomcat9_manager: "{{ records | selectattr('instance', 'eq', '/opt/tomcat9') | selectattr('control_id', 'in', ['10.3', '10.4', '10.5']) | list }}"
     # app2's server.xml <Context crossContext="true"> (prepare.yml).
     app2_cross: "{{ records | selectattr('instance', 'eq', 'tomcat-app2.service') | selectattr('control_id', 'eq', '10.14') | first }}"
   ansible.builtin.assert:
@@ -57,7 +60,14 @@
       - tomcat9['10.18'] == 'FAIL'
       - rename.status == 'MANUAL'
       - rename.evidence.present == ['/opt/tomcat9/webapps/manager']
-      - records | selectattr('control_id', 'in', ['10.1', '10.3', '10.4', '10.5', '10.6', '10.7', '10.8', '10.19'])
+      - records | selectattr('control_id', 'in', ['10.1', '10.6', '10.7', '10.8', '10.19'])
         | map(attribute='status') | unique | list == ['MANUAL']
+      # 10.3-10.5: app1 deploys no manager (NA, and nothing to rename);
+      # app2 and Tomcat 9 deploy the stock one, protected by its
+      # RemoteAddrValve but not renamed.
+      - app1_manager | map(attribute='status') | list == ['NA', 'NA', 'MANUAL']
+      - app1_manager | map(attribute='verdict') | list == [none, none, 'PASS']
+      - app2_manager | map(attribute='verdict') | list == ['PASS', 'FAIL', 'FAIL']
+      - tomcat9_manager | map(attribute='verdict') | list == ['PASS', 'FAIL', 'FAIL']
       # Stock LockOutRealm wraps a UserDatabaseRealm without a CredentialHandler.
       - records | selectattr('control_id', 'eq', '10.19') | map(attribute='verdict') | unique | list == ['FAIL']

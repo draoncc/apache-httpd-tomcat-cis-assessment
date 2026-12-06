@@ -866,6 +866,135 @@ def test_manager_evidence_is_manual():
     assert digest["evidence"]["auth_method"] == ["BASIC"]
 
 
+def _verdict(record):
+    return record["status"], record["verdict"]
+
+
+def _manager_context(valve):
+    return f"<Context>{valve}</Context>"
+
+
+def _remote_addr(allow, cls="RemoteAddrValve"):
+    return f'<Valve className="org.apache.catalina.valves.{cls}" allow="{allow}"/>'
+
+
+def _manager(context=None, web=None):
+    own = {}
+    if context is not None:
+        own["context"] = context
+    if web is not None:
+        own["web"] = web
+    return config_bundle(apps={"manager": own})
+
+
+def test_manager_restricted_to_loopback_judged_pass():
+    record = _record(_manager(_manager_context(_remote_addr("127\\.\\d+"))), "10.3")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+    assert "restricts" in record["message"]
+
+
+def test_manager_cidr_valve_judged_pass():
+    valve = _remote_addr("127.0.0.0/8, ::1/128", "RemoteCIDRValve")
+
+    record = _record(_manager(_manager_context(valve)), "10.3")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+def test_manager_valve_admitting_any_address_judged_fail_naming_it():
+    record = _record(_manager(_manager_context(_remote_addr(".*"))), "10.3")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "admits public addresses" in record["message"]
+    assert "context.xml:1" in record["message"]
+
+
+def test_manager_without_a_valve_judged_fail():
+    record = _record(_manager(_manager_context("")), "10.3")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "no RemoteAddrValve" in record["message"]
+
+
+def test_manager_war_alone_not_judged_for_10_3():
+    record = _record(config_bundle(apps={"manager.war": {}}), "10.3")
+
+    assert _verdict(record) == ("MANUAL", None)
+    assert "not inspected" in record["message"]
+
+
+def test_manager_not_deployed_is_na_for_10_3_and_10_4():
+    bundle = config_bundle(apps={"shop": {}})
+
+    assert _status(bundle, "10.3") == "NA"
+    assert _status(bundle, "10.4") == "NA"
+
+
+def test_manager_all_constraints_confidential_judged_pass():
+    record = _record(_manager(web=_web(body=CONFIDENTIAL * 2)), "10.4")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+def test_manager_constraint_without_confidential_judged_fail_naming_it():
+    web = _web(body=CONFIDENTIAL + CONFIDENTIAL.replace("CONFIDENTIAL", "NONE"))
+
+    record = _record(_manager(web=web), "10.4")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "1 security constraint(s) not CONFIDENTIAL: NONE" in record["message"]
+
+
+def test_manager_constraint_without_a_guarantee_judged_fail():
+    record = _record(_manager(web=_web(body="<security-constraint/>")), "10.4")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "no transport-guarantee" in record["message"]
+
+
+def test_manager_without_a_constraint_judged_fail():
+    record = _record(_manager(web=_web()), "10.4")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "no security constraint" in record["message"]
+
+
+def test_manager_war_alone_not_judged_for_10_4():
+    record = _record(config_bundle(apps={"manager.war": {}}), "10.4")
+
+    assert _verdict(record) == ("MANUAL", None)
+
+
+def test_manager_application_judged_fail_for_10_5():
+    record = _record(config_bundle(apps={"manager": {}}), "10.5")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert f"{BASE}/webapps/manager" in record["message"]
+
+
+def test_manager_descriptor_judged_fail_for_10_5():
+    conf = {"Catalina/localhost/manager.xml": '<Context docBase="/opt/m"/>'}
+
+    record = _record(config_bundle(conf=conf, doc_bases=[]), "10.5")
+
+    assert _verdict(record) == ("MANUAL", "FAIL")
+    assert "manager.xml" in record["message"]
+
+
+def test_no_manager_judged_pass_for_10_5():
+    record = _record(config_bundle(apps={"shop": {}}), "10.5")
+
+    assert _verdict(record) == ("MANUAL", "PASS")
+
+
+def test_unlisted_app_base_is_an_error_for_10_5():
+    bundle = config_bundle()
+    del bundle["instances"][0]["commands"]["app_bases"]
+
+    assert _status(bundle, "10.5") == "ERROR"
+
+
 USER_DATABASE = "org.apache.catalina.realm.UserDatabaseRealm"
 LOCK_OUT = '<Realm className="org.apache.catalina.realm.LockOutRealm">{}</Realm>'
 SHA256 = (
