@@ -186,8 +186,8 @@ _SIZE_MULTIPLIERS = {"": 1, "b": 1, "k": 1024, "m": 1024**2, "g": 1024**3}
 
 
 def size(directive):
-    """A size in bytes, read as httpd's ap_size_parameter_parse does: an
-    integer with an optional b/k/m/g suffix (1024-based)."""
+    """A size in bytes, read as httpd 2.4.72+'s ap_size_parameter_parse
+    does: an integer with an optional b/k/m/g suffix (1024-based)."""
     match = _SIZE.fullmatch(directive.value)
     if not match:
         raise _not_a_number(directive, directive.value)
