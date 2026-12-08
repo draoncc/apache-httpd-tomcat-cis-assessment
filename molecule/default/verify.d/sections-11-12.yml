@@ -11,8 +11,10 @@
 
 # The container's process labels are the host's: no SELinux context (no
 # verdict) on most hosts, container_t (FAIL) on an SELinux one. 11.4 has no
-# allowed-boolean policy by default.
+# allowed-boolean policy by default. A VM's processes carry their own labels
+# (httpd_t, so 11.2 PASS): molecule/vm/verify.yml asserts those instead.
 - name: Assert SELinux verdicts follow the container's evidence
+  when: "'vms' not in group_names"
   vars:
     records: "{{ molecule_converge_report.records | selectattr('instance', 'eq', 'httpd.service') | list }}"
     verdicts: "{{ dict(records | map(attribute='control_id') | zip(records | map(attribute='verdict'))) }}"
